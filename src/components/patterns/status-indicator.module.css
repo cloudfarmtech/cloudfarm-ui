@@ -1,0 +1,75 @@
+/**
+ * status-indicator.module.css — shared rendering for the server status
+ * vocabulary. Used by BOTH the /servers list cell and the instance-detail
+ * header so the two stay pixel-identical: a colored dot (+ halo) for steady
+ * states and a spinner for the `progress` (transitioning) bucket.
+ * Action-required renders as a WARNING dot (+ note) — not an amber pill.
+ * Module CSS so the exact px metrics (9px dot, 13px spinner) carry over
+ * without literal-token lint noise.
+ */
+
+@keyframes cf-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.base {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+}
+.sizeSm {
+  font-size: var(--fs-sm);
+}
+.sizeMd {
+  font-size: var(--fs-sm);
+}
+
+/* Unrecognized/raw-status branch: the backend reported a value nothing in the
+   vocabulary maps to, so the operator sees exactly what the API said, set apart
+   from a resolved label. */
+.raw {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dotSuccess {
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 22%, transparent);
+}
+.dotNeutral {
+  background: var(--color-disabled);
+}
+.dotWarning {
+  background: var(--color-warning);
+}
+.dotError {
+  background: var(--color-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 22%, transparent);
+}
+
+.spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  /* Info-blue arc on a translucent info ring. */
+  border: 2px solid color-mix(in srgb, var(--color-info) 24%, transparent);
+  border-top-color: var(--color-info);
+  animation: cf-status-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.trailing {
+  color: var(--text-muted);
+  font-weight: var(--fw-regular);
+}

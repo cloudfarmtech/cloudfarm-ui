@@ -1,0 +1,29 @@
+/**
+ * CommandBlock — a command never scrolls horizontally out of reach: long
+ * lines wrap (`pre-wrap` + `overflow-wrap: anywhere`), never `break-all` — a
+ * command shown verbatim cannot lose a token boundary.
+ */
+
+.block {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.text,
+.textWithCopy {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  line-height: var(--lh-relaxed);
+  color: var(--text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.textWithCopy {
+  padding-right: var(--space-10);
+}

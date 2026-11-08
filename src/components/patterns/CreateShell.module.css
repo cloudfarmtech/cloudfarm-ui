@@ -1,0 +1,272 @@
+/* CreateShell — screen layout only (controls are shared primitives).
+   Tokens drive every color/radius/motion; the raw px here is bespoke
+   spacing/type, which is permitted in *.module.css. */
+
+/* ---- header --------------------------------------------------------------- */
+/* Top, side and bottom insets are three distinct values; the bottom inset is
+   larger than the top so a long create page ends with room above the footer. */
+.page {
+  padding: var(--space-6) var(--space-8) var(--space-10);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: var(--space-3);
+}
+.backLink:hover {
+  color: var(--text-heading);
+}
+.backLink:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  color: var(--text-heading);
+  margin: 0 0 var(--space-1);
+}
+
+.subtitle {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 0 0 var(--space-5);
+}
+
+/* ---- layout: section column + sticky rail --------------------------------- */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 36px;
+  align-items: start;
+  margin-top: var(--space-5);
+}
+
+.col {
+  min-width: 0;
+}
+
+/* Inter-card spacing is a per-card `margin-bottom`, which would also trail the
+   last card — and `.col` is a grid item, so that trailing margin cannot
+   collapse out of it. It is zeroed on the last card rather than by moving
+   `.col` to flex+gap, because `{banner}` is also a child of `.col` and
+   carries its own bottom margin: a container gap would double the banner's
+   spacing. */
+.sectionCard:last-child,
+.sectionCardError:last-child {
+  margin-bottom: 0;
+}
+
+.rail {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+}
+
+/* ---- section card ----------------------------------------------------------
+   .sectionCard / .sectionCardError only differ in border color (danger tint
+   on error) — kept separate so callers never need conditional inline style. */
+.sectionCard {
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  margin-bottom: 18px;
+  overflow: hidden;
+  scroll-margin-top: 16px;
+}
+.sectionCardError {
+  background: var(--color-surface);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
+  margin-bottom: 18px;
+  overflow: hidden;
+  scroll-margin-top: 16px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 15px 22px;
+}
+.sectionHeader[role="button"] {
+  cursor: pointer;
+}
+.sectionHeader[role="button"]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.sectionLabel {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--fs-h4);
+  color: var(--text-heading);
+}
+.sectionSubtitle {
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.sectionIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.headerSpacer {
+  flex: 1;
+}
+.errorIcon {
+  display: inline-flex;
+  color: var(--color-danger);
+  flex-shrink: 0;
+}
+.chevron,
+.chevronOpen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+.chevron:focus-visible,
+.chevronOpen:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+/* Collapsible body: grid-template-rows 0fr/1fr transition trick — the body
+   stays mounted (never unmounted) even fully collapsed. */
+.bodyWrap,
+.bodyWrapOpen {
+  display: grid;
+  transition: grid-template-rows var(--dur-slow) var(--ease-standard);
+}
+.bodyWrap {
+  grid-template-rows: 0fr;
+}
+.bodyWrapOpen {
+  grid-template-rows: 1fr;
+}
+.bodyClip {
+  min-height: 0;
+  overflow: hidden;
+}
+/* The header/body separator belongs to the BODY. It matters for a COLLAPSED
+   section: the body sits inside the `0fr` clip, so its border collapses to
+   nothing, whereas a border on the header would hold its pixel whether the
+   section is open or shut and leave every collapsed one a pixel too tall. */
+.body {
+  padding: var(--space-5) 22px var(--space-6);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ---- sticky footer ---------------------------------------------------------
+   The box-shadow is a bespoke upward elevation, not one of the token shadow
+   ramps. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  padding: 10px var(--space-8);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--color-surface);
+  box-shadow: 0 -2px 8px rgba(44, 62, 80, 0.05);
+}
+
+/* The always-mounted live region. Empty it is a 0px-tall flex row contributing
+   nothing, so the footer height does not depend on whether a reason is shown.
+   It carries the right-alignment, and .ctaReason is inline-flex so its focus
+   ring hugs the message instead of spanning the whole footer. */
+.ctaReasonRegion {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ctaReason {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-cell-meta);
+  color: var(--color-warning-fg);
+  line-height: 1.35;
+}
+.ctaReason:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.cancelLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.cancelLink:hover {
+  background: var(--color-surface-muted);
+}
+.cancelLink:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.footerEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3) 22px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.footprint {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.divider {
+  width: 1px;
+  height: 34px;
+  background: var(--border-default);
+}

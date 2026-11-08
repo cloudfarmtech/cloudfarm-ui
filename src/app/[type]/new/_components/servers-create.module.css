@@ -1,0 +1,402 @@
+/* Instance create — screen layout only (controls are shadcn primitives).
+   Tokens drive every color/radius; raw px here is the screen's bespoke
+   spacing/type. */
+
+/* ---- generic stacks + grid ----------------------------------------------- */
+.stack20 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.stack22 {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.stack18 {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.stack16 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.stack14 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.stack12 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.stack10 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stack24 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.grid12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px var(--space-5);
+}
+.col2 {
+  grid-column: span 2;
+  min-width: 0;
+}
+.col4 {
+  grid-column: span 4;
+  min-width: 0;
+}
+.col5 {
+  grid-column: span 5;
+  min-width: 0;
+}
+.col6 {
+  grid-column: span 6;
+  min-width: 0;
+}
+.col7 {
+  grid-column: span 7;
+  min-width: 0;
+}
+/* There is no .col8: Metadata & tags stack full-width instead of splitting 8/4,
+   because four of twelve columns is only one chip wide. */
+.col12 {
+  grid-column: span 12;
+  min-width: 0;
+}
+
+/* ---- field label + hints -------------------------------------------------- */
+.hint {
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  margin-top: 6px;
+  line-height: var(--lh-normal);
+}
+/* `.fieldNote` is a muted caption laid out as a wrapping, centre-aligned flex
+   row below a control, for a note that holds an icon or inline elements next to
+   its text. Typography matches `.hint`. */
+.fieldNote {
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  margin-top: 6px;
+  line-height: var(--lh-normal);
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.tabsBelow {
+  margin-top: 18px;
+}
+.tabsBelow16 {
+  margin-top: var(--space-4);
+}
+
+/* ---- info note (flavor floor) -------------------------------------------- */
+.infoNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+}
+/* Modifier for a .infoNote sitting as a bare block sibling below a picker
+   (Volumes-create Source section), not inside a FormField — this stays a
+   separate opt-in class rather than a top margin on .infoNote itself because
+   the other .infoNote consumer (Servers-create's Security-groups note) is
+   already spaced: it sits inside a `legacyCreateSpacing` FormField, whose
+   `.legacyLabel` carries its own 8px bottom margin (FormField.module.css) —
+   a global margin-top here would stack on top of that and over-space it. */
+.infoNoteSpaced {
+  margin-top: 6px;
+}
+.infoNoteIcon {
+  display: inline-flex;
+  color: var(--color-info);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.infoNote strong {
+  color: var(--text-heading);
+  font-weight: 600;
+}
+
+/* ---- flavor floor marker -------------------------------------------------- */
+.undersized {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+  color: var(--color-warning-fg);
+}
+
+/* ---- partition group between fields and flavor --------------------------- */
+.divTop {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 18px;
+}
+
+/* ---- destructive delete_on_termination row ------------------------------- */
+.destructive {
+  border: 1px solid var(--border-default);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: 14px var(--space-4);
+}
+.destructiveOn {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-tint);
+}
+.destructiveHit {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  cursor: pointer;
+}
+.destructiveHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.destructiveIcon {
+  display: inline-flex;
+  color: var(--color-warning-fg);
+}
+.destructiveIconOn {
+  color: var(--color-danger-strong);
+}
+.destructiveTitle {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.destructiveTitleOn {
+  color: var(--color-danger-fg);
+}
+.destructiveBody {
+  display: block;
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  margin-top: var(--space-1);
+  line-height: var(--lh-normal);
+}
+.destructiveBodyOn {
+  color: var(--color-danger-fg);
+}
+.checkboxSlot {
+  display: inline-flex;
+  flex-shrink: 0;
+  pointer-events: none;
+  margin-top: 1px;
+}
+
+/* ---- networks ------------------------------------------------------------- */
+.fipSection {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-4);
+}
+.portInline {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  color: var(--text-heading);
+}
+.ipBlock {
+  margin: var(--space-3) 0 var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ipLabel {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+}
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.checkRowDisabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.checkRowLabel {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+
+.monoTitle {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+}
+
+/* ---- port empty state (no available unbound ports) ----------------------- */
+.portEmpty {
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  padding: var(--space-5);
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}
+
+/* ---- advanced ------------------------------------------------------------- */
+.advSub {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.advSection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-5);
+}
+/* ---- summary -------------------------------------------------------------- */
+.reviewRow {
+  display: grid;
+  grid-template-columns: 170px 1fr auto;
+  gap: var(--space-4);
+  align-items: baseline;
+  padding: 11px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.reviewRowNoTop {
+  border-top: none;
+}
+.reviewKey {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.reviewVal {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.reviewValDanger {
+  color: var(--color-danger-fg);
+}
+.editBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-cell-meta);
+  padding: 0;
+}
+.editBtn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.warnBox {
+  margin-top: var(--space-4);
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-warning-tint);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.warnBoxRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--fs-cell);
+  color: var(--color-warning-fg);
+}
+.warnBoxRow svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ---- picker data states --------------------------------------------------- */
+.pickerStates {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* Each shape reserves the box its OWN resolved content will take, DERIVED from
+   that content's geometry rather than hand-picked. The `::before` nbsp is what
+   makes it derived: it lays out one real line box in the content's own font,
+   so a change to --fs-control or the line-height moves the placeholder with
+   the control instead of leaving it behind. */
+.pickerSkeleton {
+  width: 100%;
+  padding-block: var(--field-pad-y);
+  border-block: 1px solid transparent;
+  font-size: var(--fs-control);
+}
+.pickerSkeleton::before {
+  content: "\a0";
+  display: block;
+}
+/* One SelectableCard: a title line over a mono description line. */
+.pickerSkeletonCard {
+  width: 100%;
+  padding-block: var(--option-card-pad-y);
+  border-block: 1px solid transparent;
+}
+.pickerSkeletonCard::before,
+.pickerSkeletonCard::after {
+  content: "\a0";
+  display: block;
+}
+.pickerSkeletonCard::before {
+  font-size: var(--fs-option-card-title);
+}
+.pickerSkeletonCard::after {
+  font-size: var(--fs-xs);
+  margin-top: 1px;
+}
+/* A tray-shaped control — today only the security-group TransferList, whose
+   two columns stand on --transfer-column-min-h. */
+.pickerSkeletonPanel {
+  width: 100%;
+  min-height: var(--transfer-column-min-h);
+}
+.pickerState {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 14px var(--space-4);
+}
+.pickerStateText {
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  margin: 0;
+}

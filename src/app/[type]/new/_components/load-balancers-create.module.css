@@ -1,0 +1,165 @@
+/**
+ * load-balancers-create.module.css — screen-layout classes specific to the
+ * Load Balancer create surface. The
+ * shared create chrome is CreateShell; shared field scaffolding is
+ * servers-create.module.css. This module holds only the LB-specific pieces:
+ * the boxed info/skip notes, the tag chip, and the compact member grid.
+ */
+
+/* Boxed info note — two tones (info-tint vs surface-muted). */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+}
+.noteInfo {
+  background: var(--color-info-tint);
+  border: 1px solid var(--color-info-muted);
+}
+.noteMuted {
+  background: var(--color-surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+.noteIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.noteIconInfo {
+  color: var(--color-info-strong);
+}
+.noteIconMuted {
+  color: var(--text-muted);
+}
+.noteBody {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: var(--lh-normal);
+}
+.noteBodyInfo {
+  color: var(--text-body);
+}
+.noteBodyMuted {
+  color: var(--text-muted);
+}
+
+/* No tag chip styles live here: the page mounts the shared TagField. */
+
+/* Borderless primary "Add member" — a clickable text affordance, not a button. */
+.textAdd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.textAdd:hover {
+  background: var(--color-surface-muted);
+}
+
+/* Compact member rows — a grid with a trailing 36px remove-button column. */
+.memGrid {
+  display: grid;
+  gap: var(--space-3);
+  align-items: center;
+}
+.memGridAmphora {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 3.4fr) minmax(0, 1.6fr) minmax(0, 1.4fr) 36px;
+}
+.memGridOvn {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 3.4fr) minmax(0, 1.6fr) 36px;
+}
+.memHead {
+  padding: 0 2px 2px;
+}
+.memHeadCell {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Summary topology tree — nested LB → listener → pool → member → HM. */
+.treeLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 22px 0 10px;
+}
+.tree {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.treeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+/* Rows fill on hover — the same rule the detail tree implements. */
+.treeRow:hover {
+  background: var(--color-surface-muted);
+}
+.treeRowFirst {
+  border-top: none;
+}
+.treeIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.treeName {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.treeMeta {
+  font-family: var(--font-mono);
+  /* Regular weight for mono meta text. */
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.treeSpacer {
+  flex: 1;
+}
+.treeEdit {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-cell-meta);
+  padding: 0;
+  flex-shrink: 0;
+}
+.treeEmpty {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+}

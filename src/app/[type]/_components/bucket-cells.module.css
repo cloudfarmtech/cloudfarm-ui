@@ -1,0 +1,47 @@
+/*
+ * Cell styles for the bucket list (`/buckets`).
+ *
+ * TOKENS ONLY. `--fs-cell` / `--fs-cell-meta` are the dense-row steps for list surfaces
+ * (see `database-configuration-cells.module.css`); this screen is the same kind of surface.
+ * Every rule here is reached through the same tokens the sibling list cells use, not an
+ * independent visual choice.
+ */
+
+/* `BucketNameCell` renders a real `<Link>` to `/buckets/[name]` (the object browser). The
+   link treatment itself is the shared `.cf-resource-link` (src/styles/resource-link.css);
+   this class carries only the cell's own geometry and face. */
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+/* The name and its Managed marker read as one identity, so they share a line
+   rather than the marker taking a column of its own: a column would assert an
+   independent sortable axis for a value that is one word on a minority of rows, and the
+   Managed facet already carries that axis. */
+.nameRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nameRow .name {
+  min-width: 0;
+}
+
+/* Counts and sizes. Mono with tabular figures so digits column up under the
+   right-aligned `numeric` preset. */
+.metric {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell);
+  color: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

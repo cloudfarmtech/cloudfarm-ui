@@ -1,0 +1,102 @@
+/* TagField — the ONE tag editor. Chips live INSIDE the field frame, on dialogs
+   and on full-page creates alike; there is no separate "Add" button. */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The frame reads as one input. It scrolls past --tag-field-max-h rather than
+   collapsing chips behind a "+N more" — every chip must stay reachable to be
+   removed. */
+.frame {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-height: var(--tag-field-max-h);
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-2);
+}
+
+.frameFocus {
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-focus-ring);
+}
+
+/* Danger ink on the frame, so a rejected draft is visible without reading the
+   message. At cap the frame stays neutral — nothing was rejected. */
+.frameInvalid {
+  border-color: var(--color-danger);
+}
+
+.frameDisabled {
+  background: var(--color-surface-muted);
+}
+
+/* The chip is `Tag` with onRemove; only its text track is clamped, so the
+   remove affordance never slides out of reach on a long tag. */
+.chipText {
+  display: block;
+  max-width: var(--tag-chip-max-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+  padding: 2px;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+/* Message row — the component's own live validation on the left, the counter
+   on the right. */
+.footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.message {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+}
+
+/* A rejection is danger-tier — the same ink FormDialog's own `.fieldError`
+   uses, so a component-owned rejection and a caller-supplied form error read
+   identically. */
+.messageError {
+  color: var(--color-danger-fg);
+}
+
+/* At cap nothing was rejected, so the line is hint-tier, not danger. */
+.messageHint {
+  color: var(--text-muted);
+}
+
+.counter {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

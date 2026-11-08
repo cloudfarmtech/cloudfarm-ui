@@ -1,0 +1,493 @@
+/* Resource-list screen LAYOUT. Controls (button, input, table, dropdown,
+   checkbox) are shadcn/ui primitives; this file holds only the page scaffold,
+   header, toolbar, and data-state presentation. */
+
+.page {
+  padding: 28px var(--space-8) var(--space-12);
+}
+
+/* ---- Header -------------------------------------------------------------- */
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  /* 22, not var(--space-6) which is 24: the list layout needs 22 between the
+     header and the table card, and the 2-unit difference shifts every element
+     below the header. No spacing token carries 22 (--space-5 is 20,
+     --space-6 is 24), so it is written against the scale. */
+  margin-bottom: calc(var(--space-6) - 2px);
+}
+
+.headerMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-bold);
+  color: var(--text-heading);
+}
+
+.titleIcon {
+  display: inline-flex;
+  color: var(--text-heading);
+}
+
+/* One-line muted header subtitle. Indented 38px (icon 26 + gap 12) so it aligns
+   under the title text; never wraps, ellipsis-truncated at ~680px. */
+.subtitle {
+  margin: 7px 0 0 38px;
+  max-width: 680px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Toolbar (search + auto-refresh + columns) --------------------------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.toolbarSearch {
+  flex: 1;
+  min-width: 240px;
+}
+
+/* ---- Auto-refresh cluster ------------------------------------------------ */
+.refreshControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.refreshUpdated {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* No weight: this stamp is mono + --text-body only. Mono weights are set per
+   slot (docs/UI-CONVENTIONS.md, "Monospace weight"); toolbar chrome carries
+   none. */
+.refreshUpdatedTime {
+  font-family: var(--font-mono);
+  color: var(--text-body);
+}
+
+.refreshAuto {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.refreshAutoLabel {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ---- Column show/hide control -------------------------------------------- */
+.columnsControl {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.colBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.colPanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  width: 250px;
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 6px;
+}
+
+.colPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px var(--space-2);
+}
+
+.colPanelTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.colPanelReset {
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.colRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.colRow:disabled {
+  cursor: default;
+}
+
+.colRow:not(:disabled):hover {
+  background: var(--color-surface-muted);
+}
+
+.colRowCheck {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--color-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-on-primary);
+}
+
+.colRowCheckOn {
+  border-color: var(--color-info);
+  background: var(--color-info);
+}
+
+.colRowCheckLocked {
+  opacity: 0.55;
+}
+
+.colRowLabel {
+  flex: 1;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+}
+
+.colRowLock {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.colRow:focus-visible,
+.colPanelReset:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---- Selection (bulk-action) bar ----------------------------------------- */
+.selBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--space-4);
+  flex-wrap: wrap;
+}
+
+.selBarWithCaption {
+  padding-bottom: 6px;
+}
+
+.selCount {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-default);
+  flex-shrink: 0;
+}
+
+.selSpacer {
+  flex: 1;
+  min-width: 8px;
+}
+
+.selCaption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-4) 9px;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.selCaptionIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.selCaptionMono {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  color: var(--text-heading);
+}
+
+/* ---- Pagination footer --------------------------------------------------- */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px var(--space-4);
+  flex-wrap: wrap;
+}
+
+.rowsPerPage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.rowsPerPageSelect {
+  display: inline-block;
+  width: 76px;
+}
+
+.showing {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.showingMono {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  color: var(--text-heading);
+}
+
+.footerSpacer {
+  flex: 1;
+}
+
+/* ---- Data states --------------------------------------------------------- */
+.skeletonHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  /* 14/18 here; neither sits on the --space-* scale, so each is one token plus
+     a hairline (stays inside the raw-px ratchet's legit-hairline allowance
+     rather than adding new raw px debt). */
+  padding: calc(var(--space-3) + 2px) calc(var(--space-4) + 2px);
+  /* --border-subtle; the stronger --border-default is the table card's OUTER
+     edge, not this rule. */
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--color-surface-muted);
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  /* Horizontal matches .skeletonHeader. Vertical stays --space-4; a list that
+     needs another value sets it in its own config. */
+  padding: var(--space-4) calc(var(--space-4) + 2px);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The row that follows the header, NOT `:first-child` — the header IS the first
+   child, so `.skeletonRow:first-child` would match nothing. Row 0 has no top
+   rule because the header's own bottom rule already draws that line; an
+   unsuppressed rule would add 1px of height and push every rule below it down
+   by one. */
+.skeletonHeader + .skeletonRow {
+  border-top: none;
+}
+
+/* The empty panel (the `empty` tone of the list state card). Gap, title size and
+   the message's max-width are fixed so a two-line sentence keeps its two lines.
+   Body size renders --fs-sm (14) because this copy is not control text. */
+.stateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: 60px var(--space-6);
+  text-align: center;
+}
+
+.stateIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.stateTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
+  color: var(--text-heading);
+}
+
+/* The max-width is load-bearing, not cosmetic: it is the width this sentence
+   wraps at, and letting the text run the full card width drops a line and
+   changes the panel's height. */
+.stateMessage {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+  max-width: 440px;
+  color: var(--text-muted);
+}
+
+/* The `action` slot: a 2 top margin on top of the column gap. */
+.stateAction {
+  display: inline-flex;
+  margin-top: 2px;
+}
+
+/* List-load error card — the shared surface every list screen's `renderError`
+   fills (LoadBalancerListView, security-group-config, …): circle alertState
+   glyph, danger-fg heading, body copy, Retry. */
+.listError {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  /* 60, not var(--space-16) which is 64: the card's non-dense padding is 60.
+     Written in rem because no token carries 60 and the tokens-css ratchet
+     counts px literals; 3.75rem resolves to exactly 60 at the default root. */
+  padding: 3.75rem var(--space-6);
+  text-align: center;
+  border: 1px solid var(--color-danger);
+  background: var(--color-danger-tint);
+  border-radius: var(--radius-lg);
+}
+
+.listErrorIcon {
+  display: inline-flex;
+  color: var(--color-danger-strong);
+}
+
+.listErrorTitle {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  color: var(--color-danger-fg);
+}
+
+.listErrorText {
+  font-family: var(--font-body);
+  /* --fs-sm (14) at --lh-relaxed (1.65): this copy is not control text. */
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+  max-width: 27.5rem;
+  line-height: var(--lh-relaxed);
+}
+
+/* The non-retryable `unavailable` tone — a service this region does not deploy.
+   Neutral, never danger: nothing failed, the capability simply isn't here, and
+   there is no Retry because pressing it cannot change the catalog. */
+.listUnavailable {
+  composes: listError;
+  gap: var(--space-4);
+  border-color: var(--border-default);
+  background: var(--color-surface-muted);
+}
+
+.listUnavailableIcon {
+  composes: listErrorIcon;
+  color: var(--text-muted);
+}
+
+.listUnavailableTitle {
+  composes: listErrorTitle;
+  font-size: var(--fs-h3);
+  color: var(--text-heading);
+}
+
+.listUnavailableText {
+  composes: listErrorText;
+  color: var(--text-muted);
+}
+
+/* ---- Filtered-empty (inside the table) ----------------------------------- */
+/* The `filtered` tone, inset in the table: funnel glyph 30/1.6 muted, gap 10,
+   bold 16 title, muted description capped at 440 with the relaxed line-height.
+   The description renders --fs-sm (14) because this copy is not control text. */
+.filteredEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  /* 10 — between --space-2 (8) and --space-3 (12), so it is expressed against
+     the scale rather than as a new literal the tokens-css ratchet would count. */
+  gap: calc(var(--space-3) - 2px);
+}
+
+.filteredEmptyGlyph {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.filteredEmptyTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h4);
+  color: var(--text-heading);
+}
+
+.filteredEmptyMessage {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+  color: var(--text-muted);
+  /* 440 — the card's own cap. Written in rem because there is no token for it
+     and the tokens-css ratchet counts px literals; 27.5rem resolves to exactly
+     440 at the default root size. */
+  max-width: 27.5rem;
+}

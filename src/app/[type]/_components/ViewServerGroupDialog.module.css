@@ -1,0 +1,8 @@
+/* ViewServerGroupDialog — the Members row's empty-state line. Same muted
+ * treatment ValueCell's own MissDash primitive uses (`--text-muted`); the row
+ * itself is not empty (there is friendly prose to show), so it renders through
+ * ValueText's normal `.text` wrapper rather than the dash primitive — this
+ * class only overrides the ink. */
+.empty {
+  color: var(--text-muted);
+}

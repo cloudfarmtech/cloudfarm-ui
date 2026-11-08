@@ -1,0 +1,122 @@
+/* ============================================================
+   CloudFarm — Typography tokens (admin console)
+   Single UI family: IBM Plex Sans for body, labels, AND headings.
+   IBM Plex Mono for code, IDs, IPs, regions.
+   ============================================================ */
+:root {
+  /* Families — IBM Plex Sans/Mono, self-hosted via next/font (see
+     src/app/layout.tsx). --font-plex-sans/--font-plex-mono are the CSS
+     variables next/font generates from the loaded font-face; system-ui and
+     the mono stack are the fallback while the webfont resolves. */
+  --font-heading: var(--font-plex-sans), system-ui, sans-serif;
+  --font-body: var(--font-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, 'SFMono-Regular', monospace;
+
+  /* Weights */
+  --fw-regular: 400; /* @kind font */
+  --fw-medium: 500; /* @kind font */
+  --fw-semibold: 600; /* @kind font */
+  --fw-bold: 700; /* @kind font */
+
+  /* Monospace weight. The `font-mono` utility carries FAMILY ONLY; weight comes
+     from the cell's own module. Per slot:
+
+       Mono value in a table cell       Regular, in both tiers — list (DataTable)
+                                        and detail (SubResourceTable) — including
+                                        a mono cross-link that carries a value
+                                        (the Floating IP in a router's interfaces
+                                        table). A cell module that must say so
+                                        writes --fw-regular, never a literal.
+       Mono NAME cell (row identity)    --fw-link, whatever its family, so the
+                                        flavors list (the only list whose name is
+                                        mono) reads like every other list's name
+                                        link.
+       Type-to-confirm literal          SemiBold; the weight separates the retyped
+                                        token from the sentence.
+       StatusIndicator raw-status
+       fallback                         Medium; it must read as not a resolved
+                                        label.
+       Badge with `mono`                SemiBold by variant (it uses
+                                        font-[family-name:var(--font-mono)] and
+                                        does not take the utility's weight).
+       Destructive-confirm subject      Not mono: sans, --fw-medium, heading colour.
+       Table row identity, numeric
+       stat value, count pill           Tier weight; --text-heading colour, size
+                                        and tabular-nums already carry emphasis.
+
+     Outside a table, mono keeps its slot's weight: dialogs, create pages, detail
+     cards, code and CLI blocks, tooltips, chips, pills, counts and list-toolbar
+     chrome declare it in their own module.
+
+     --fw-link is the weight of Sans resource links; it does not extend to mono
+     value links. */
+  --fw-link: var(--fw-medium); /* @kind font */
+
+  /* Type scale (px / rem at 16px root) — dense admin scale */
+  --fs-h1: 1.75rem;        /* 28 — page title */
+  --fs-h2: 1.375rem;       /* 22 — detail title */
+  --fs-h3: 1.125rem;       /* 18 — card title */
+  --fs-h4: 1rem;           /* 16 — sub-card / row emphasis */
+  --fs-lg: 1.0625rem;      /* 17 */
+  --fs-sm: 0.875rem;       /* 14 — value text (ValueCell canon), empty-state and error copy, helper */
+  /* Control text. The size of text INSIDE an interactive field — Input,
+     Textarea, Select, Combobox, DatePicker, Button `lg`, the number stepper —
+     and the ambient size of the dialog surface that holds them. This is 15, not
+     --fs-sm (14): button.tsx records that 14 is the wrong control size rather
+     than a lesser evil. */
+  --fs-control: 0.9375rem;      /* 15 — proportional control text */
+  /* Mono control text is one step down: a single-line machine value (an ID, a
+     CIDR, a UUID, a MAC) sits inside a field whose label is proportional, and
+     the mono face reads larger at the same nominal size. NOT for a multi-line
+     mono Textarea — a pasted PEM block stays on --fs-value-mono (13), see the
+     note in textarea.tsx. */
+  --fs-control-mono: 0.875rem;  /* 14 — single-line mono control text */
+  --fs-xs: 0.75rem;        /* 12 — meta */
+  /* 11 — the uppercase label contract: --font-heading 600 / --ls-wide / uppercase.
+     Detail kv labels, SubResourceTable column heads, DetailHeader ID label,
+     overview summary labels, settings row labels. The contract is also described
+     in spacing.css's --kv-label-w comment. NOT for other 11px text: small meta /
+     caption rows that lack the signature keep their own literal and are not this
+     decision. */
+  --fs-label: 0.6875rem;
+
+  /* Detail-page value cells (ValueCell canon). Every Overview value
+     is one of exactly these two sizes — inside a ValueCell there is no dense
+     tier; long values (checksums, metadata) wrap instead of shrinking. */
+  --fs-value: var(--fs-sm);   /* 14 — proportional value text, counts, dates, links */
+  --fs-value-mono: 0.8125rem; /* 13 — mono value text: IDs, IPs, MACs, sizes, checksums */
+  /* 13 — SelectableCard's title line. Named so anything that has to lay out the
+     same line box — a loading placeholder standing in for a list of those
+     cards — reads the card's own size instead of guessing at it. */
+  --fs-option-card-title: 0.8125rem;
+
+  /* Dense row text: the half-step below --fs-sm used by list cells, Combobox,
+     Accordion, PreflightSection, TransferList and SecretPicker rows. Naming it
+     lets every surface express the same value through the same token.
+     Scope: cell / option / compact-row text in LIST and menu surfaces and the
+     secondary qualifier inline with it. --fs-cell-meta additionally covers the
+     inline form-error row under a field (create-shell, load-balancers-create,
+     k8s-create, volumes-create, routers/networks/k8s-detail,
+     server-groups-list). --fs-cell does NOT cover create-form field labels: those
+     are --fs-sm (14) per create-shell's labelEl. NOT for detail-page Overview
+     values — those stay on the ValueCell canon above. No further half-steps. */
+  --fs-cell: 0.84375rem;      /* 13.5 — dense row text: list cells, option rows, compact items */
+  --fs-cell-meta: 0.78125rem; /* 12.5 — secondary qualifier inline with it: version, unit, hint */
+
+  /* Tabular figures — use in tables / metrics so digits align */
+  --numeric-tabular: tabular-nums; /* @kind font */
+
+  /* Line heights */
+  --lh-tight: 1.1; /* @kind font */
+  --lh-snug: 1.25; /* @kind font */
+  --lh-normal: 1.5; /* @kind font */
+  --lh-relaxed: 1.65; /* @kind font */
+  /* Tooltip bubble line height. Its own step, not --lh-normal: the bubble is
+     --fs-xs text wrapping at --tooltip-max-width, and 1.5 opens a three-line
+     bubble up too far. */
+  --tooltip-line-height: 1.4; /* @kind font */
+
+  /* Letter spacing */
+  --ls-normal: 0; /* @kind font */
+  --ls-wide: 0.04em; /* @kind font */
+}

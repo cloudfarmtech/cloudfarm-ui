@@ -1,0 +1,92 @@
+/**
+ * Resource link — the one hover treatment every resource-name link shares.
+ *
+ * A resource link is a row's identity: an instance name in the Instances list,
+ * a volume name in a sub-table cell, a cross-link in an Overview value slot, or
+ * the link-like button a dialog-only resource (flavors, key pairs, server
+ * groups, certificates) opens itself from. It is NOT an inline link inside a
+ * paragraph of prose — those keep a permanently visible underline, because a
+ * link buried in running text has nothing but the underline to mark it.
+ *
+ * WHY THIS LIVES IN ONE FILE RATHER THAN IN EACH CELL.
+ *
+ * Spelling the recipe out per cell — as the Tailwind string
+ * `text-[var(--text-link)] hover:underline` or as a per-screen CSS-module copy
+ * of `color: var(--text-link)` + `:hover { text-decoration: underline }` —
+ * would let each copy drift. One treatment stated once is the only way a reader
+ * can tell that two name cells on two screens are the same thing — and the only
+ * way a change lands on all of them at once.
+ * Same reasoning, same shape, as the sibling `field-hover.css`.
+ *
+ * THE UNDERLINE IS ALWAYS DECLARED, NEVER TOGGLED.
+ *
+ * `text-decoration-line` is set at rest and stays set; only
+ * `text-decoration-color` moves, transparent -> currentColor. Toggling
+ * `text-decoration-line` itself cannot be transitioned (it is a discrete
+ * property), so `hover:underline` snaps the line in and reflows nothing but
+ * still reads as a jump. Declaring the line up front and animating only its
+ * colour gives the same reveal as a fade, with no pseudo-element, no transform
+ * and no JS. Nothing moves: no scale, no offset, no sliding rule.
+ *
+ * Applied by: every list-table name cell (`src/app/[type]/_components/*`), the
+ * sub-table tier (`SubResourceTable` `.linkStrong` / `.monoLink`, `cells.tsx`
+ * `ResourceLink` / `MonoLink`) and the value-slot tier (`ValueCell` `.link` /
+ * `.linkButton`). Those modules keep their own typography and layout and
+ * declare NO colour and NO decoration of their own — this file owns both, so
+ * cascade order between globals.css and the CSS-module output never decides
+ * anything.
+ */
+
+.cf-resource-link {
+  color: var(--text-link);
+  /* Declared at rest, invisible at rest. See the header. */
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: auto;
+  /* The same clock as every other hover in the product, named at the tokens. */
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    text-decoration-color var(--dur-fast) var(--ease-standard);
+}
+
+/* `hover: hover` only. On a touch pointer `:hover` LATCHES on tap — the last
+   name tapped would keep an underline it has no way to shed, which reads as a
+   selection the user cannot clear. Same guard, same reason, as field-hover.css. */
+@media (hover: hover) {
+  .cf-resource-link:hover,
+  .cf-resource-link-host:hover .cf-resource-link {
+    color: var(--color-primary-hover);
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Keyboard parity: focus shows the underline OUTRIGHT (no pointer to imply it)
+   and adds a real focus ring. `--color-ring` is the product's focus blue — the
+   same value `--border-focus` carries — never brand primary. */
+.cf-resource-link:focus-visible,
+.cf-resource-link-host:focus-visible .cf-resource-link {
+  text-decoration-color: currentColor;
+}
+
+.cf-resource-link:focus-visible,
+.cf-resource-link-host:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* A link-like BUTTON that wraps its name in an inner span (the name has to clip
+   independently of a trailing marker chip) carries `.cf-resource-link-host` on
+   the button and `.cf-resource-link` on that span, so the whole control is one
+   hover target while only the name is underlined. */
+.cf-resource-link-host {
+  color: var(--text-link);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-resource-link {
+    transition: none;
+  }
+}

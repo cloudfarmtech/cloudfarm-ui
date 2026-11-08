@@ -1,0 +1,74 @@
+/* Server-group list cell typography.
+ *
+ * The policy marker (AttributeMarker) lives in server-group-cells.tsx's
+ * `PolicyBadge`, not here. It carries no affinity/anti-affinity hue and no
+ * hard/soft dashed-outline border: the mirror chevron glyph pair alone carries
+ * pack (affinity) vs spread (anti-affinity), and the "Soft" word in the label
+ * alone carries best-effort. */
+
+/* ---- list cells ---------------------------------------------------------- */
+.nameButton {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-heading);
+  /* One link treatment on every tier: the shared value size (--fs-value) and
+     --fw-link weight. Colour, underline, hover and focus are NOT here — the
+     cell wears the shared `.cf-resource-link` (src/styles/resource-link.css),
+     so this module states only what is local to it. */
+  font-weight: var(--fw-link);
+  font-size: var(--fs-value);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.members {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-body);
+}
+.membersCount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-heading);
+}
+/* The many-members cell: the same "N instances" phrase, made operable so it
+   opens the View dialog — the one surface that names every member and links
+   each to its instance. A button, not an anchor: there is no route that means
+   "these N instances". Colour / underline / hover / focus come from the shared
+   `.cf-resource-link`, exactly as `.nameButton` above; this states only what is
+   local. The mono count keeps `.membersCount` inside it. */
+.membersButton {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  text-align: left;
+  white-space: nowrap;
+}
+.muted {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-body);
+  white-space: nowrap;
+}
+.monoMuted {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}

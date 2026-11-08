@@ -1,0 +1,10 @@
+/* CertificatePicker — the trigger/popover control plus its selected-summary
+   card(s) and the "Import a certificate" affordance. Row and card layout is
+   expressed as Tailwind utility classes at each call site (matching the rest
+   of `patterns/`); this module only supplies the root stack gap, which needs
+   no token this file doesn't already reach for inline. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

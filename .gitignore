@@ -1,0 +1,77 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files; .env.example is the one that ships
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# external read-only package (symlinked)
+skyline-apiserver
+
+# local tooling scratch
+.playwright-mcp/
+
+# screenshot artifacts at the project root
+/*.png
+
+# local screenshot scratch
+/review/
+
+# scratch files
+/scratchpad/
+
+# Playwright run output
+/test-results/
+/playwright-report/
+.superpowers/
+
+# local tooling cache (regenerable, machine-local)
+.serena/
+
+.worktrees/
+.eslintcache
+
+/certificates/
+
+.venv/
+
+# CI job outputs and the pnpm store cache
+/reports/
+/.pnpm-store/
+
+# release packaging output (unanchored: --out-dir can point at a subdirectory)
+cloudfarm-ui-*.tar.gz

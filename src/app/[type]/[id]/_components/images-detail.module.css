@@ -1,0 +1,64 @@
+/* Images-detail-specific layout. Shared shell classes (container, header, back
+ * button, overview grid + field, action bar, inner tables, skeletons, not-found,
+ * dialog fields, section errors) come from resource-detail.module.css. No :focus
+ * rules live here; focus styling comes from the shared tokens. */
+
+/* --------------------------- Deactivation section ------------------------ */
+
+.deactRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.deactMain {
+  flex: 1;
+  min-width: 220px;
+}
+.deactStateRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+.deactStateLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.deactText {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+  max-width: 560px;
+}
+
+/* --------------------------- protected blocker --------------------------- */
+
+/* The killed-state fault panel's own two spans: both use the mono font at regular weight,
+ * inheriting `.faultMsg`'s body text. The page's medium-weight mono treatment would bold
+ * "killed" and the reason text. */
+.faultStatus {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-regular);
+}
+.faultReason {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-cell-meta);
+  color: var(--color-danger-fg);
+}
+
+/* ----------------------------- fault panel ------------------------------- */
+
+.faultActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The full-page primary-read error (neutral shell + muted curated fault line)
+ * renders through the shared `DetailLoadError` + `resource-detail.module.css`
+ * `.notFound*` / `.loadErrorDetail`, like the other detail pages. */

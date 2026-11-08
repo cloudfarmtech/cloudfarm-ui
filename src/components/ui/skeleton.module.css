@@ -1,0 +1,27 @@
+/* Skeleton — the canonical shimmer. Sole owner of the loading treatment's
+ * colour, motion and geometry (base --color-skeleton / sweep
+ * --color-surface-muted). Every other skeleton surface composes `.skel` from
+ * here rather than declaring its own @keyframes — CSS Modules scope
+ * @keyframes per file, so a second declaration would be a second copy of the
+ * animation.
+ */
+.skel {
+  background: linear-gradient(
+    90deg,
+    var(--color-skeleton) 25%,
+    var(--color-surface-muted) 38%,
+    var(--color-skeleton) 60%
+  );
+  background-size: var(--skeleton-sweep-size) 100%;
+  animation: cf-shimmer 1.5s infinite linear;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes cf-shimmer {
+  0% {
+    background-position: calc(var(--skeleton-sweep-travel) * -1) 0;
+  }
+  100% {
+    background-position: var(--skeleton-sweep-travel) 0;
+  }
+}

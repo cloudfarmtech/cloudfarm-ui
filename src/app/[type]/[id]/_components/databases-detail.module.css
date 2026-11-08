@@ -1,0 +1,58 @@
+/* Databases-detail-specific layout. Shared shell classes (container, overview
+ * grid, dialog fields, skeletons, fault, state cards) come from
+ * resource-detail.module.css. No :focus rules live here; focus styling comes
+ * from the shared tokens. */
+
+/* Add User's password field: a generated password is 20 monospace characters
+ * and must be readable without scrolling the field, because this is the only
+ * place it is ever shown. The generate control sits ON the field rather than
+ * beside it — the same placement `CopyButton floating` uses for a control that
+ * acts on the value it overlays. The input keeps room for it on the right so a
+ * long password never runs under the glyph. */
+.passwordRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.passwordRow > :first-child {
+  flex: 1;
+  min-width: 0;
+  padding-right: var(--space-8);
+}
+.passwordGenerate {
+  position: absolute;
+  right: var(--space-2);
+}
+
+.adminCard {
+  margin-top: 22px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: 18px 22px;
+}
+.adminCardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.adminCardIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.adminCardTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-control);
+  color: var(--text-heading);
+}
+.adminCardBody {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+  margin: 0 0 14px;
+  max-width: 620px;
+}
+

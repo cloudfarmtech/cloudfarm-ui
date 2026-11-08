@@ -1,0 +1,53 @@
+/* FormField — label/control/error cell. */
+.field { display: flex; flex-direction: column; gap: var(--space-2); }
+/* Composes the `Label` primitive (@/components/ui/label): this class must win over
+   Label's own Tailwind base (text-[length:var(--fs-sm)] font-medium text-foreground)
+   with the font-family/--text-heading below. font-size is declared explicitly
+   here (--fs-sm, the same token Label uses) rather than left to fall through to
+   Label's own utility class, since font-family/weight/color still need the
+   override. Tailwind v4 utilities are emitted inside cascade layers
+   (@layer base/components/utilities); an unlayered CSS-module rule like this one
+   always wins over anything in a layer, regardless of source order or
+   specificity — see the `.font-mono` note in globals.css for the same guarantee
+   applied elsewhere. e2e/form-field-label-cascade.spec.ts asserts it
+   (font-family is the discriminating property, since font-size is the same
+   value in both competing rules). */
+.label { font-family: var(--font-body); font-weight: var(--fw-medium); font-size: var(--fs-sm); color: var(--text-heading); }
+/* Danger TEXT takes --color-danger-fg (9.46:1, AA on surface); danger borders
+   and fills (e.g. Input's aria-invalid border) take --color-danger. Keep this
+   split — reintroducing --color-danger on text fails contrast. */
+.req { color: var(--color-danger-fg); margin-left: 3px; }
+/* Inline leading glyph before the label text (inline-flex + middle alignment +
+   trailing gap). */
+.icon { display: inline-flex; vertical-align: middle; margin-right: 6px; }
+/* Muted inline note after the label text. */
+.note { font-weight: 400; color: var(--text-muted); margin-left: var(--space-2); font-size: var(--fs-cell-meta); }
+.err { margin: 0; font-family: var(--font-body); font-size: var(--fs-cell-meta); line-height: var(--lh-normal); color: var(--color-danger-fg); }
+/* Muted helper text under the control. `margin-top` is deliberately zero:
+   `.field`'s own flex `gap` (line 2) already provides the control-to-hint
+   spacing. Flex items never collapse margins, so a nonzero margin-top here
+   would double-count on top of the gap — see FormField.tsx's `hint` doc comment. */
+.hint { font-size: var(--fs-sm); color: var(--text-muted); margin-top: 0; line-height: var(--lh-normal); }
+.hintWarning {
+  color: var(--color-warning-fg);
+}
+.hintError {
+  color: var(--color-danger-fg);
+}
+
+/* legacyCreateSpacing shim (FormField.tsx): the spacing the create-client
+   screens use (label's own bottom margin equals --space-2; hint's own top
+   margin is the narrower value below, distinct from --space-2 — no token
+   matches it exactly, so it stays a literal, same as the `.icon`/`.note`
+   margins above). Gap is zeroed so each pair's spacing comes entirely from
+   the margin declared on one side — flex items never collapse margins, so
+   this produces exactly the declared gap without double-counting. Do NOT
+   change `.field`/`.label`/`.hint` above; those are the default gap for
+   every other FormField consumer. */
+.legacyField { gap: 0; }
+.legacyLabel { margin-bottom: var(--space-2); }
+.legacyHint { margin-top: 6px; }
+/* `.legacyField` zeroes the flex gap and restores each child's spacing by
+   margin; the error message needs its own top margin or it sits flush against
+   its control. */
+.legacyErr { margin-top: var(--space-2); }

@@ -1,0 +1,48 @@
+/* SectionState — per-section loading (table-shaped Skeleton bars) + error slot.
+   Type px match the card.
+
+   Table-shaped loading (columns given): the container carries the SAME
+   grid-template-columns the real table's `.scrollInner` would apply (inline,
+   from buildAutoTemplate) — each row is a subgrid spanning every track, one
+   bar per resolved column (the action track included), so the placeholder
+   mirrors the section's OWN active column geometry, never a fixed/guessed
+   shape (SubResourceTable card: .skelRow / .skel). */
+/* MUST be `display: grid`, and must carry the same width pair as the real
+   table's `.scrollInner`. The inline grid-template-columns above lands HERE, and
+   `.skelRow` inherits it through `subgrid` — which needs a grid parent. Under
+   `display: flex` the template would be inert and the row's subgrid would
+   collapse to ONE full-width track, so every bar would stack into a single
+   column: the skeleton would not mirror the geometry it exists to stand in for,
+   and a unit test would not see it because it compares the template string,
+   not laid-out tracks. `width: 100%; min-width: min-content` for the same reason
+   the real table needs it — an `fr` share only resolves against a definite
+   width. */
+.skel { display: grid; width: 100%; min-width: min-content; }
+/* Row padding is --space-2 — the nearest token to the card's own row padding;
+   the ratchet (lint:tokens-css) allows no new raw pixel literals. */
+.skelRow { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
+.skelBar { composes: skel from "../ui/skeleton.module.css"; height: var(--space-3); margin-inline: var(--space-2); }
+
+/* Non-table loading (no columns — Overview / a prose panel): a
+   flat, evenly-spaced N-bar row (no column geometry to mirror). */
+.skelFlex { display: flex; flex-direction: column; gap: var(--space-3); padding: 6px 0; }
+.skelFlexRow { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: center; gap: var(--space-4); }
+.skelFlexCol { height: 13px; }
+
+/* `pending` — the resource is not ready yet. Quiet by design: muted body text,
+   no icon, no Retry, no alert role. It is a statement of fact, not a failure,
+   and it must not read like the error box directly below it. */
+.pendingBox {
+  text-align: center;
+  /* --space-6 (24px), not the 26px `.errBox` carries: that literal is frozen in
+     the ratchet baseline and a new class may not add raw px. Two pixels shorter
+     than the error box, and this state never renders beside it. */
+  padding: var(--space-6) 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}
+
+.errBox { text-align: center; padding: 26px 0; }
+.errIcon { color: var(--color-danger); display: inline-flex; }
+.errHead { font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: var(--fs-sm); color: var(--text-heading); margin: var(--space-2) 0 var(--space-4); }

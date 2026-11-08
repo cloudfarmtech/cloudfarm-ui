@@ -1,0 +1,54 @@
+/**
+ * CopyButton — borderless icon on the surface it copies from, with a 1.4s
+ * "Copied" dwell.
+ */
+
+.copyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem; /* 26 */
+  height: 1.625rem; /* 26 */
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+/* The light neutral wash every in-field affordance shares (reveal, clear,
+   copy) — see src/styles/field-hover.css. `hover: hover` only, so a tap on a
+   touch pointer does not leave it latched. */
+@media (hover: hover) {
+  /* `:not(.copied)` is load-bearing: this rule outranks the `.copied:hover`
+     below on specificity, so without it hovering during the 1.4s "Copied"
+     dwell would repaint the success green back to ink. The wash still lands —
+     only the colour is left to `.copied`. */
+  .copyButton:hover:not(:disabled, .copied) {
+    background-color: var(--color-surface-muted);
+    color: var(--text-heading);
+  }
+  .copied:hover:not(:disabled) {
+    background-color: var(--color-surface-muted);
+  }
+}
+.copyButton:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.copied,
+.copied:hover {
+  color: var(--color-success-fg);
+}
+
+/* Overlaid on a command block / mono block instead of sitting inline. */
+.floating {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  background: var(--color-surface);
+}

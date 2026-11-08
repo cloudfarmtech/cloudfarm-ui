@@ -1,0 +1,16 @@
+/* field-error.module.css — shared FieldError rules.
+ * A standalone module (rather than part of resource-detail.module.css) so
+ * `field-error.tsx` has one clear, single-purpose import. */
+
+.fieldError {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  font-size: var(--fs-cell-meta);
+  color: var(--color-danger-fg);
+}
+.fieldErrorIcon {
+  display: inline-flex;
+  color: var(--color-danger);
+}

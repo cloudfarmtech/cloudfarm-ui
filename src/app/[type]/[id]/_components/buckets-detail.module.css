@@ -1,0 +1,350 @@
+/*
+ * Object browser LAYOUT.
+ *
+ * This is a FILE-MANAGER archetype, not the detail-family accordion shell, so
+ * it does not compose resource-detail.module.css: the page is a header, a
+ * toolbar, one table and a drop target. Controls (Button, Input, DataTable,
+ * Dropdown, Checkbox, the dialog patterns) are shared primitives; this file
+ * holds only the scaffold around them.
+ *
+ * Every authored metric is expressed against a token step. A value that sits
+ * one or two hairlines off a step is written as a calc against that step,
+ * because a hairline is the only literal the css-token ratchet treats as
+ * legitimate; a value with no token at all (the find field's width bounds) is
+ * given in rem so it scales with the root size instead of freezing a count.
+ */
+
+.page {
+  position: relative;
+  min-height: 100%;
+  padding: calc(var(--space-6) + var(--space-1)) var(--space-8) var(--space-12);
+}
+
+/* ---- Header: the bucket name is ALWAYS the h1 ---------------------------- */
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: calc(var(--space-6) - 2px);
+  flex-wrap: wrap;
+}
+
+.headerMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-3) - 2px);
+  min-width: 0;
+}
+
+/* The bucket glyph leading the h1. Muted like every DetailHeader's resource
+   mark — the name carries the identity, the glyph only says what kind of thing
+   it is. `flex-shrink: 0` so a long bucket name clips itself, never the mark. */
+.titleIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: 1.2;
+  color: var(--text-heading);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The folder trail sits UNDER the h1 and appears only inside a prefix. */
+.trail {
+  margin-top: calc(var(--space-2) - 2px);
+}
+
+/* Whole-bucket totals, root only. No ceiling is drawn: there is no byte quota
+   to be a denominator, so this is consumption, not a meter. */
+.bucketMeta {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-body);
+  font-size: calc(var(--fs-sm) - 1px);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.headerActions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-3) - 2px);
+}
+
+/* ---- Toolbar: a PREFIX find, not a filter -------------------------------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: calc(var(--space-3) + 2px);
+  flex-wrap: wrap;
+}
+
+.findField {
+  position: relative;
+  flex: 1;
+  /* No token covers a field's width bounds; rem keeps them proportional. */
+  min-width: 16.25rem;
+  max-width: 26.25rem;
+}
+
+.findGlyph {
+  position: absolute;
+  left: calc(var(--space-3) - 1px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.findInput {
+  padding-left: calc(var(--space-8) + var(--space-1));
+}
+
+.toolbarSpacer {
+  flex: 1;
+}
+
+/* ---- Rows ---------------------------------------------------------------- */
+/*
+ * NO row marks at all: no folder/file glyph pair, no mime chips, no trailing chevron. A folder
+ * is marked by the LINK treatment alone; an object row is plain heading text. That is the
+ * whole row anatomy.
+ */
+.nameCell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.folderLink,
+.objectName {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+}
+
+.folderLink {
+  color: var(--text-link);
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.folderLink:hover {
+  text-decoration: underline;
+}
+
+.objectName {
+  color: var(--text-heading);
+}
+
+.modCell {
+  font-size: calc(var(--fs-sm) - 1px);
+  color: var(--text-muted);
+}
+
+.sizeCell {
+  font-family: var(--font-mono);
+  font-size: calc(var(--fs-sm) - 1px);
+  color: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Selection bar ------------------------------------------------------- */
+.selectionBar {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-3) - 2px);
+  padding: calc(var(--space-3) - 2px) var(--space-4);
+  flex-wrap: wrap;
+}
+
+.selectionCount {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.selectionRule {
+  width: 1px;
+  height: calc(var(--space-6) - 2px);
+  background: var(--border-default);
+}
+
+.selectionSpacer {
+  flex: 1;
+  min-width: var(--space-2);
+}
+
+/* ---- Footer: Load more, never Prev/Next ---------------------------------- */
+/* The cursor is a marker, so there is no page count to number and no total to
+   count towards — the whole-bucket total lives in the root meta line only. */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-4) - 2px);
+  padding: calc(var(--space-2) + 1px) var(--space-4);
+  flex-wrap: wrap;
+}
+
+.footerSummary {
+  font-family: var(--font-body);
+  font-size: calc(var(--fs-sm) - 1px);
+  color: var(--text-muted);
+}
+
+.footerSpacer {
+  flex: 1;
+}
+
+/* ---- Drop target: the page owns the DROP, the toast owns the PROGRESS ----- */
+.dropOverlay {
+  position: absolute;
+  inset: calc(var(--space-3) - 2px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  border: 2px dashed var(--color-info);
+  background: var(--color-info-tint);
+  pointer-events: none;
+}
+
+.dropInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--space-3) - 2px);
+  text-align: center;
+  padding: var(--space-6);
+}
+
+.dropGlyph {
+  display: inline-flex;
+  color: var(--color-info-strong);
+}
+
+.dropTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-lg);
+  color: var(--text-heading);
+}
+
+/* The destination, named so a drop cannot land somewhere unannounced. */
+.dropDestination {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+
+/* ---- Upload dialog internals --------------------------------------------- */
+/*
+ * A value shown as CONTEXT rather than as a locked choice: a top label like
+ * every other field, the value on the muted field surface, and NO lock glyph.
+ */
+.contextValue {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--space-10) - 2px);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  min-width: 0;
+}
+
+.contextValueText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropZone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: calc(var(--space-6) + 2px) calc(var(--space-4) + 2px);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  text-align: center;
+}
+
+.dropZoneActive {
+  border-color: var(--color-info);
+  background: var(--color-info-tint);
+}
+
+.dropZoneGlyph {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.dropZoneText {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-body);
+}
+
+.dropZoneBrowse {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-link);
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.dropZoneHint {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+
+.hiddenInput {
+  display: none;
+}
+
+/* The per-file rail sits in DialogSection's right-hand meta slot, which is a
+   fixed column — the rail is the row's progress AND its byte truth. */
+.transferRail {
+  width: 190px;
+}

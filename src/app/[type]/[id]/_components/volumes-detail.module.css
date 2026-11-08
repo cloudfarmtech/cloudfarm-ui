@@ -1,0 +1,46 @@
+/* Volume-detail-specific grids + spec rows. Shared shell classes come from
+ * resource-detail.module.css. No `:focus` rules live here; focus styling comes
+ * from the shared tokens. */
+
+.specRow {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.specRowFirst {
+  border-top: none;
+}
+
+.specKey {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.specValue {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+}
+
+.specValueMono {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+}
+
+/* Sizing ONLY — the shimmer, fill and radius come from the detail-kit's shared
+   `.skel` class in resource-detail.module.css. This just matches the name line
+   it stands in for. */
+.attachSkeleton {
+  display: inline-block;
+  width: 110px;
+  height: 14px;
+  vertical-align: middle;
+}
+

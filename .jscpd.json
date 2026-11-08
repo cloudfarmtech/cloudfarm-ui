@@ -1,0 +1,5 @@
+{
+  "mode": "weak",
+  "minLines": 10,
+  "minTokens": 50
+}

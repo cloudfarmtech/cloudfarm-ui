@@ -1,0 +1,17 @@
+.marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--color-warning-fg);
+  white-space: nowrap;
+  cursor: help;
+}
+.icon {
+  display: inline-flex;
+}

@@ -1,0 +1,160 @@
+/**
+ * ViewDialog — read-only detail in a dialog.
+ *
+ * Rows are a definition list: label in muted body text, value rendered by
+ * ValueCell — the SAME typography and copy affordance as the detail-page
+ * Overview fields, so "a field on a page" and "a field in a dialog" cannot fork.
+ */
+
+.rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(32%, 32%) 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+/* The uppercase micro-label treatment itself is FieldRow's `.kvLabel`
+ * (delegated to from ViewDialog.tsx, not duplicated here — the shared
+ * eleven-pixel size carries no design token and FieldRow already carries that
+ * debt in the css-px ratchet baseline; a second raw literal here would grow
+ * it). */
+.value {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Per-row hint — one sentence under the value, what it costs the
+ * operator. Same muted/warning treatment as the dialog-level `.notice`, one
+ * size down, so a row hint reads as a footnote to its own value rather than
+ * competing with it. */
+.rowHint {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+.rowHintWarning {
+  color: var(--color-warning-fg);
+}
+.rowHintError {
+  color: var(--color-danger-fg);
+}
+
+.commandLabel {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+/* The command block itself is CommandBlock (components/patterns/CommandBlock),
+ * shared rather than forked per dialog. */
+
+/* One sentence that is not a label/value pair. First block in the body;
+   `warning` is for a credential or data-loss warning, never for emphasis.
+   Leading icon beside the text — no box, no tint, no mono. */
+.noticeRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.noticeIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.noticeIconWarning {
+  color: var(--color-warning);
+}
+.noticeIconError {
+  color: var(--color-danger);
+}
+.notice {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+.noticeWarning {
+  color: var(--color-warning-fg);
+}
+.noticeError {
+  color: var(--color-danger-fg);
+}
+
+/* The footer note (left, non-interactive). Same treatment as
+   FormDialog's own `.note`/`.noteWarning`/`.noteIcon` (FormDialog.module.css)
+   so a withdrawn action reads identically whether it's explained from a form
+   or a read-only dialog. */
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+  min-width: 0;
+}
+.noteWarning {
+  color: var(--color-warning-fg);
+}
+.noteError {
+  color: var(--color-danger-fg);
+}
+.noteIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+/* Same fix as FormDialog's `.noteText` — one flex item for the whole
+   sentence, so a Fragment of text nodes + <strong> flows normally instead
+   of each node becoming its own sibling flex item under `.note`'s gap. */
+.noteText {
+  min-width: 0;
+}
+
+/* Zone 3: identifiers and machine-facing fields behind a closed
+   disclosure at the end of the body. The trigger is its OWN treatment — a
+   small heading, not a row micro-label: sentence case, 14/600, heading ink;
+   only the chevron stays muted. (Distinct from FormDialog's own collapsible
+   group, whose trigger carries `GroupHeading`'s uppercase micro-label — that
+   treatment belongs to a field GROUP name, not this zone's heading.) */
+.technical {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-heading);
+}
+.disclosure:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.disclosureLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-heading);
+}
+/* Colour and box only — the turn belongs to `CollapsibleChevron`. */
+.disclosureIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.disclosureContent {
+  padding-top: var(--space-3);
+}

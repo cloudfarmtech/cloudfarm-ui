@@ -1,0 +1,279 @@
+/* Image create — screen layout only (controls are shadcn primitives).
+   Tokens drive every color/radius; raw px here is the screen's bespoke
+   spacing/type. */
+
+/* ---- field label + error -------------------------------------------------- */
+.fieldLabel {
+  display: block;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+  margin-bottom: 7px;
+}
+.req {
+  color: var(--color-danger);
+  margin-left: 3px;
+}
+.errRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--color-danger-fg);
+}
+.errIcon {
+  display: inline-flex;
+  color: var(--color-danger);
+}
+
+/* ---- source tabs ---------------------------------------------------------- */
+.tabStrip {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: 18px;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px var(--space-4);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+.tab:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.tabActive {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.tabIcon {
+  display: inline-flex;
+}
+
+/* single-enabled-method pill (tabs collapse to one source) */
+.singlePill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--border-default);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-cell-meta);
+  color: var(--text-body);
+}
+.singlePillIcon {
+  display: inline-flex;
+  color: var(--color-primary);
+}
+.singlePillNote {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* ---- url field ------------------------------------------------------------ */
+.urlWrap {
+  position: relative;
+}
+.urlWrap input {
+  padding-left: 36px;
+}
+.urlIcon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  display: inline-flex;
+  pointer-events: none;
+}
+
+/* ---- dropzone + file card + progress -------------------------------------- */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 30px var(--space-5);
+  text-align: center;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+  cursor: pointer;
+}
+.dropzoneInvalid {
+  border-color: var(--color-danger);
+}
+.dropzoneIcon {
+  display: inline-flex;
+  color: var(--color-primary);
+}
+.dropzoneTitle {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--text-heading);
+}
+.dropzoneSub {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+.fileInput {
+  display: none;
+}
+
+@keyframes cf-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fileCard {
+  animation: cf-reveal 200ms var(--ease-standard);
+  margin-top: var(--space-3);
+}
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.fileMeta {
+  flex: 1;
+  min-width: 0;
+}
+.fileName {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileSize {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+@keyframes cf-indet {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+.progress {
+  position: relative;
+  height: 5px;
+  margin-top: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+.progressBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: var(--radius-full);
+  background: var(--color-info);
+  animation: cf-indet 1.3s var(--ease-standard) infinite;
+}
+
+/* no-resume warning */
+.noResume {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  border: 1px solid var(--color-warning);
+  background: var(--color-warning-tint);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
+}
+.noResumeIcon {
+  display: inline-flex;
+  color: var(--color-warning-fg);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.noResumeText {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--color-warning-fg);
+  line-height: var(--lh-normal);
+}
+
+/* ---- details grid --------------------------------------------------------- */
+.grid12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+}
+.col3 {
+  grid-column: span 3;
+  min-width: 0;
+}
+.col6 {
+  grid-column: span 6;
+  min-width: 0;
+}
+.col12 {
+  grid-column: span 12;
+  min-width: 0;
+}
+
+/* ---- advanced disclosure body ---------------------------------------------
+   (the toggle/chevron chrome lives in CreateShell — this module only keeps the
+   field-content grid rendered inside the section body.) */
+.advBody {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+
+/* protected check row */
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  cursor: pointer;
+}
+.checkRowLabel {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+  line-height: var(--lh-normal);
+}
+
+/* No tags editor styles live here: the page mounts the shared TagField. */
+

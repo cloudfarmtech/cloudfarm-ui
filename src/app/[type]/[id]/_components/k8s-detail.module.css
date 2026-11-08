@@ -1,0 +1,181 @@
+/* Kubernetes (Magnum) cluster detail — screen-specific layout. Shared shell
+ * classes (container, overview grid, fault panel, action bar, dialog fields,
+ * skeletons, state cards) come from resource-detail.module.css. No :focus rules
+ * live here; focus styling comes from the shared tokens. */
+
+/* --------------------------------- status --------------------------------- */
+/* The header carries two status axes (Magnum lifecycle + overall health). */
+.statusPair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* ------------------------------- overview --------------------------------- */
+
+.nodeLine {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+
+/* ------------------------------- networking -------------------------------- */
+/* The API endpoint sits in this section with its copy affordance: the value and the shared
+ * CopyButton share one baseline. */
+.apiValue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+/* The CNI name with its own version trailing it (`<driver>_tag`). */
+.driverLine {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.driverVersion {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+
+/* --------------------------------- health --------------------------------- */
+/* Per-component readout: leading glyph · label + StatusCell head · reason (or,
+ * when Ready, a static hint) below. Overall UNHEALTHY / UNKNOWN banner on top. */
+
+.healthBanner,
+.healthBannerWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  margin-bottom: 6px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: var(--lh-normal);
+}
+.healthBanner {
+  border: 1px solid var(--border-default);
+  background: var(--color-surface-muted);
+  color: var(--text-muted);
+}
+/* Degraded — warning-toned, never the danger treatment (the cluster is still serving). */
+.healthBannerWarning {
+  border: 1px solid var(--color-warning);
+  background: var(--color-warning-tint);
+  color: var(--text-heading);
+}
+.healthBannerIcon,
+.healthBannerIconWarning {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.healthBannerIcon {
+  color: var(--text-muted);
+}
+.healthBannerIconWarning {
+  color: var(--color-warning-fg);
+}
+.healthList {
+  display: flex;
+  flex-direction: column;
+}
+.healthRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.healthRowFirst {
+  border-top: none;
+}
+.healthIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+.healthBody {
+  flex: 1;
+  min-width: 0;
+}
+.healthHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.healthLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 14.5px;
+  color: var(--text-heading);
+}
+.healthReason {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+  margin-top: 5px;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.healthReasonError {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  color: var(--color-danger-fg);
+}
+.healthHint {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+  margin-top: var(--space-1);
+}
+
+/* ------------------------------- node groups ------------------------------ */
+/* Name · Role · Flavor · Nodes · Status + trailing action track — column sizing
+ * comes from the table-layout contract (column meta), not a gridClass. */
+.ngName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  /* Without this the inline-flex wrapper sizes shrink-to-fit against its own
+     max-content (name + marker), overflows the cell, and the cell's
+     overflow:hidden amputates the Default marker instead of truncating the
+     name text first. */
+  max-width: 100%;
+}
+/* The name text itself needs its own min-width:0 + ellipsis (mirrors
+   bucket-cells.module.css .nameRow .name): a flex child defaults to
+   min-width:auto, so without this it refuses to shrink below its own
+   content width and the wrapper's max-width above has nothing to give —
+   the marker still gets pushed out and clipped by the cell. */
+.ngNameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Autoscale range on worker rows — muted, beside the node count. Colour only:
+   the cell's own `.cMono` is already unweighted Regular (mono row identity is
+   colour, not weight), so the weight is not restated here. */
+.ngRange {
+  color: var(--text-muted);
+}
+.rowActions {
+  display: inline-flex;
+  gap: 2px;
+}

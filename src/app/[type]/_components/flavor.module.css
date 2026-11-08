@@ -1,0 +1,126 @@
+/* Flavors list cells + View dialog LAYOUT only — the pieces specific to flavors:
+ * the derived Category chip, the Public/Private Access chip, the numeric cells,
+ * and the read-only KV body with the variable-length extra-specs list. Controls
+ * (Button, Dialog, Dropdown) are shadcn/ui primitives that own their own
+ * treatment and are never re-styled here. No :focus rules touch brand tokens
+ * (lint:focus). */
+
+/* ---- name cell ----------------------------------------------------------- */
+.nameButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  /* Mono (not the Sans/--fw-link named-link recipe) is deliberate here — a
+     flavor name is a technical identifier. Colour and the hover underline come
+     from the shared `.cf-resource-link` pair the cell wears: `-host` on this
+     button, `.cf-resource-link` on `.nameButtonName`, so the whole control is
+     one hover target while only the NAME underlines and the trailing marker
+     never picks up a line.
+     WEIGHT stays --fw-link. The mono Regular weight covers mono VALUES in a
+     cell (docs/UI-CONVENTIONS.md, "Monospace weight"); a list Name cell is the
+     row's IDENTITY, and rendering it at Regular would make /flavors the only
+     list whose name link reads thinner than its neighbours. The value-tier mono
+     link — SubResourceTable .monoLink — stays Regular. */
+  font-family: var(--font-mono);
+  font-weight: var(--fw-link);
+  font-size: var(--fs-cell);
+  text-align: left;
+}
+.nameButtonName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ---- numeric cells ------------------------------------------------------- */
+.num {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-body);
+  white-space: nowrap;
+}
+.numMono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-heading);
+}
+.muted {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ---- access chip (Public unlock / Private lock) --------------------------- */
+/* A categorical chip is ALWAYS neutral — the lock/unlock glyph pair alone
+   carries the distinction. */
+.accessChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px var(--space-2);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 11px;
+  line-height: 1.4;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+  background: var(--color-neutral-tint);
+  color: var(--text-muted);
+}
+
+/* ---- View dialog: read-only KV ------------------------------------------- */
+/* Label/value layout + mono value spans live in the shared FieldRow pattern
+ * (src/components/patterns/FieldRow); the banded body is owned by ViewDialog. Only
+ * flavor-bespoke value treatments are below — every one of them at the dialog
+ * value sizes (--fs-value / --fs-value-mono, the sizes ValueCell renders), never
+ * the denser list-cell size, so a flavor field reads exactly like a key-pair
+ * field one dialog over. */
+/* A muted VALUE inside the dialog — a fallback or a domain meaning standing in
+   for a scalar (the unmatched category, a zero root disk). Distinct from
+   `.muted`, which is the denser list-cell treatment. */
+.mutedVal {
+  font-size: var(--fs-value);
+  color: var(--text-muted);
+}
+.disabledVal {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  color: var(--color-warning-fg);
+}
+.disabledValIcon {
+  display: inline-flex;
+  color: var(--color-warning);
+}
+
+/* ---- extra-specs KV list ------------------------------------------------- */
+.specsUnavail {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+}
+.specsUnavailIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+/* An extra-spec key is a field label like any other — the dialog's own row-label
+   treatment does all the typography. This only lets a long one (a humanised
+   `trait:CUSTOM_HW_GPU_…`) break inside its column rather than overflow it. */
+.specLabel {
+  overflow-wrap: anywhere;
+}
+.noSpecs {
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  color: var(--text-muted);
+}

@@ -1,0 +1,486 @@
+/**
+ * FormDialog — the field-schema body on top of DialogShell's shared chrome.
+ *
+ * The dialog draws the label, the required mark and the error line; the screen
+ * supplies only the control. Column grids are a group property, never a
+ * per-screen CSS module.
+ */
+
+/* Dialog-level failure — FIRST block in the body, a danger glyph and one line
+ * of text. No box, no fill. Only for a rejection no field owns: a rejection the
+ * response attributes to a field renders on that field, never both. */
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.errorIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: calc(var(--fs-sm) * var(--lh-normal));
+  color: var(--color-danger);
+}
+.errorText {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--color-danger-fg);
+  word-break: break-word;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.groupHeading {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.grid {
+  display: grid;
+  gap: var(--dialog-field-gap);
+}
+.cols1 {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+.cols2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cols3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.span2 {
+  grid-column: span 2;
+}
+.span3 {
+  grid-column: span 3;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.label {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+/* One required mark, carried by the dialog — --color-danger with a 3px offset. */
+.required {
+  color: var(--color-danger);
+  margin-left: 3px;
+}
+/* Per-field error line — matches the dialog-level error's triangle mark: the
+   same shape/colour pairing, at field scale, so an error reads as one concept
+   everywhere in the dialog rather than colour being the only carrier of
+   hint-vs-error. */
+.fieldError {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--color-danger-fg);
+}
+.fieldErrorIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: calc(var(--fs-xs) * var(--lh-normal));
+  color: var(--color-danger);
+}
+/* The one text flex-item: a Fragment of text nodes + <strong> flows as a
+   normal sentence inside here, instead of each node becoming its own
+   sibling flex item under `.fieldError`'s gap. */
+.fieldErrorText {
+  min-width: 0;
+}
+/* An errored field's control borders in danger, and its focus ring follows. */
+.invalid input,
+.invalid textarea,
+.invalid select {
+  border-color: var(--color-danger);
+}
+.invalid input:focus,
+.invalid textarea:focus,
+.invalid select:focus {
+  box-shadow: 0 0 0 3px var(--color-danger-tint);
+}
+
+/* A field whose control is `locked` shows its value on the same surface the
+   Input draws (border/radius/padding/height), never a one-option select or a
+   disabled input. */
+.lockedValue {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.lockedValueMono {
+  font-family: var(--font-mono);
+}
+.lockedValueIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.lockedValueText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The immutable "post-data" block inside an editable form. Values render
+   through ValueCell, so a field looks the same in a dialog as it does on the
+   detail page. */
+.readonly {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* The readonly row grid — same COLS_CLASS/SPAN_CLASS mechanism as `.grid`, but
+   keeping the readonly block's own tighter row gap so `columns: 1` (the
+   default) renders as a plain flex stack. */
+.readonlyGrid {
+  display: grid;
+  gap: var(--space-2);
+}
+.readonlyRow {
+  display: grid;
+  grid-template-columns: minmax(30%, 30%) 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.readonlyLabel {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+.readonlyValue {
+  min-width: 0;
+  word-break: break-word;
+}
+
+/* The blocked-submit reason lives in blocked-reason.module.css — FormDialog,
+   ConfirmDialog, ViewDialog and the raw dialogs carry the same one. */
+
+/* Footer note — muted guidance, or a warning tone saying why submit is blocked. */
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+  min-width: 0;
+}
+.noteWarning {
+  color: var(--color-warning-fg);
+}
+.noteError {
+  color: var(--color-danger-fg);
+}
+.noteIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+/* Same fix as `.fieldErrorText` — one flex item for the whole sentence. */
+.noteText {
+  min-width: 0;
+}
+
+/* PickerState — a control that has nothing to offer yet. */
+.picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-10);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  padding: 0 var(--space-3);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.pickerError {
+  border-color: var(--color-danger);
+  background: var(--color-danger-tint);
+  color: var(--color-danger-fg);
+}
+.pickerIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.pickerText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* RepeatRows — allocation pools, host routes. */
+.repeat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.repeatRow {
+  display: grid;
+  gap: var(--space-2);
+  align-items: center;
+}
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.iconBtn:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+  color: var(--text-heading);
+}
+.iconBtn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.iconBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.addRow {
+  align-self: flex-start;
+}
+
+/* NumberStepper — a numeric field with a floor. */
+.stepper {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.stepperDisabled {
+  background: var(--color-surface-muted);
+}
+/* The value is typed as well as stepped, so the middle is an input and
+   the focus ring belongs to the whole control, not to the bare field. */
+.stepperValue {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 0 2px;
+}
+.stepperInput {
+  max-width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+  font-variant-numeric: var(--numeric-tabular);
+  color: var(--text-body);
+  padding: 0;
+}
+.stepperInput:disabled {
+  color: var(--text-muted);
+}
+.stepperUnit {
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* :focus-within, not a React flag — the ring belongs to the whole control
+   whenever anything inside it holds focus, and the geometry matches the sibling
+   `.invalid input:focus` rule and the Input. */
+.stepper:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-focus-ring);
+}
+.stepperBtn {
+  width: var(--space-10);
+  height: var(--space-10);
+}
+
+/* Guidance about ONE control, between its label and the control itself. */
+.hint {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+.hintWarning {
+  color: var(--color-warning-fg);
+}
+.hintError {
+  color: var(--color-danger-fg);
+}
+/* A hint below the control sits half of `--space-2` closer to it than the
+   field's own label/control/hint gap would otherwise leave. */
+.hintBelowControl {
+  margin-top: calc(var(--space-2) * -0.5);
+}
+
+/* A boolean field: the Checkbox carries the label beside the box, so
+   there is no separate label row above it. */
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+  min-width: 0;
+}
+.checkLabel {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+  color: var(--text-body);
+}
+/* The Checkbox's own fixed box width plus its --space-2 gap, so a check
+   field's hint/error align to the label's text column, not the box. Neither
+   half has a token (the box size is the Checkbox primitive's own literal). */
+.checkIndent {
+  padding-left: 26px;
+}
+
+/* A user-operated disclosure for a group of rarely-set knobs. */
+.disclosure {
+  /* Layout only. The label itself is a `GroupHeading` element (a group title
+     is one thing whether or not it collapses), so this class must not impose a
+     competing family/size/colour on it. */
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  color: var(--text-muted);
+}
+.disclosure:hover {
+  color: var(--text-heading);
+}
+.disclosure:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+/* Flex column (not just padding-top) so a group `hint` after the grid
+   gets the same `--space-3` rhythm as `.group`'s own flex gap, rather than a
+   bespoke margin that would double up when the two idioms ever nest. */
+.disclosureContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* The WHOLE distance from the trigger down to the first field (24px). It is
+     carried here, inside the animated box, on purpose: a flex gap on the group
+     would be height the group gains the instant the content mounts, before the
+     expand has moved anything, and the footer below it would jump by half of
+     it at both ends of every toggle. */
+  padding-top: var(--space-6);
+}
+/* A disclosure is a section boundary, not one more field group: it holds
+   everything the form decided NOT to ask for, and the eye needs to see where
+   the asked-for form stops. The same hairline the bands and the
+   type-to-confirm gate use marks it off from the block above, set at the
+   body's own `--dialog-body-gap` so the rule lands in the gap between the two
+   blocks rather than crowding the trigger. Create pages draw the same
+   boundary — a CreateShell section is a bordered card.
+
+   Suppressed when the disclosure IS the field region's first block: there is
+   nothing above it to separate from. `.lock` is `display: contents`, so
+   `:first-child` reads against that fieldset — i.e. the first GROUP, not the
+   first thing in the dialog body. */
+/* No flex gap between the trigger and the content: see `.disclosureContent`,
+   which carries that distance itself so the expand starts from nothing. */
+.disclosureGroup {
+  gap: 0;
+}
+.disclosureGroup:not(:first-child) {
+  padding-top: var(--dialog-body-gap);
+  border-top: 1px solid var(--border-subtle);
+}
+/* Colour and box only. The turn is `CollapsibleChevron`'s (ui/collapsible),
+   which writes `transform` inline for every disclosure in the product — a
+   `transform` here would be overridden by it and read as a second opinion. */
+.disclosureIcon {
+  display: inline-flex;
+}
+
+/* The type-to-confirm gate on a destructive form. Last block in the body,
+   after every field group, separated by the same hairline the bands use. It
+   scrolls with the body; the footer holds actions only. */
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--dialog-body-gap);
+  border-top: 1px solid var(--border-subtle);
+}
+.gateLabel {
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+}
+.gateExpected {
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  font-weight: var(--fw-medium);
+  color: var(--text-heading);
+}
+
+/* The in-flight lock. A <fieldset disabled> is the only native way to disable
+   every control beneath it at once; `display: contents` keeps it invisible to
+   the body's flex layout, and the reset undoes the element's default chrome. */
+.lock {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+/* `RepeatRows addAffordance="plus-row"` — the bare "+" in a row of its own,
+   right-aligned so it sits under the remove column whose glyph it answers.
+   `link` keeps `.addRow` above; the two never render together. */
+.addPlusRow {
+  display: flex;
+  justify-content: flex-end;
+}

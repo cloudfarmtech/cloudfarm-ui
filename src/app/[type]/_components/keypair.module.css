@@ -1,0 +1,108 @@
+/* Key Pairs — screen + dialog LAYOUT only (states, the dialog bodies, and the
+ * partial-delete result). The one-time private-key reveal is the shared SecretReveal pattern
+ * (src/components/patterns/SecretReveal.tsx) — its styles live in
+ * SecretReveal.module.css, not here. Controls (Button, Input, Textarea,
+ * SegmentedControl, Checkbox, Badge, Dialog) are shadcn/ui primitives that own
+ * their own treatment and are never re-styled here. CSS modules are exempt from
+ * the adherence lint; no :focus rules live here (lint:focus). */
+
+/* ---- name cell ----------------------------------------------------------- */
+.nameButton {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-heading);
+  /* One link treatment on every tier: the shared value size (--fs-value) at
+     --fw-link weight. Colour, underline, hover and focus are NOT here — the cell
+     wears the shared `.cf-resource-link` (src/styles/resource-link.css), so
+     this module states only what is local to it. */
+  font-weight: var(--fw-link);
+  font-size: var(--fs-value);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.createdCell {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ---- data states --------------------------------------------------------- */
+/* Loading goes through the parameterized shared `ListLoading`, not a skeleton
+   in this module — see `list-loading-columns.ts`. */
+.headerActions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The Key Pairs empty panel offers Create AND Import, so its two-button row
+   rides in ListEmpty's `action` slot. The panel itself is the shared
+   ListEmpty, and the error state is the shared `ListError`; neither has a
+   local copy in this module. */
+.emptyCtas {
+  display: flex;
+  gap: 10px;
+  margin-top: var(--space-1);
+}
+
+/* ---- dialog bodies (shared) ---------------------------------------------- */
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+}
+.fldLabel {
+  display: block;
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+  margin-bottom: 7px;
+}
+
+/* info / courtesy helper lines */
+.infoLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+.infoIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-info);
+}
+.infoStrong {
+  color: var(--text-heading);
+  font-weight: var(--fw-semibold);
+}
+
+/* Dialog sizing (Create/Import key pair) comes from DialogContent's
+ * `size="lg"` prop — the sm/md/lg scale — not this module. */
+
+/* The held-CTA reason sits directly above the action row rather than inside it:
+   this is a raw `DialogContent` (a grid whose row gap would apply to an EMPTY
+   live region too, permanently shifting the footer), so the region and the
+   footer share one flex column of their own. No gap — `.reason` in
+   blocked-reason.module.css carries its own margin. */
+.footerStack {
+  display: flex;
+  flex-direction: column;
+}

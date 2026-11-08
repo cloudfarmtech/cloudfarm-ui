@@ -1,0 +1,167 @@
+/**
+ * FileField — ONE local file chosen inside a form.
+ *
+ * Focus follows the other form controls — `--color-ring` border plus the 3px
+ * `--color-focus-ring` halo, the same construction Input/Textarea use (never
+ * brand). `--border-focus` resolves to the same value (`--cf-blue-500`), so
+ * `--color-ring` is used here to match the sibling form controls' own
+ * declarations verbatim.
+ *
+ * The padding (drop target `22px 18px`, file card `9px 10px 9px 14px`) does
+ * not land on the 8px spacing scale. It is named at its own value rather than
+ * rounded to the neighbouring scale step — same precedent as `--kv-label-w` /
+ * `--overview-col-w` in `styles/tokens/spacing.css`.
+ */
+
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------------------------- Drop target ---------------------------- */
+
+.target {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--file-field-target-pad-y) var(--file-field-target-pad-x);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+/* Hover is a FILL here, not a border lift: this edge is dashed, and thickening
+   or darkening it would read as the drag-over state arriving early. The dash
+   stays exactly as it is. Blue — border and ring — remains reserved for focus
+   and for a file actually being dragged over, so hover yields to both.
+   `hover: hover` only, for the same latching reason as the field border
+   (src/styles/field-hover.css). */
+@media (hover: hover) {
+  .target:hover:not(.targetDisabled, .targetOver, .targetFocus) {
+    background: var(--color-surface-muted);
+  }
+}
+.targetOver {
+  border-style: solid;
+  border-color: var(--color-ring);
+  background: var(--color-surface-muted);
+}
+.targetFocus {
+  border-color: var(--color-ring);
+  box-shadow: var(--shadow-focus-ring);
+}
+.targetInvalid {
+  border-color: var(--color-danger);
+}
+.targetDisabled {
+  background: var(--color-surface-muted);
+  cursor: not-allowed;
+}
+
+.uploadIcon {
+  display: inline-flex;
+  color: var(--color-primary);
+}
+.uploadIconDisabled {
+  color: var(--text-muted);
+}
+
+.targetText {
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  color: var(--text-body);
+}
+.targetTextDisabled {
+  color: var(--text-muted);
+}
+
+/* ----------------------------- File card ----------------------------- */
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--file-field-card-pad-y) var(--file-field-card-pad-end) var(--file-field-card-pad-y)
+    var(--file-field-card-pad-start);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.cardFocus {
+  border-color: var(--color-ring);
+  box-shadow: var(--shadow-focus-ring);
+}
+.cardInvalid {
+  border-color: var(--color-danger);
+}
+.cardDisabled {
+  background: var(--color-surface-muted);
+}
+
+.fileInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.fileName {
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileSize {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem; /* 26 — matches CopyButton's xs hit target */
+  height: 1.625rem;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) {
+  .remove:hover:not(:disabled) {
+    background-color: var(--color-surface-muted);
+    color: var(--text-heading);
+  }
+}
+.remove:focus-visible {
+  outline: none;
+  border-color: var(--color-ring);
+  box-shadow: var(--shadow-focus-ring);
+}
+.remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

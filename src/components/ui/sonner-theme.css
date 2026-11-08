@@ -1,0 +1,187 @@
+/* ============================================================================
+   CloudFarm × sonner — operation-toast theme
+   ----------------------------------------------------------------------------
+   The token-based visual spec for the single toast adapter
+   (src/components/ui/sonner.tsx). It targets sonner's real DOM hooks.
+
+   Load alongside the token stylesheets (which provide the --cf / --color
+   / --font / --radius / --shadow tokens this file references). The toaster is
+   configured in code as:
+       <Toaster position="bottom-right" expand={false} visibleToasts={3}
+                gap={12} closeButton icons={{ … }} />
+   Stacking (collapse → fan-on-hover, "+N" hidden) is sonner-native. Per-toast
+   countdown rails are not drawn (not expressible in sonner); loading shows the
+   spinner alone, and only an operation that knows its percentage draws a rail.
+
+   Overrides use a doubled-attribute selector ([data-sonner-toaster] twice) so
+   they outrank sonner's own injected rules regardless of stylesheet order,
+   plus a few !important where sonner sets the property inline.
+   ============================================================================ */
+
+/* ---- Toaster container: width + themeable color vars ---------------------- */
+[data-sonner-toaster] {
+  --width: 360px;
+  --border-radius: var(--radius-lg);
+  --front-toast-height: auto;
+  font-family: var(--font-body);
+}
+/* The "normal" (non-rich-color) card surface — sonner reads these vars. */
+[data-sonner-toaster][data-theme='light'],
+[data-sonner-toaster] {
+  --normal-bg: var(--color-surface);
+  --normal-border: var(--border-default);
+  --normal-text: var(--text-heading);
+  --gray1: var(--color-surface);
+  --gray2: var(--color-surface-muted);   /* close / action hover surface */
+}
+
+/* ---- Base card chrome ----------------------------------------------------- */
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] {
+  padding: 16px 14px 16px;
+  gap: 12px;
+  width: var(--width);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-heading);
+  --toast-animation-duration: var(--dur-base);
+}
+
+/* ---- Content typography --------------------------------------------------- */
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-content] {
+  flex: 1;
+  min-width: 0;
+  padding-right: 30px;
+}
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-title] {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-description] {
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+/* ---- Status icon glyphs — BARE (no chip), base semantic colors ------------ */
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0 0;
+  align-self: flex-start;
+}
+[data-sonner-toast][data-type='success'] [data-icon] { color: var(--color-success); }
+[data-sonner-toast][data-type='warning'] [data-icon] { color: var(--color-warning); }
+[data-sonner-toast][data-type='error']   [data-icon] { color: var(--color-danger); }
+[data-sonner-toast][data-type='loading'] [data-icon] { color: var(--color-info); }
+
+/* Custom loading spinner (passed via icons={{ loading }}) sits on the LEFT.
+   Neutralise sonner's default centered/absolute .sonner-loader positioning. */
+[data-sonner-toast][data-type='loading'] [data-icon] .sonner-loader,
+[data-sonner-toast][data-type='loading'] [data-icon] > svg {
+  position: static !important;
+  transform: none !important;
+}
+.cf-toast-spin { animation: cf-sonner-spin 0.7s linear infinite; transform-origin: center; }
+
+/* ---- Loading activity: the spinner ONLY -----------------------------------
+   An in-flight toast says "working" once, with the info-blue spinner in the
+   icon slot. Two indeterminate indicators on one card would be one activity
+   signal drawn twice, and a sweeping rail reads as flicker under the spinner.
+   The rail below is DETERMINATE-ONLY. */
+
+/* ---- DETERMINATE progress ---------------------------------------------------
+   An operation that knows its own percentage says so on a 3px info-blue rail at
+   the card base — the one thing the spinner cannot express. Add
+   `cf-toast--progress` to the toast and set `--cf-progress` (0-100) on it.
+   The same two classes render outside sonner (an embedded tracker) so there is
+   ONE rail in the product, not a toast rail plus a copy. */
+[data-sonner-toast].cf-toast--progress { overflow: hidden; }
+[data-sonner-toast].cf-toast--progress::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-info);
+}
+[data-sonner-toast].cf-toast--progress::after,
+.cf-progress-rail > i {
+  width: calc(var(--cf-progress, 0) * 1%) !important;
+  transition: width var(--dur-slow, 320ms) var(--ease-standard);
+}
+.cf-progress-rail {
+  position: relative;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-info-muted);
+  overflow: hidden;
+}
+.cf-progress-rail > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--color-info);
+}
+
+/* ---- Retry / action button — bordered, surface → muted on hover ----------- */
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-button],
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-action] {
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: auto;
+  margin-left: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--text-heading);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard),
+              border-color var(--dur-fast) var(--ease-standard);
+}
+[data-sonner-toast] [data-button]:hover,
+[data-sonner-toast] [data-action]:hover {
+  background: var(--color-surface-muted);
+  border-color: var(--border-strong);
+}
+
+/* ---- Close (×) — muted glyph top-right, hover → muted surface ------------- */
+[data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  top: 14px;
+  right: 0px;
+  left: auto;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  transition: background var(--dur-fast) var(--ease-standard),
+              color var(--dur-fast) var(--ease-standard);
+}
+[data-sonner-toast] [data-close-button]:hover {
+  background: var(--color-surface-muted);
+  color: var(--text-heading);
+}
+
+/* ---- Motion ---------------------------------------------------------------- */
+@keyframes cf-sonner-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-toast-spin { animation: none; }
+  .cf-progress-rail > i { transition: none; }
+  [data-sonner-toast].cf-toast--progress::after { transition: none; }
+}

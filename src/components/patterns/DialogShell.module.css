@@ -1,0 +1,287 @@
+/**
+ * DialogShell — the chrome EVERY CloudFarm dialog shares.
+ *
+ * Geometry is entirely tokenised (--dialog-* in src/styles/tokens/spacing.css and
+ * colors.css, both imported by globals.css), so changing dialog chrome
+ * product-wide is a token change upstream, not an edit here.
+ *
+ * Header and footer are separated by a HAIRLINE and carry NO fill, and confirm
+ * dialogs get the same bands as forms. The bands stay pinned; only the body
+ * scrolls.
+ */
+
+.panel {
+  /* Wins over DialogContent's Tailwind base: an unlayered CSS-module rule beats
+     anything emitted inside @layer utilities, regardless of source order (the
+     same guarantee FormField.module.css relies on). */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--dialog-radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-modal);
+  max-height: var(--dialog-max-block);
+  /* The dialog's ambient size is the CONTROL size (--fs-control, 15): a dialog
+     is a surface built out of fields, so its unstyled text sits with them. The
+     ambient font-size most descendants override with their own explicit
+     size, but a few (ConfirmDialog's `.skippedRow`) set only a UNITLESS
+     `line-height`, which resolves against whatever font-size is ambient here.
+     Without this, that line-height would compute against the browser's
+     default root size instead of the smaller `--fs-control`, compounding into
+     a growing vertical offset through the skipped list. Explicit-font-size
+     descendants are unaffected either way. */
+  font-size: var(--fs-control);
+}
+
+.compact {
+  max-width: var(--dialog-width-compact);
+}
+.narrow {
+  max-width: var(--dialog-width-narrow);
+}
+.standard {
+  max-width: var(--dialog-width-standard);
+}
+.wide {
+  max-width: var(--dialog-width-wide);
+}
+
+.overlay {
+  background: var(--color-backdrop);
+}
+
+/* The ONE in-flight indicator. It occupies the button's icon slot, so the
+   button keeps its width and its label while the request is in flight. */
+@keyframes cf-dialog-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  border: 2px solid currentcolor;
+  border-top-color: transparent;
+  border-radius: var(--radius-full);
+  opacity: 0.9;
+  animation: cf-dialog-spin 700ms linear infinite;
+}
+
+.header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--dialog-header-pad-y) var(--dialog-pad-x);
+  background: var(--dialog-band-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.headingGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Optional concept glyph beside the title (a substitutable slot — see
+   `icon` on DialogShellProps). Absent by default: a dialog that doesn't pass
+   one renders `.headingGroup` around `.heading` alone. */
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.heading {
+  min-width: 0;
+}
+
+/* The title and its `kind` eyebrow share ONE text baseline, after a small
+   separator dot. Absent `kind`: `.titleRow` wraps `.title` alone. */
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kindDot {
+  flex-shrink: 0;
+  align-self: center;
+  width: 3px;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--text-muted);
+}
+.kind {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* The resource the dialog is about, under the generated type-shaped title.
+   Value typography (Sans 14 / 500, ink): it is the subject, not helper text. */
+.subject {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-normal);
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  padding-right: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+/* The string-title path (see `HeaderTitle` in DialogShell.tsx). A header title
+   that outgrows the panel does NOT wrap onto a second line — it stays on ONE
+   line and gives way in the MIDDLE, because
+   the TAIL of a resource name is the half that tells two rows apart
+   ("…-name-suffix", "…-02"). The visible ellipsis is `text-overflow` inside
+   ValueCell's `MidClip`, never a character in the DOM, so the heading's text
+   content is still exactly the whole title (the announced name is pinned
+   separately, in `HeaderTitle`).
+
+   `min-width: 0` is the load-bearing half: a flex item defaults to
+   `min-width: auto`, so without it the h2 refuses to shrink below its content,
+   the head half never overflows, and no ellipsis is ever drawn. `display: flex`
+   keeps the baseline well-defined — `.titleRow` aligns on the baseline, and a
+   flex container takes its first item's, which is the clipped head's text
+   baseline, so the `kind` eyebrow does not shift. */
+.titleClipped {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+.close:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+  color: var(--text-heading);
+}
+.close:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* The ONLY region that scrolls. min-height:0 lets it yield space in the
+   header/body/footer flex chain instead of pushing the footer out of the panel. */
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--dialog-body-pad-y) var(--dialog-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: var(--dialog-body-gap);
+}
+
+/* A <form> link in the flex chain must be transparent to it, or the body never
+   shrinks and the footer gets clipped. */
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The footer BAND — hairline, wash and padding. It stacks an optional lead row
+   (`footerLead`) above the action row. No `gap`: an absent or empty lead must
+   cost the band nothing, so the distance between a lead's content and the
+   actions is carried by that content's own margin, the way CreateShell's
+   `.ctaReason` carries it. */
+.footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--dialog-footer-pad-y) var(--dialog-pad-x);
+  background: var(--dialog-band-bg);
+  border-top: 1px solid var(--border-subtle);
+}
+/* The action row itself — secondary slot on the left, actions on the right. */
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.footerSplit {
+  justify-content: space-between;
+}
+
+.secondary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--dialog-action-gap);
+}
+
+/* Below --dialog-narrow (560px = 35rem) the panel goes full-bleed inside the
+   gutter and the footer actions stack, primary on top, secondary last. The
+   query needs a literal because a media feature cannot read a custom property;
+   35rem is --dialog-narrow expressed at the 16px root. */
+@media (max-width: 35rem) {
+  .panel {
+    max-width: none;
+  }
+  /* The ACTION ROW stacks; the band stays a column, so a footer lead keeps
+     sitting above the stacked buttons rather than being reversed under them. */
+  .footerRow {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .actions > * {
+    width: 100%;
+  }
+  .secondary > * {
+    width: 100%;
+  }
+}

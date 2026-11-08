@@ -1,0 +1,33 @@
+/* Ports detail — screen layout only. Sub-table column sizing comes from the
+ * table-layout contract (column meta), not a gridClass. */
+
+/* --------------------------- Security Groups list ------------------------- */
+/* A stack of collapsible SG chips, each expanding to its per-SG rule table,
+ * through the shared `patterns/SecurityGroupDisclosure` row chrome, like the
+ * instance detail Security section (server-detail-sections `sgList`). These
+ * classes carry only this screen's own vertical rhythm, layered onto the shared
+ * structure via `rowClassName` / `countClassName` (the gap between a row and
+ * its rule table is the pattern's own, not this screen's). */
+.sgLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: 10px;
+}
+.sgList {
+  display: flex;
+  flex-direction: column;
+}
+.sgRow {
+  padding: 10px 0;
+}
+.sgCount {
+  white-space: nowrap;
+}
+/* Security Groups empty text goes through the shared SubResourceTable
+   `.emptyRow` container (centered, padded) — no bespoke bare span here. */
+
+/* The Direction · Protocol · Port Range · Remote cell tones live in
+   patterns/SecurityGroupRuleTable.module.css, shared with Load Balancers
+   detail. A peer-group Remote routes through the shared `ResourceLink`
+   (patterns/cells.tsx), same as the SG chip name above it. */

@@ -1,0 +1,61 @@
+/*
+ * Cell styles for the Trove configuration-group list
+ * (`/database-configurations`).
+ *
+ * TOKENS ONLY. `--fs-cell` (13.5) and `--fs-cell-meta` (12.5) are the dense-row steps
+ * for list and menu surfaces: cell / option / compact-row text, plus the secondary
+ * qualifier inline with it. NOT detail-page Overview values, which stay on the
+ * ValueCell scale.
+ *
+ * The Description cap is expressed as the column's `width` in the config (a
+ * component API), not a max-width literal here.
+ */
+
+/* The name cell is a real <Link> wearing the shared `.cf-resource-link`
+   (src/styles/resource-link.css) to `/database-configurations/[id]`; what stays
+   here is its own geometry and face. */
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+/* Datastore is ONE fused value but TWO typographic parts — the engine in the
+   body face, the version in mono — baseline-aligned. */
+.datastore {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.datastoreName {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+}
+
+/* The version is the "secondary qualifier inline with" the cell text case that
+   --fs-cell-meta covers. */
+.datastoreVersion {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+
+/* Ellipsizes within the column width set in the config: the shared Table is
+   table-layout:auto, so an uncapped nowrap span contributes its full min-content
+   width and one long description would push Last Updated off the viewport. */
+.desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}

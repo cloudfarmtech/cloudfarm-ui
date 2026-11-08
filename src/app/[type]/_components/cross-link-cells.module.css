@@ -1,0 +1,32 @@
+/* The list-tier twin of SubResourceTable's `.monoLink`: a mono VALUE inside a
+   list-table cell whose detail surface is a DIALOG, so it is a button.
+   `MonoLinkButton` itself is not reused here — it is authored for the detail
+   sub-table and renders at that tier's 13px mono, which would make a linked
+   flavor a size smaller than an unlinked one in the same column.
+
+   Everything local is stated and nothing else: the shared link colour,
+   underline, hover and focus come from `.cf-resource-link`
+   (src/styles/resource-link.css), and the size/family match the `MonoCell` this
+   cell falls back to when the resource no longer exists, so the two readings of
+   one column are the same text in the same type.
+
+   --fw-regular, NOT --fw-link: --fw-link belongs to a row IDENTITY link, and a
+   VALUE-tier mono link inside a cell stays Regular
+   (e2e/table-mono-weight.spec.ts guards both halves). A flavor or a key pair is
+   a value here; the Name column is the list's identity. A button does not
+   inherit the cell's weight the way an anchor does, so it is stated. */
+.monoLinkButton {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-regular);
+}

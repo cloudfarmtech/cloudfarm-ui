@@ -1,0 +1,208 @@
+/**
+ * ValueCell — the per-data-type value presentation for detail-page Overview
+ * fields and for read-only rows inside a dialog.
+ *
+ * Exactly two value sizes exist: --fs-value (14, proportional) and
+ * --fs-value-mono (13, mono). There is no smaller "dense" tier — long values
+ * (checksums, metadata) wrap, they never shrink. Weight is --fw-regular for
+ * BOTH proportional and mono: mono is already a different shape, and extra
+ * weight would make every technical value louder than the human-facing text
+ * beside it. Ink is --text-heading for values and --text-muted for MissDash
+ * and project IDs.
+ */
+
+.text {
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-normal);
+  color: var(--text-heading);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Tabular figures for anything numeric, so columns of counts and timestamps
+   line up digit-for-digit. */
+.tabular {
+  font-variant-numeric: var(--numeric-tabular);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-normal);
+  color: var(--text-heading);
+  min-width: 0;
+  /* `anywhere`, not `break-word`: a checksum or a UUID has no break
+     opportunities at all, so only `anywhere` lets it wrap. */
+  overflow-wrap: anywhere;
+}
+
+/* Opt-in single-line middle truncation (`clip="middle"`) for a long
+   identifier a row would rather keep on one line — the Details disclosure
+   value, not the default `.mono` wrap. */
+.monoClip {
+  display: flex;
+  min-width: 0;
+}
+.midClip {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.midClipHead {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.midClipTail {
+  flex: none;
+  /* `pre`, not `nowrap`: both stop wrapping, but only `pre` preserves the
+     boundary space `MidClip` deliberately puts at the START of this span.
+     `.midClip` is a flex container, so head and tail are each their own line
+     box, and CSS trims collapsible whitespace at both ends of a line — which
+     silently ate that space and painted "Rebuild instance" as
+     "Rebuildinstance". In Chromium, with `nowrap` head+tail is one space
+     narrower than the same text in a single span; with `pre` the two match
+     exactly. This span carries no `text-overflow`, so `pre` costs nothing
+     else. */
+  white-space: pre;
+}
+.midClipShort {
+  white-space: nowrap;
+}
+
+/* End-truncation for a clipped PROPORTIONAL value. `.midClip` above keeps an
+   identifier's tail because the tail is what distinguishes one UUID from
+   another; a NAME distinguishes itself at the front, so it ellipsises at the
+   end — the truncation TABLE-CONTRACT.md § "Values and truncation" already
+   specifies for every other clipped name in the product. The full string
+   always reaches the tooltip. */
+.textClip {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The ONE empty-value primitive. Always muted — an absent value must never
+   read as a value. */
+.miss {
+  color: var(--text-muted);
+}
+/* Sub-table context (SubResourceTable card .plain: body/13/--text-muted) — the
+   dash matches the surrounding table cell's own size, not the Overview 14. */
+.missDense {
+  font-size: var(--fs-value-mono);
+}
+
+/* Value + copy affordance sit on one baseline row; the button never shrinks. */
+.copyRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.copyBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+.copyBtn:hover {
+  background: var(--color-surface-muted);
+  color: var(--text-heading);
+}
+.copyBtn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.copyBtnCopied,
+.copyBtnCopied:hover {
+  color: var(--color-success-fg);
+  background: transparent;
+}
+
+/* Project — name over id, the tightest gap in the scale. */
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.projectId {
+  color: var(--text-muted);
+}
+
+/* Cross-resource link in a value slot — Sans 14 / --fw-link. Colour,
+   underline, hover and focus are the shared
+   `.cf-resource-link` (src/styles/resource-link.css), which `ValueCell.tsx`
+   puts on both this and `.linkButton`; this class carries only the value-slot
+   tier's face and geometry. */
+.link {
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  font-weight: var(--fw-link);
+  line-height: var(--lh-normal);
+  min-width: 0;
+  overflow-wrap: break-word;
+  border-radius: var(--radius-sm);
+}
+
+/* Same value-slot link, for a target whose detail surface is a DIALOG rather
+   than a route (flavors, key pairs — neither has a per-id page in this UI).
+   It is a real <button>, so it needs the button reset; every type property is
+   inherited from `.link` via `composes`, which is what keeps the two from
+   drifting apart — a reader can't tell which one they are looking at, and
+   that is the point. */
+.linkButton {
+  composes: link;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+/* A present-but-unroutable cross-link value (no href) — STRONG heading text,
+   NOT the body-weight 400 `.text` used for ordinary prose. This is still a
+   resource identity, just one this session can't route to; it must read as
+   one, matching the sub-table tier's `.unlinkedStrong`
+   (SubResourceTable.module.css) so the Overview and sub-table tiers agree. */
+.linkUnrouted {
+  font-family: var(--font-heading);
+  font-size: var(--fs-value);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-normal);
+  color: var(--text-heading);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Tags — the chips themselves are the shared `Tag` component
+   (@/components/ui/tag) imported directly, not redrawn here. This wrapper
+   only supplies the wrap layout. The gap sits off the token grid, so it is
+   derived from the grid rather than written as a bare literal
+   (tokens-only contract; lint:tokens-css). */
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space-2) - 2px);
+}

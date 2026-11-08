@@ -1,0 +1,44 @@
+/* certificate.module.css — cell treatments for Security ▸ Certificates that
+   no shared cell already covers. Mirrors `keypair.module.css`'s `.nameButton`
+   (the shared Sans-link recipe) — a common name is a hostname an operator
+   reads, not a technical identifier, so it takes the same treatment a key
+   pair's name does, not `flavor.module.css`'s mono one. */
+
+.nameButton {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-heading);
+  /* Colour, underline, hover and focus: the shared `.cf-resource-link`
+     (src/styles/resource-link.css). Local geometry and face only. */
+  font-weight: var(--fw-link);
+  font-size: var(--fs-value);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.muted {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.expiryCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--certificate-expiry-gap);
+  white-space: nowrap;
+}
+
+.expiryDate {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-body);
+  white-space: nowrap;
+}
+

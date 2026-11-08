@@ -1,0 +1,39 @@
+/* Router-detail-specific layout. Shared shell classes (container, header,
+ * overview grid, inner-table rows, skeletons, state cards, dialog fields) come
+ * from resource-detail.module.css. No `:focus` rules live here; focus styling
+ * comes from the shared tokens. */
+
+/* --------------------- external gateway (accordion body) ------------------ */
+
+.gwGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1) 28px;
+}
+.gwFixedList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.gwNoneLine {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+}
+
+/* section loading reuses resource-detail (.secSkel); section error is SectionState. */
+
+/* ----------------------------- admin attributes ------------------------------ */
+/* Every Subnet cell in this table routes through the shared `ResourceLink`
+   no-href branch (patterns/cells.tsx), which renders the unlinked cross-link in
+   the heading font, semibold, at the shared value size. */
+
+/* DVR / HA / Flavor, inline — standard value typography, no chip. */
+.adminAttrs {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+

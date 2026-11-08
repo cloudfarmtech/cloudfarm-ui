@@ -1,0 +1,145 @@
+/**
+ * Field hover — the one unobtrusive hover every form field shares.
+ *
+ * A field at rest wears `--border-subtle`. Pointing at an editable one lifts
+ * that hairline to `--border-strong` and does nothing else: no size, no
+ * position, no fill, no shadow, no text or placeholder change. It is an
+ * affordance ("this is editable"), not a state, so it must never be loud
+ * enough to be mistaken for focus.
+ *
+ * WHY THIS LIVES IN ONE FILE RATHER THAN IN EACH PRIMITIVE.
+ *
+ * Hover has to lose to every other state — focus, open, invalid — and Tailwind
+ * variants settle that by source order in the utility layer, which is not
+ * something a component can state locally or a reader can verify locally. Here
+ * the losing is written down: one `:not()` list naming every state that outranks
+ * hover, so precedence is a property of the rule instead of an emergent property
+ * of class ordering. `field-hover.test.ts` pins that list.
+ *
+ * These rules are UNLAYERED, so they outrank Tailwind's `@layer utilities`
+ * regardless of order — which is exactly why the `:not()` guard carries the
+ * whole weight of the priority contract rather than specificity doing it.
+ *
+ * Applied by: Input, Textarea, Select, the DatePicker trigger, the Combobox
+ * input and the CertificatePicker trigger (`.cf-field`); PasswordField,
+ * DatePicker and Combobox wrappers (`.cf-field-shell`). The two non-native
+ * selects add `.cf-field-expandable` for their resting and open borders.
+ * FileField states its own hover in its module — its empty
+ * drop target takes a neutral FILL rather than a border lift, because its
+ * border is a dashed edge that must stay dashed.
+ */
+
+/* The field's motion, named at the tokens. This is the same clock the
+   Tailwind-classed fields carry as
+   `transition-[color,background-color,border-color,box-shadow]` — Tailwind's
+   default duration and easing are 150ms / cubic-bezier(0.4, 0, 0.2, 1), the
+   literal values behind `--dur-fast` and `--ease-standard`. Declaring it here
+   binds that clock to the tokens by name instead of by coincidence, and gives
+   the Combobox — which styles itself inline and so has no Tailwind transition —
+   the same one. Colour only: nothing about a field moves. */
+.cf-field {
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.cf-field-affordance {
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+/* `hover: hover` only. On a touch pointer `:hover` LATCHES on tap — the last
+   field touched would keep a border it has no way to shed, which reads as a
+   selection the user cannot clear. */
+@media (hover: hover) {
+  /* `.cf-field-shell:hover .cf-field` is what makes a COMPOSITE field respond
+     as one object. The reveal, clear and copy controls sit OVER the field as
+     absolutely positioned siblings, not descendants, so the field's own
+     `:hover` drops the instant the pointer crosses onto one and the border
+     would flicker off halfway across its own box. The shell wraps the whole
+     visual container, so the border answers to the container. */
+  :is(.cf-field:hover, .cf-field-shell:hover .cf-field):not(
+      /* Not editable — a hover that says "you may type here" would be a lie,
+         and on a read-only field an invitation to try. */
+      :disabled,
+      [readonly],
+      [aria-readonly="true"],
+      /* Already spoken for by a louder state. Hover is the quietest thing a
+         field can say and it yields to all three: the focus border and its
+         ring, the open panel, and the invalid red. */
+      :focus,
+      :focus-visible,
+      :focus-within,
+      [aria-expanded="true"],
+      [data-state="open"],
+      [aria-invalid="true"]
+    ) {
+    border-color: var(--border-strong);
+  }
+
+  /* Reveal / clear / copy inside a composite field: their own light neutral
+     wash, so the control reads as separately hittable from the field it sits
+     on. Neutral, never brand — pressing it is not a primary action. */
+  .cf-field-affordance:hover:not(:disabled) {
+    background-color: var(--color-surface-muted);
+    color: var(--text-heading);
+  }
+}
+
+/* --------------------------- Custom selects -----------------------------
+   The product's two non-native selects — the Combobox's input and the
+   CertificatePicker's trigger — both style themselves INLINE, and an inline
+   declaration outranks every stylesheet rule. So the two properties the shared
+   hover has to reach, and only those two, are declared here instead. Everything
+   the hover does not touch stays inline in each component.
+
+   Keyed off `aria-expanded`, which both already publish for assistive tech:
+   reading the open border off it keeps one source of truth for "open" rather
+   than adding a second flag that could disagree with the first. */
+.cf-field-expandable {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+.cf-field-expandable[aria-expanded="true"] {
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-focus-ring);
+}
+
+/* The two states the hover above yields to, which have to be VISIBLE for that
+   yielding to mean anything. The CertificatePicker's trigger sets
+   `outline-none`, so without these rules tabbing to it would light nothing
+   (`:focus-visible` matches and paints no ring) and an invalid certificate
+   field would look identical to a valid one. The Combobox needs no focus rule
+   because focus opens its panel. Same construction as Input/Select/Textarea —
+   focus tokens, never brand. */
+.cf-field-expandable:focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-focus-ring);
+}
+/* Last, so it outranks open and focus at equal specificity — the red states the
+   field is wrong, which outranks stating where you are. Ring suppressed with
+   it, matching Input's own `aria-[invalid=true]:focus-visible:ring-0`. */
+.cf-field-expandable[aria-invalid="true"] {
+  border-color: var(--color-danger);
+  box-shadow: none;
+}
+
+/* Same reason: the clear control's resting colours have to be beatable by the
+   hover wash above. */
+.cf-combobox-clear {
+  background-color: transparent;
+  color: var(--text-muted);
+}
+
+/* Reduced motion keeps every STATE and drops only the travel between them:
+   the hover border, the focus ring and the invalid red all still land, they
+   just land at once. */
+@media (prefers-reduced-motion: reduce) {
+  .cf-field,
+  .cf-field-affordance {
+    transition: none;
+  }
+}

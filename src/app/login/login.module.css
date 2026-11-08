@@ -1,0 +1,153 @@
+/* Login screen LAYOUT.
+   Form controls (input, select, button) are shadcn primitives in
+   src/components/ui (CONTRIBUTING.md, "Component boundary"); this file holds
+   only the page scaffold + presentational bits with no primitive equivalent.
+   No `:focus` rules live here; focus styling comes from the shared tokens. */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: var(--space-6);
+  box-sizing: border-box;
+  overflow: auto;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(248, 249, 250, 0.6)),
+    url("/login-bg.webp") center / cover no-repeat,
+    var(--color-background);
+}
+
+.card {
+  width: 100%;
+  max-width: 460px;
+  box-sizing: border-box;
+  background: var(--color-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  /* The shared `--shadow-modal` token (see spacing.css for its value). */
+  box-shadow: var(--shadow-modal);
+  padding: var(--space-10) 36px var(--space-8);
+}
+
+.head {
+  text-align: center;
+  margin-bottom: 26px;
+}
+
+.logo {
+  height: 30px;
+  width: 178px;
+  /* `display: block` removes the descender whitespace an inline image carries
+     on the text baseline, which varies with font metrics/line-height. The fixed
+     bottom margin sets the gap to the title instead. */
+  margin: 0 auto calc(var(--space-6) + 2px);
+  display: block;
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-h2);
+  color: var(--text-heading);
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.row {
+  display: flex;
+  gap: 14px;
+}
+
+.rowItem {
+  flex: 1;
+}
+
+.fieldError {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--color-danger-fg);
+}
+
+.alert {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  padding: 11px 13px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-tint);
+  color: var(--color-danger-fg);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: var(--lh-normal);
+}
+
+/* Error-state glyph (circle-alert, from icons.tsx). Size comes from the
+   Glyph `size` prop; this class only positions it and pins the semantic error
+   color (--color-danger-fg == the banner's red). */
+.alertIcon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-danger-fg);
+}
+
+/* Informational notice (e.g. "your session expired") — info-blue, not an error. */
+.notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  padding: 11px 13px;
+  border: 1px solid var(--color-info-muted);
+  border-radius: var(--radius-md);
+  background: var(--color-info-tint);
+  color: var(--color-info-strong);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: var(--lh-normal);
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: var(--color-on-primary);
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.foot {
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: var(--space-6) 0 0;
+}
+
+/* Project picker (multi-project flow) — the control is the shared Select. */
+.pickerIntro {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 0 0 18px;
+  line-height: var(--lh-normal);
+}

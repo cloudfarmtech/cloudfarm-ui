@@ -1,0 +1,587 @@
+/* Console chrome LAYOUT.
+   Sidebar (logo + project switcher + grouped nav) and topbar (actions +
+   account menu). Form controls / buttons are shadcn primitives; this file
+   holds page scaffold + presentational chrome with no primitive equivalent. */
+
+.shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--color-background);
+  font-family: var(--font-body);
+  color: var(--text-body);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ---- Sidebar -------------------------------------------------------------- */
+.sidebar {
+  width: 264px;
+  flex-shrink: 0;
+  background: var(--color-surface);
+  border-right: 1px solid var(--border-subtle);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transition: width var(--dur-base) var(--ease-standard);
+}
+
+.sidebarCollapsed {
+  width: 64px;
+}
+
+.brand {
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px 0 var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sidebarCollapsed .brand {
+  justify-content: center;
+  padding: 0;
+}
+
+.logo {
+  height: 28px;
+  width: 166px;
+}
+
+.collapseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.collapseBtn:hover {
+  background: var(--color-surface-muted);
+}
+
+.switcherArea {
+  padding: 14px var(--space-4);
+  display: flex;
+  justify-content: center;
+}
+
+.sidebarCollapsed .switcherArea {
+  padding: var(--space-3) 0;
+}
+
+.nav {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-1) 0 var(--space-5);
+}
+
+.navGroup {
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-4);
+}
+
+.sidebarCollapsed .navGroup {
+  padding: 0 var(--space-3);
+}
+
+/* Foldable group header — click to collapse/expand the group's items. */
+.navGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px var(--space-3);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.navGroupHeader:hover {
+  background: var(--color-surface-muted);
+}
+
+.navGroupLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.navChevron {
+  flex-shrink: 0;
+  color: var(--color-disabled);
+  transition:
+    transform var(--dur-base) var(--ease-emphasized),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.navGroupHeader:hover .navChevron {
+  color: var(--text-muted);
+}
+
+/* Folded: chevron points right, panel height eases to zero. */
+.navGroupFolded .navChevron {
+  transform: rotate(-90deg);
+}
+
+/* grid-rows 1fr↔0fr gives buttery auto-height with no JS measurement. */
+.navItemsWrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-base) var(--ease-emphasized);
+}
+
+.navGroupFolded .navItemsWrap {
+  grid-template-rows: 0fr;
+}
+
+.navItems {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.navDivider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 0 var(--space-1) var(--space-3);
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px var(--space-3);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--radius-md);
+  text-align: left;
+  text-decoration: none;
+  background: transparent;
+  color: var(--text-body);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-sm);
+  /* Springy stagger: each item slides + fades in, delayed by its index (--i),
+     so they cascade open. Hover (background) stays instant. */
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-emphasized) calc(var(--i, 0) * 0.045s),
+    transform var(--dur-base) var(--ease-emphasized) calc(var(--i, 0) * 0.045s);
+}
+
+/* Folded items collapse together (no stagger) and tuck left as they fade. */
+.navGroupFolded .navItem {
+  opacity: 0;
+  transform: translateX(-8px);
+  transition-delay: 0s;
+}
+
+/* Honor reduced-motion: fold still works, just instantly (no slide/stagger). */
+@media (prefers-reduced-motion: reduce) {
+  .navItemsWrap,
+  .navItem,
+  .navChevron {
+    transition: none;
+  }
+}
+
+.sidebarCollapsed .navItem {
+  justify-content: center;
+  padding: 9px 0;
+}
+
+.navItem:hover {
+  background: var(--color-surface-muted);
+}
+
+.navItemActive {
+  color: var(--color-primary-hover);
+  font-weight: var(--fw-semibold);
+}
+
+.navIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.navItemActive .navIcon {
+  color: var(--color-primary);
+}
+
+.navLabel {
+  flex: 1;
+}
+
+/* ---- Project switcher ----------------------------------------------------- */
+.switcher {
+  position: relative;
+  width: 100%;
+}
+
+.switcherTrigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--space-3);
+  cursor: pointer;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.switcherTriggerCollapsed {
+  width: 40px;
+  height: 40px;
+  /* `justify-content` centres the icon inside the button; this centres the
+     BUTTON inside the rail. Without it the 40px trigger sits at the left edge
+     of the full-width `.switcher` — which stays full-width because the menu
+     below is anchored to it — and the icon lands 11.5px left of the axis every
+     other rail icon shares. */
+  margin: 0 auto;
+  justify-content: center;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.switcherIcon {
+  color: var(--text-muted);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.switcherText {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+}
+
+.switcherName {
+  display: block;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.switcherMeta {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ---- Menus (project switcher + account) ----------------------------------- */
+.menu {
+  position: absolute;
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 1000;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.switcherMenu {
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 420px;
+}
+
+.menuScroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.menuRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: var(--space-2) 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  background: transparent;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.menuRow:hover {
+  background: var(--color-surface-muted);
+}
+
+.menuRowText {
+  flex: 1;
+  min-width: 0;
+}
+
+.menuRowName {
+  display: block;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-medium);
+  font-size: 13px;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menuRowMeta {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.menuRowCheck {
+  width: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  justify-content: center;
+  color: var(--color-primary);
+}
+
+.menuFooter {
+  border-top: 1px solid var(--border-subtle);
+  padding: 5px;
+}
+
+.menuFooterRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: var(--space-2) 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  background: transparent;
+  color: var(--text-body);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-medium);
+  font-size: 13px;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.menuFooterRow:hover {
+  background: var(--color-surface-muted);
+}
+
+.menuIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+/* ---- Topbar --------------------------------------------------------------- */
+.topbar {
+  height: 60px;
+  flex-shrink: 0;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.iconBtn:hover {
+  background: var(--color-surface-muted);
+}
+
+.topbarDivider {
+  width: 1px;
+  height: 26px;
+  background: var(--border-subtle);
+}
+
+/* ---- Account menu --------------------------------------------------------- */
+.account {
+  position: relative;
+  display: inline-flex;
+}
+
+.accountTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  background: transparent;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.accountTrigger:hover,
+.accountTriggerOpen {
+  background: var(--color-surface-muted);
+  border-color: var(--border-default);
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-tint);
+  color: var(--color-primary-hover);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.accountText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.accountName {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.accountMeta {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.accountMenu {
+  top: calc(100% + 8px);
+  right: 0;
+  width: 240px;
+  border-radius: var(--radius-lg);
+  padding: 6px;
+}
+
+.accountMenuHead {
+  padding: var(--space-2) 10px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 6px;
+}
+
+.accountMenuName {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+
+.accountMenuEmail {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.accountMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: var(--space-2) 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  background: transparent;
+  color: var(--text-body);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.accountMenuItem:hover {
+  background: var(--color-surface-muted);
+}
+
+.accountMenuItemDanger {
+  color: var(--color-danger);
+}
+
+.accountMenuItemDanger .menuIcon {
+  color: var(--color-danger);
+}
+
+.accountMenuSeparator {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 6px var(--space-1);
+}
+
+/* Keyboard focus for chrome controls — focus tokens, never brand/primary. */
+.collapseBtn:focus-visible,
+.iconBtn:focus-visible,
+.switcherTrigger:focus-visible,
+.accountTrigger:focus-visible,
+.navItem:focus-visible,
+.menuRow:focus-visible,
+.menuFooterRow:focus-visible,
+.accountMenuItem:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}

@@ -1,0 +1,49 @@
+/* Bespoke typography for the security-group list cells: the truncating
+ * description and the rule-count hover mini-table. */
+
+.desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}
+
+/* rule-count hover mini-table (rendered inside the dark Tooltip) */
+.miniGrid {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  text-align: left;
+}
+.miniHead {
+  white-space: nowrap;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 10px;
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+.miniGroup {
+  grid-column: 1 / -1;
+  margin-top: var(--space-2);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: 10px;
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+/* Not a table cell, so the table mono-weight rule does not apply: RuleMiniTable
+   renders inside a Radix Tooltip popover, which portals out of the table.
+   Tooltip chrome stays Medium. */
+.miniVal {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-xs);
+}

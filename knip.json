@@ -1,0 +1,73 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // The three certificate libraries are reached through `await import()` so they
+  // stay out of the main bundle (`src/lib/certificates/pem.ts`, `pkcs12.ts`);
+  // knip resolves the modules but does not credit the dependency. `reflect-metadata`
+  // rides along as `@peculiar/x509`'s required polyfill. `sharp` we never import
+  // at all — Next.js loads it for image optimisation.
+  "ignoreDependencies": [
+    "@peculiar/x509",
+    "asn1js",
+    "pkijs",
+    "reflect-metadata",
+    "sharp"
+  ],
+
+  // `src` is the product; `e2e` and the root `scripts/*.mjs` checks are tooling
+  // around it. The `!` suffix marks a production-only pattern, so
+  // `knip --production` asks the one question that mode is for — what the
+  // shipped app cannot reach — instead of declaring every fixture and script
+  // unused.
+  "project": ["e2e/**", "scripts/*.mjs", "src/**!"],
+
+  // An export whose only consumer sits in its own file is a redundant keyword,
+  // not dead code. Report what can actually be deleted.
+  "ignoreExportsUsedInFile": true,
+
+  // Five inventories whose completeness is the point, so "nothing imports this
+  // one yet" is not a defect:
+  //  - `icons.tsx` is the single glyph vocabulary of the product;
+  //  - `ui/**` are shadcn primitives copied in whole, API included;
+  //  - `notifications/**` declares itself the public surface of the operation
+  //    system and is imported by ~160 files;
+  //  - `openstack/**` mirrors service behaviour, so a call that no screen has
+  //    reached for yet still documents what the service does;
+  //  - `states.tsx` / `detail-chrome.tsx` own the shared state tones, and the
+  //    next surface that needs `ListBlocked` should find it, not reinvent it.
+  "ignoreIssues": {
+    "src/components/icons.tsx": ["exports"],
+    "src/components/ui/**": ["exports", "types"],
+    "src/lib/notifications/**": ["exports", "types"],
+    "src/lib/openstack/**": ["exports"],
+    "src/app/[type]/_components/states.tsx": ["exports"],
+    "src/app/[type]/[id]/_components/detail-chrome.tsx": ["exports"]
+  },
+
+  // A list surface is deliberately split: `<x>-config` owns the row type, the
+  // status buckets and the column definitions, `<x>-cells` (or the controller)
+  // owns the renderers. Each half needs the other, so the pair is a cycle by
+  // design. Breaking it would mean moving the row type — imported by a dozen
+  // dialogs, hooks and tests per resource — for no behavioural gain.
+  //
+  // NOT listed, and still reported: auth.ts → api.ts → session-expiry.ts → auth.ts.
+  "cycles": {
+    "allow": [
+      [
+        "src/app/[type]/_components/backup-config.tsx",
+        "src/app/[type]/_components/backup-cells.tsx"
+      ],
+      [
+        "src/app/[type]/_components/image-config.tsx",
+        "src/app/[type]/_components/image-cells.tsx"
+      ],
+      [
+        "src/app/[type]/_components/snapshot-config.tsx",
+        "src/app/[type]/_components/snapshot-cells.tsx"
+      ],
+      [
+        "src/app/[type]/_components/instance-snapshot-config.tsx",
+        "src/app/[type]/_components/instance-snapshot-list-controller.tsx"
+      ]
+    ]
+  }
+}

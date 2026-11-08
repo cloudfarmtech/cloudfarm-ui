@@ -1,0 +1,86 @@
+/* SubResourceTable — detail-page section table. Type px (11/13/14) are intentional +
+   CSS-module-exempt; spacing/color via tokens. */
+/* The column template (built by table-layout's buildAutoTemplate) lives inline on
+   the parent .scrollInner grid; the header and every row inherit it via
+   `grid-template-columns: subgrid` and span all tracks, so every track is sized
+   ONCE for the whole table and the rows cannot drift apart (independent per-row
+   grids can't). A track's width comes from its preset's floor + share, not from
+   the widest cell. */
+.headRow, .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.headRow { padding: var(--space-1) 0 var(--space-2); align-items: stretch; border-bottom: 1px solid var(--border-subtle); }
+/* header sits directly above the first row — its own bottom rule replaces that row's top rule (no doubled 2px line) */
+.headRow + .row { border-top: 0; }
+/* .colHead is position:relative so the absolute resize handle anchors to the column track;
+   .colHeadEnd right-aligns via text-align (not justify-self) so the cell still spans the
+   full track and getBoundingClientRect() measures the real track width on first drag. */
+.colHead { position: relative; display: flex; align-items: center; padding-left: var(--space-1); padding-right: var(--space-3); font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: var(--fs-label); letter-spacing: var(--ls-wide); text-transform: uppercase; color: var(--text-muted); }
+.colHeadEnd { text-align: right; }
+.row { padding: 7px 0; border-top: 1px solid var(--border-subtle); transition: background var(--dur-fast) var(--ease-standard); }
+.row:hover { background: var(--color-surface-muted); }
+.rowStart { align-items: start; }
+/* numeric (align:end) cells right-align in their track and their text */
+.cellEnd { justify-self: end; text-align: right; }
+/* .cell only reserves shrink room (min-width:0) — it must NOT clip, or a status
+   pill's dot halo (box-shadow) gets cut on the left. Truncation lives on the
+   text/link content classes below. */
+/* padding-inline: breathing room, --space-1 left /
+   --space-3 right; still no overflow:hidden here — it clips the status dot halo;
+   truncation lives on the text classes below. */
+.cell { min-width: 0; padding-left: var(--space-1); padding-right: var(--space-3); }
+.cBody { font-family: var(--font-body); font-size: 13px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cMono { font-family: var(--font-mono); font-size: 13px; color: var(--text-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cStrong { font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: 13px; color: var(--text-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Mono row identity is color, not weight — same unweighted Regular as .cMono
+   (this is the detail tier; see the mono-weight note in src/app/globals.css),
+   only --text-heading differs. Named for that difference, not "Strong": a mono
+   identifier never carries extra weight. */
+.cMonoHeading { font-family: var(--font-mono); font-size: 13px; color: var(--text-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Colour, underline, hover and focus come from the shared `.cf-resource-link`
+   (src/styles/resource-link.css), which `cells.tsx` puts on both of these —
+   these two classes carry only the sub-table tier's geometry and face. */
+.linkStrong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-heading); line-height: var(--lh-normal); font-weight: var(--fw-link); font-size: var(--fs-sm); }
+.monoLink { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
+/* Present-but-unroutable cross-link value (no detail route to send it to) —
+   NON-muted STRONG heading text, distinct from the muted "—" absent-value
+   sentinel. Muted body text is reserved for absent values, never a present unlinkable one. */
+.unlinkedStrong { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: var(--fs-sm); color: var(--text-heading); }
+/* The dialog-target twin of .monoLink (MonoLinkButton): a button has to be
+   stripped back to the anchor's own box before the shared link treatment reads
+   identically on it. --fw-regular, NOT --fw-link: --fw-link belongs to a row
+   IDENTITY link, and a VALUE-tier mono link inside a cell stays Regular
+   (e2e/table-mono-weight.spec.ts's link guard asserts both halves).
+   A flavor is a value here; the Name column is this table's identity. A button
+   also does not inherit the cell's weight the way the anchor does, so it is
+   stated rather than left to the UA sheet. */
+.monoLinkButton { padding: 0; border: none; background: none; text-align: left; cursor: pointer; font-weight: var(--fw-regular); }
+.monoPlain { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 13px; color: var(--text-body); }
+.actionCell { justify-self: end; display: inline-flex; gap: var(--space-1); align-items: center; padding-left: var(--space-1); padding-right: var(--space-3); }
+.emptyRow { padding: var(--space-5) 0; font-family: var(--font-body); font-size: var(--fs-sm); color: var(--text-muted); display: flex; align-items: center; justify-content: center; text-align: center; flex-wrap: wrap; gap: var(--space-3); }
+/* Horizontal scroll (parity with data-table's overflow-x wrapper). The inner
+   grid fills the card and is floored at min-content, so a px-widened template —
+   or floors that outgrow the card — pushes past the wrapper and scrolls. */
+.scroll { overflow-x: auto; }
+/* Reset-column-widths affordance (shared):
+   right-aligned text button above the table, shown only while a custom sizing
+   is active. Token-only sizing (--fs-xs, --space-2) — no new raw px against the
+   tokens-css ratchet. */
+.resetRow { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+.resetBtn { padding: 0; border: none; background: transparent; cursor: pointer; font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: var(--fs-xs); color: var(--text-link); }
+.resetBtn:hover { text-decoration: underline; }
+.resetBtn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+/* The grid that owns the column template (applied inline from table-layout).
+   column-gap is inherited by the subgrid rows.
+
+   width:100% + min-width:min-content is REQUIRED by the share sizing model, not a
+   style choice: an `fr` share only resolves against a definite width.
+   `width:fit-content` would resolve the shares against a max-content pass,
+   which silently reinstates content-driven widths — the exact defect the model
+   removes. min-content (the sum of the floors plus gaps) is what still makes a
+   crowded table scroll instead of crushing. */
+.scrollInner { width: 100%; min-width: min-content; display: grid; column-gap: var(--space-2); }
+/* Drag-to-resize handle (parity with data-table's ResizeHandle): 9px hit area at the
+   column's right edge; the visible line grows 1px -> 2px and darkens on hover. The
+   handle extends through the header's 8px bottom padding for a comfier grab target. */
+.resizeHandle { position: absolute; top: -4px; right: 0; height: calc(100% + 12px); width: 9px; cursor: col-resize; touch-action: none; user-select: none; display: flex; justify-content: flex-end; }
+.resizeLine { width: 1px; height: 100%; background: var(--border-subtle); transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-standard); }
+.resizeHandle:hover .resizeLine { width: 2px; background: var(--border-strong); }

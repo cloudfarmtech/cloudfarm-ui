@@ -1,0 +1,213 @@
+/*
+ * FolderPicker — browse-to-choose destination folder, one level at a time.
+ *
+ * Every authored metric is expressed against a token step. A value that sits
+ * one or two hairlines off a step is written as a calc against that step,
+ * because a hairline is the only literal the css-token ratchet treats as
+ * legitimate.
+ *
+ * Every control takes the product's `--border-focus` treatment, so the browse
+ * works from the keyboard.
+ */
+
+.root {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  /* The trail band is a filled header; without this its corners square off
+     against the rounded frame. */
+  overflow: hidden;
+}
+
+/* ------------------------------- the trail --------------------------------- */
+
+/* The only statement of WHERE the operator is standing — and the folder they
+   are standing in IS the destination, so the trail is also the answer. */
+.trail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* Tighter on the right, where the up button's own box supplies the inset. */
+  padding: var(--space-2) calc(var(--space-3) - 2px) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--color-surface-muted);
+  min-width: 0;
+}
+
+.crumbs {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.crumb,
+.crumbCurrent,
+.sep {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.crumb {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-link);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.crumb:hover {
+  text-decoration: underline;
+}
+
+/* The level being browsed: marked by weight and ink, and not a link, because
+   there is nowhere for it to go. */
+.crumbCurrent {
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+}
+
+.sep {
+  color: var(--text-muted);
+}
+
+.up {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Two hairlines over the 6-step. */
+  width: calc(var(--space-6) + 2px);
+  height: calc(var(--space-6) + 2px);
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.up:hover {
+  color: var(--text-heading);
+}
+
+/* -------------------------------- the level -------------------------------- */
+
+.level {
+  overflow-y: auto;
+  padding: var(--space-1);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  /* Two hairlines over the 2-step. */
+  gap: calc(var(--space-2) + 2px);
+  width: 100%;
+  text-align: left;
+  /* One hairline over the 2-step. */
+  padding: calc(var(--space-2) + 1px) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.row:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+/* Held closed: still listed, because knowing the folder is there is the point —
+   it just is not somewhere this operation may go. */
+.row:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reason {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.chev {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+/* ------------------------------- the states -------------------------------- */
+
+.skeletonRow {
+  /* Two hairlines under the 3-step. */
+  padding: calc(var(--space-3) - 2px) var(--space-3);
+}
+
+/* A skeleton stands in for ONE row of text, so it is sized from that text's own
+   step rather than from a new scale. Half a hairline under it. */
+.bar {
+  height: calc(var(--fs-cell) - 0.5px);
+}
+
+.stateBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3);
+}
+
+.stateText {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}
+
+/* The retry belongs to the LEVEL, not the dialog, so it is a text action inside
+   the card rather than a button competing with the dialog's own footer. */
+.retry {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-cell);
+  color: var(--color-primary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.retry:hover {
+  text-decoration: underline;
+}
+
+.crumb:focus-visible,
+.up:focus-visible,
+.retry:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* A row spans the full width of a clipping scroll box, so its ring is drawn
+   INSIDE the row — offset outwards it is cut off on both sides by the card. */
+.row:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}

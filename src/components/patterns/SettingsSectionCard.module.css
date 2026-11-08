@@ -1,0 +1,94 @@
+/* SettingsSectionCard — the bordered card a Settings section's collection lives
+ * in, and the three read states drawn inside it (loading skeleton, error,
+ * empty).
+ *
+ * Application Credentials and EC2 Credentials share it. The class names are
+ * stable — `e2e/settings.spec.ts` waits on `[class*="skelRow"]` for both
+ * sections' loading state.
+ *
+ * What stays with a section is only what differs: its skeleton column widths,
+ * its cells, its header row and its create form.
+ *
+ * Colors / radius / type from tokens; px for layout only. */
+
+/* Bordered card. */
+.card {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+/* ------------------------------- empty state ------------------------------ */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding: 44px 26px;
+}
+.emptyIcon {
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+.emptyTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  margin: 0;
+}
+.emptyBody {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: var(--lh-relaxed);
+  margin: 0 0 var(--space-2);
+  max-width: 420px;
+}
+
+/* ------------------------------- error state ------------------------------ */
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 44px 26px;
+}
+.errorIcon {
+  color: var(--color-danger-fg);
+}
+.errorTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  margin: 0;
+}
+.errorBody {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: var(--lh-relaxed);
+  margin: 0 0 var(--space-1);
+  max-width: 420px;
+}
+
+/* ------------------------------ loading state ----------------------------- */
+.loading {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0;
+}
+.skelRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 15px 18px;
+}
+.skel {
+  composes: skel from "../ui/skeleton.module.css";
+  height: 12px;
+}

@@ -1,0 +1,103 @@
+/* The body IS a field stack — the result stage is the choose stage with one
+   more field under it, so nothing moves when the value arrives. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dialog-field-gap);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+
+.hint {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+
+/* Glyph + sentence. NO frame and NO tint — a bordered card here would be a
+   second variant of a treatment the other dialog roles already settle. The
+   warning tone colours the ink and the glyph, nothing else. */
+.notice,
+.noticeWarning,
+.noticeError {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.noticeIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: calc(var(--fs-sm) * var(--lh-normal));
+}
+
+.noticeText {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+}
+
+.notice {
+  color: var(--text-muted);
+}
+
+.noticeWarning {
+  color: var(--color-warning-fg);
+}
+
+.noticeError {
+  color: var(--color-danger-fg);
+}
+
+/* The bordered danger block the form role uses for a submit failure — that one
+   IS the settled treatment: a bare red sentence above a stack reads as its
+   caption. */
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-tint);
+}
+
+.errorIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: calc(var(--fs-sm) * var(--lh-normal));
+  color: var(--color-danger);
+}
+
+.errorText {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--color-danger-fg);
+}
+
+.consequence {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}

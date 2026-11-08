@@ -1,0 +1,33 @@
+/* Instance Snapshots View dialog — the Details disclosure's per-disk rows.
+ *
+ * The backing volume snapshots are ordinary Label/Value rows: the snapshot's
+ * name reads through ValueLink and its shape trails it as one muted clause.
+ * These classes only set ink — no new size tier: the dialog values have exactly
+ * two sizes and a trailing clause is not a third.
+ */
+
+/* Keeps the link and its trailing clause on one wrapping line. */
+.disk {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* ` · 20 GiB` after the name. Muted. Carries the shape only: per-disk STATE is
+ * not shown because the dialog's Status row already resolves the whole
+ * compound's state from exactly these snapshots. */
+.diskMeta {
+  color: var(--text-muted);
+}
+
+/* A backing record that no longer resolves: the identifier greys out, and the
+ * reason follows as prose in the warning ink the dialog's own notice uses. */
+.missingId {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.missingReason {
+  color: var(--color-warning-fg);
+}

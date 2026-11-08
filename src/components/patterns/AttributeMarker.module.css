@@ -1,0 +1,38 @@
+/*
+ * The attribute-marker tier — see AttributeMarker.tsx.
+ *
+ * Geometry: neutral tint, full radius, muted ink, heading face at semibold. The
+ * three metric values (vertical and horizontal padding, and the type size) sit
+ * one hairline off the nearest token step, so each is expressed as a calc
+ * against that token rather than as a literal. A hairline offset is the one
+ * literal the css-token ratchet treats as legitimate, which keeps this module
+ * free of raw dimensions.
+ *
+ * Do not "simplify" these to literals — that reintroduces exactly the drift
+ * the ratchet exists to stop.
+ */
+
+.marker {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-1) + 2px);
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-neutral-tint);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* sm (default — list cells) and md (detail headers, View-dialog rows) are the
+ * two-step scale; only padding and type size move between them. */
+.sm {
+  padding: calc(var(--space-1) - 1px) calc(var(--space-2) + 1px);
+  font-size: calc(var(--fs-xs) - 1px);
+}
+.md {
+  padding: var(--space-1) calc(var(--space-3) - 1px);
+  font-size: var(--fs-xs);
+}

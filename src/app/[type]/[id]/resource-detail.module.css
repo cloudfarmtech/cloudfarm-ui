@@ -1,0 +1,805 @@
+/**
+ * resource-detail.module.css — Screen layout shared by the resource detail
+ * pages. Module CSS owns only bespoke page layout / typography (header, status
+ * badge, fault panel, spec grid, inner tables, security rule tables, action
+ * log, skeletons, state cards). Interactive controls (Button / Input / Dialog /
+ * Collapsible / Accordion / Tooltip / Dropdown / Badge / Skeleton) are owned by
+ * the shadcn primitives and never re-styled here. No `:focus` rules live here;
+ * focus styling comes from the shared tokens.
+ */
+
+.container {
+  padding: var(--space-6) var(--space-8) var(--space-16);
+}
+
+/* Block-level, not inline-flex: as an inline box its top edge would depend on
+   the line box's baseline, which is set by its FIRST child — so a text-only
+   back link would sit lower than one that leads with a glyph. `flex` +
+   `fit-content` keeps the hit area and hugs the label, while making the top
+   edge independent of the content. */
+.backButton {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-2);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  padding: 0;
+  margin-bottom: 18px;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+.backButton:hover {
+  color: var(--text-heading);
+}
+
+/* ------------------------------ action bar ------------------------------- */
+
+.actionBar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.primaryCluster {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.actionDivider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-default);
+}
+/* ------------------------------ status badge ----------------------------- */
+
+.alertNote {
+  font-size: var(--fs-xs);
+  color: var(--color-warning-fg);
+  opacity: 0.8;
+}
+
+/* ------------------------------ fault panel ------------------------------ */
+
+.fault {
+  border: 1px solid var(--color-danger);
+  background: var(--color-danger-tint);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: 22px;
+}
+.faultHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--space-2);
+}
+.faultIcon {
+  display: inline-flex;
+  color: var(--color-danger-strong);
+}
+.faultTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-control);
+  color: var(--color-danger-fg);
+}
+.faultCode {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-xs);
+  color: var(--color-danger-fg);
+  background: var(--color-danger-tint);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  padding: 1px 7px;
+}
+.faultMsg {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  line-height: var(--lh-normal);
+  margin-bottom: var(--space-3);
+}
+.faultDetails {
+  border-top: 1px solid var(--color-danger);
+  padding-top: 10px;
+}
+.faultSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+  color: var(--color-danger-fg);
+}
+/* Colour and box only — the turn belongs to `CollapsibleChevron`. */
+.faultSummaryChevron {
+  display: inline-flex;
+}
+.faultPre {
+  margin: 10px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  background: var(--color-accent);
+  color: var(--color-on-primary);
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+  white-space: pre;
+}
+
+/* ------------------------------ accordion meta --------------------------- */
+
+.sectionIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+/* ------------------------------- overview -------------------------------- */
+
+.overviewGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--overview-cols, 3), minmax(0, 1fr));
+  gap: 22px var(--space-8);
+  align-items: start;
+}
+.ovField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+/* Label + ghost-pencil edit affordance — pencil hugs the label (gap 4px) so it
+   unambiguously belongs to the field, immediately after the label text and
+   never flushed to the far edge. Both the wrapped (pencil) and bare (no
+   pencil) label reserve the pencil's min-height so a field with a pencil never
+   sits taller than its neighbours in a mixed row. */
+.ovLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+}
+/* The info affordance beside a field label: muted like the label it explains,
+   never competing with it, and inheriting the label's own baseline. */
+.ovLabelHint {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.ovLabel {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+/* SCOPED: the 24px reserve keeps a pencil-bearing field level with its
+   pencil-less neighbours, so it applies ONLY to a grid that holds at least one
+   editable field. `.ovLabelRow` is rendered iff a field has a pencil, so its
+   presence anywhere in the grid IS the condition — no prop threading, and
+   every consumer scopes itself.
+   A grid whose every field is read-only reserves nothing: there is no mixed row
+   to align to, and the reserve would cost ten pixels a row for no alignment
+   benefit. */
+.overviewGrid:has(.ovLabelRow) .ovLabel {
+  min-height: 24px;
+}
+
+.ovValue {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  line-height: var(--lh-normal);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.ipList {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+/* Backing cell warning form — a referenced volume snapshot no longer exists. */
+.backingMissing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  color: var(--color-warning-fg);
+}
+
+/* ------------------------------- security -------------------------------- */
+
+.securityWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.subLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: var(--space-3);
+}
+.sgList {
+  display: flex;
+  flex-direction: column;
+}
+/* The row chrome itself (border, icon, name link, summary, count, chevron)
+ * lives in the shared `patterns/SecurityGroupDisclosure` — this class carries
+ * only this screen's own row rhythm, layered on top via `itemClassName`. The
+ * gap between a row and its rule table is the pattern's own. */
+.sgItem {
+  padding: var(--space-4) 0;
+}
+.ruleDir {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+}
+.ruleDirIngress {
+  color: var(--color-info-strong);
+}
+.ruleDirEgress {
+  color: var(--text-muted);
+}
+.ruleCell {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-heading);
+}
+
+/* ------------------------------ inner tables ----------------------------- */
+
+/* The destructive row-action tone is IconButton's own `tone="danger"` — one
+ * mechanism at the shared owner, which carries the hover wash and the disabled
+ * carve-out that a bare colour rule could not. */
+/* The Address Pairs section's own Add affordance, present in both the empty
+ * state (SubResourceTable's emptyAction) and — as this row — the populated
+ * state. Never in the header/More action bar. */
+.pairsAddRow {
+  margin-top: calc(var(--space-3) + 2px);
+}
+/* Same section-owned create affordance as `.pairsAddRow`, right-aligned: the
+ * Port Forwardings section's "Forward port" sits at the table's trailing edge,
+ * under the Actions track the rows' own two icons occupy, so the eye finds it
+ * where it just left off. */
+.forwardPortRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(var(--space-3) + 2px);
+}
+.innerCell {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A floating IP routes through the shared `MonoLink` (patterns/cells.tsx) to
+   its `/floating-ips` collection route. */
+.fipCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.fipDisassociate {
+  color: var(--color-danger);
+}
+
+/* Stacked Fixed IP / Subnet lists — one line per fixed IP, row-aligned across
+   the two columns (a port may carry several fixed IPs across subnets). */
+.stackList {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stackIp {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-heading);
+}
+.subnetName {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+}
+.subnetCidr {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* Volumes row-action cluster — Resize then Detach, right-aligned. */
+.volActionCluster {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-content: flex-end;
+}
+.onDeleteDanger {
+  color: var(--color-danger-fg);
+}
+.onDeleteMuted {
+  color: var(--text-muted);
+}
+/* The section empty-row container lives in one place — SubResourceTable's
+   `.emptyRow` (centered, wrapping, padded) — reused here for non-table
+   sub-section empties (Volume Image / Encryption / Pending transfer) so no
+   page carries a second, left-aligned copy. */
+
+/* ------------------------------ action log ------------------------------- */
+
+.logList {
+  display: flex;
+  flex-direction: column;
+}
+.logRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: 11px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.logRowFirst {
+  border-top: none;
+}
+.logAction {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.logDetail {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+.logSpacer {
+  flex: 1;
+}
+.logActor {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+.logActorName {
+  color: var(--text-body);
+}
+.logWhen {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* A per-section loading skeleton + error slot both render through the shared
+ * `SectionState` pattern (`src/components/patterns/SectionState.tsx`), which
+ * owns its own styles. */
+
+/* ------------------------------- skeletons ------------------------------- */
+
+.skel {
+  composes: skel from "../../../components/ui/skeleton.module.css";
+  border-radius: var(--radius-md);
+}
+/* Same shimmer MOTION as the shared `.skel` (composed, so one @keyframes
+ * still owns it) — the fill stays local. The shared base/sweep pair
+ * (--color-skeleton / --color-surface-muted) is tuned for light surfaces and
+ * would paint bright opaque bars on this dark --color-accent console panel, so
+ * translucent --color-on-primary tints are used instead. The radius is not
+ * overridden: the shared default is already --radius-sm, which is what this
+ * needs too. */
+.skelOnAccent {
+  composes: skel from "../../../components/ui/skeleton.module.css";
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-on-primary) 10%, transparent) 25%,
+    color-mix(in srgb, var(--color-on-primary) 22%, transparent) 38%,
+    color-mix(in srgb, var(--color-on-primary) 10%, transparent) 60%
+  );
+}
+.skelHeaderRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.skIconBox {
+  width: 26px;
+  height: 26px;
+}
+.skTitle {
+  width: 220px;
+  height: 26px;
+}
+.skStatus {
+  width: 96px;
+  height: 24px;
+}
+.skelSpecCard {
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 18px 22px;
+  margin-bottom: 22px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4) 28px;
+}
+.skLabel {
+  width: 72px;
+  height: 11px;
+  margin-bottom: var(--space-2);
+}
+.skValue {
+  width: 80%;
+  height: 15px;
+}
+.skelSectionCard {
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 18px 22px;
+  margin-bottom: 14px;
+}
+/* Every skeleton section card keeps this margin-bottom, including the last.
+ * Only the security-groups detail omits it on its final card; that one
+ * consumer opts out via `.skelSectionCard--noTrailingMargin` below instead of
+ * changing the shared default every other consumer relies on. */
+.skelSectionCard--noTrailingMargin:last-child {
+  margin-bottom: 0;
+}
+.skSecTitle {
+  width: 160px;
+  height: 16px;
+  margin-bottom: 14px;
+}
+.skLineFull {
+  width: 100%;
+  height: 12px;
+  margin-bottom: var(--space-2);
+}
+.skLineWide {
+  width: 92%;
+  height: 12px;
+  margin-bottom: var(--space-2);
+}
+.skLineNarrow {
+  width: 70%;
+  height: 12px;
+}
+
+/* ------------------------------- not found ------------------------------- */
+
+.notFound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 90px var(--space-6);
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+}
+.notFoundIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.notFoundTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: 20px;
+  color: var(--text-heading);
+  margin: 0;
+}
+/* Typography and measure follow the shared DetailStateCard contract. */
+.notFoundText {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 0;
+  max-width: 430px;
+  line-height: var(--lh-relaxed);
+}
+.notFoundActions {
+  margin-top: var(--space-1);
+}
+
+/* ------------------- full-page error: muted fault detail ----------------- */
+/* Curated, leak-free backend fault string on a primary-read failure: a neutral
+ * shell plus a MUTED fault line — no danger color (a recoverable transient
+ * read shouldn't over-signal). Optional: rendered only when the owning hook
+ * curates a sentence. Plain text, no box (font-body 13px muted, no
+ * mono/border/background). */
+.loadErrorDetail {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: var(--lh-relaxed);
+  color: var(--text-muted);
+  margin: 0;
+  max-width: 430px;
+}
+
+/* ------------------------- action-required bar (resize) ------------------ */
+
+.actionRequiredBar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  border: 1px solid var(--color-warning);
+  background: var(--color-warning-tint);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+  margin-bottom: 22px;
+}
+.arIcon {
+  display: inline-flex;
+  color: var(--color-warning-fg);
+  flex-shrink: 0;
+}
+.arBody {
+  flex: 1;
+  min-width: 200px;
+}
+.arTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: 14.5px;
+  color: var(--text-heading);
+}
+.arText {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--color-warning-fg);
+  margin-top: 2px;
+}
+.arButtons {
+  display: flex;
+  gap: 10px;
+}
+
+/* ------------------------------- console panel --------------------------- */
+
+.consolePanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.consoleHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.consoleLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.consoleSpacer {
+  flex: 1;
+}
+/* Shared geometry for the console content block: a FIXED 280px height in
+ * every one of the four states (fetching/error/empty/populated) so the panel
+ * never jumps and Refresh stays reachable. Only the surface + contents swap
+ * per state (composed below). */
+.consoleBlock {
+  height: 280px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  padding: 14px var(--space-4);
+}
+.consolePre {
+  composes: consoleBlock;
+  margin: 0;
+  overflow: auto;
+  background: var(--color-accent);
+  color: var(--color-on-primary);
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  white-space: pre;
+}
+/* Fetching — five shimmer bars on the dark surface, never a spinner over the
+ * previous fetch's output (a stale boot log misread as current is the worst
+ * failure mode this panel can produce), so the block clears entirely. */
+.consoleSkeleton {
+  composes: consoleBlock;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 11px;
+  background: var(--color-accent);
+}
+/* Error / empty — the standard muted surface with a hairline, not the dark
+ * console fill: an empty/error state on the terminal surface would visually
+ * claim there is log content. The error glyph uses --color-danger. */
+.consoleStateSurface {
+  composes: consoleBlock;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+.consoleStateIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.consoleStateIconDanger {
+  display: inline-flex;
+  color: var(--color-danger);
+}
+.consoleStateTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.consoleStateBody {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 380px;
+  line-height: var(--lh-normal);
+}
+.consoleStateMuted {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}
+/* Pop-up-blocked fallback — a clickable link the user opens with a fresh
+ * gesture (which blockers never intercept), instead of a dead-end "blocked"
+ * message. */
+.consoleFallback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--space-3);
+  background: var(--color-warning-tint);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  color: var(--color-warning-fg);
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+.consoleFallbackLink {
+  font-family: var(--font-body);
+  font-weight: var(--fw-link);
+  color: var(--text-link);
+  text-decoration: none;
+  cursor: pointer;
+}
+.consoleFallbackLink:hover {
+  text-decoration: underline;
+}
+/* ----------------------------- parameter dialogs ------------------------- */
+/* Parameter dialogs compose FormDialog, which owns its own field / label /
+ * hint / required chrome at the standard `wide` 660px step; "Edit tags" is the
+ * shared EditTagsDialog. Only the styles below are local. */
+
+.dlgNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+}
+.dlgNoteIcon {
+  display: inline-flex;
+  color: var(--color-info);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* security-group transfer (Manage security groups dialog) */
+
+.sgtInfo {
+  margin-top: var(--space-3);
+}
+
+/* ------------------------------ payload panel ----------------------------- */
+/* The Key Manager detail screen's on-demand secret-material read. Shares the
+ * console panel's vocabulary (a labelled header, a state surface with a glyph
+ * + title + body) but NOT its fixed 280px block: a log is a viewport and is
+ * sized like one, while a payload is a value and must not reserve a screenful
+ * of emptiness before anyone asks to see it. */
+.payloadPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.payloadLead {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+  /* A measure, not a pixel width: this text sits beside a value block whose
+   * own width is the payload's, so capping it in `ch` keeps the prose at a
+   * readable line length whatever the font resolves to. */
+  max-width: 68ch;
+}
+.payloadState {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--border-subtle);
+  /* Full section width. This surface is a NOTE about the whole section, not a
+   * value inside it, so a measure cap would leave it as a short box floating in
+   * a wide accordion body, reading as a stray card rather than the section's
+   * own state. The prose keeps its measure through the flow, not through the
+   * box. */
+  width: 100%;
+}
+.payloadState .payloadPanel {
+  flex: 1;
+  min-width: 0;
+}
+.payloadState .payloadLead {
+  max-width: none;
+}
+.payloadStateTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.payloadValue {
+  width: 100%;
+}

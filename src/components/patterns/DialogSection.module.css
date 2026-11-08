@@ -1,0 +1,181 @@
+/**
+ * DialogSection — one titled sub-list inside a dialog body.
+ *
+ * A blocker's sections and a view dialog's grouped records share the same box
+ * treatment.
+ */
+
+.section {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  /* Uniform on all sides: a wider horizontal value would indent every row's
+     content further on the left AND right. */
+  padding: var(--space-3);
+  background: var(--color-surface);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.iconBlocked {
+  color: var(--color-warning);
+}
+.iconClear {
+  color: var(--color-success-fg);
+}
+.iconNeutral {
+  color: var(--text-muted);
+}
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.titleClear {
+  color: var(--color-success-fg);
+}
+.count {
+  margin-left: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  /* Body face, regular weight: mono/medium would be visibly wider for the
+     same text ("1 attached"). */
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.countClear {
+  color: var(--color-success-fg);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* Top only. A bottom half would double-count the gap `margin-top` already
+     opens before the NEXT row (or the section's own bottom padding closes
+     after the last one), inflating every section by one extra `--space-2`
+     per row. */
+  padding: var(--space-2) 0 0;
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.row + .row {
+  margin-top: 0;
+}
+.rowMain {
+  flex: 1;
+  min-width: 0;
+}
+.rowName {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-value);
+  /* Explicit: without it the row falls back to the browser's default
+     line-height, a few px shorter than the token's at this size. */
+  line-height: var(--lh-normal);
+  color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A record that is referenced but no longer exists reads as absent, not as a value. */
+.rowNameMissing {
+  color: var(--text-muted);
+}
+
+/* DialogIdentity — icon, name, optional cross-link mark. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.identityIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.identityLinked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.identityCrossLink {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.identityName {
+  min-width: 0;
+}
+/* Indents `sub`/`note` to align under the name, past the row icon. */
+.rowSubIndent {
+  padding-left: calc(var(--space-4) + var(--space-2));
+}
+.rowSub {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-value-mono);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowNote {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+.rowNoteWarning {
+  color: var(--color-warning-fg);
+}
+.rowNoteError {
+  color: var(--color-danger-fg);
+}
+.rowMeta {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-value-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* No navigation target exists for this row — an explicit muted label fills
+   the action slot rather than leaving it empty (the blocker contract). */
+.rowActionFallback {
+  flex: 0 0 auto;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.empty {
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  /* `--fs-xs` (12), no line-height override: `body`'s own
+     `line-height: normal` (globals.css) is what an omitted declaration falls
+     back to here, which keeps the empty line compact. */
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.emptyClear {
+  color: var(--color-success-fg);
+}

@@ -1,0 +1,38 @@
+/* Floating-IP dialogs — layout only. The five dialogs (Allocate · Associate ·
+ * Disassociate · Edit · Release) compose the shadcn Dialog + Select / Textarea /
+ * Input / SegmentedControl / Button primitives; those controls own their own
+ * treatment and are never re-styled here. No :focus rules live here
+ * (lint:focus). */
+
+/* mono IP address label inside the Fixed-IP RadioGroup */
+.fixedIpValue {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-value-mono);
+  color: var(--text-body);
+}
+
+/* read-only single-pool field (Allocate collapse) */
+.readonlyField {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--text-heading);
+}
+.readonlyMono {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-cell);
+}
+.readonlyNote {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-left: auto;
+}

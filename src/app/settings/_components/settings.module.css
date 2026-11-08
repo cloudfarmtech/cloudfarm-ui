@@ -1,0 +1,88 @@
+/* /settings account zone — page + header + section scaffold. */
+
+/* Same page padding as `overview.module.css`'s `.page`. */
+.page {
+  padding: 28px var(--space-8) var(--space-12);
+}
+
+.header {
+  margin-bottom: 26px;
+}
+.eyebrow {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: var(--space-2);
+}
+.title {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  color: var(--text-heading);
+  margin: 0 0 6px;
+}
+.sub {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 0;
+  max-width: 640px;
+  line-height: var(--lh-normal);
+}
+
+.section {
+  max-width: 720px;
+}
+
+/* A section whose title/lead sit beside a primary action (the credential
+   sections). */
+.sectionHeaderRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.sectionHeaderText {
+  min-width: 0;
+}
+.sectionTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  color: var(--text-heading);
+  margin: 0 0 6px;
+}
+.sectionLead {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 0 0 22px;
+  line-height: var(--lh-relaxed);
+}
+.sectionLead .em {
+  color: var(--text-heading);
+  font-weight: var(--fw-semibold);
+}
+
+/* ---- Password section form ---------------------------------------------- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 420px;
+}
+.actions {
+  display: flex;
+}
+
+/* Held-CTA reason above its action row. `.form` carries a gap, so an empty
+   live region placed directly in it would cost that gap permanently — the two
+   share a column of their own instead. No gap here: `.reason` in
+   blocked-reason.module.css carries its own margin. */
+.submitStack {
+  display: flex;
+  flex-direction: column;
+}

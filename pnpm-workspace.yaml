@@ -1,0 +1,57 @@
+# Supply-chain hardening.
+#
+# minimumReleaseAge holds a newly published version back for 24 hours before it
+# becomes installable. A compromised release is usually caught and unpublished
+# within hours, so the wait is what keeps one out of the lockfile rather than
+# out of a postmortem. The unit is MINUTES.
+minimumReleaseAge: 1440
+
+# `trustPolicy: no-downgrade` (refuse a version whose publish-time trust evidence
+# is weaker than an earlier release's) is not set. Turning it on makes `pnpm install --frozen-lockfile` fail
+# (ERR_PNPM_TRUST_DOWNGRADE) on three entries already in the lockfile:
+#
+#   eslint-import-resolver-typescript@3.10.1
+#   semver@6.3.1
+#   undici-types@6.21.0
+#
+# All three are transitive. Adopting the policy therefore means rebuilding the
+# lockfile from a fresh resolution (`pnpm clean --lockfile && pnpm install`),
+# which moves dependency versions across the whole tree.
+
+allowBuilds:
+  esbuild: false
+  sharp: false
+  unrs-resolver: false
+
+# brace-expansion 5.0.6 sits under @typescript-eslint/typescript-estree ->
+# minimatch and carries three DoS advisories (GHSA fixed in 5.0.7, 5.0.8 and
+# 5.0.9). minimatch@10.2.5 already declares `^5.0.5`, so 5.0.9 is inside its
+# stated range — pnpm simply will not re-resolve a transitive entry that the
+# lockfile already pins, and `pnpm update --depth` leaves it untouched. This
+# override is the supported lever. Drop it once minimatch 10.2.6+ (which
+# declares `^5.0.8`) reaches the tree on its own.
+overrides:
+  brace-expansion@5: ^5.0.9
+
+# browserslist 4.28.2 sits under next -> styled-jsx -> @babel/core ->
+# @babel/helper-compilation-targets and carries two HIGH advisories
+# (GHSA-c83g-rgw3-j3cx, GHSA-73wf-gq98-2v4g), fixed in 4.28.7. Same mechanism as
+# brace-expansion above: the lockfile pins a transitive entry pnpm will not
+# re-resolve on its own. Drop it once the tree resolves 4.28.7+ unaided.
+  browserslist@4: ^4.28.7
+
+# undici 7.28.0 sits under @cyclonedx/cdxgen and carries one HIGH advisory
+# (GHSA-4cwx-7wf7-3272, cache interceptor) plus four moderate ones, all fixed in
+# 7.29.0. cdxgen is the SBOM generator — `pnpm audit --prod` is clean, so none of
+# this reaches the Next server, and Node's built-in fetch is not this package.
+# The rest of the tree already resolves 7.29.0 (cheerio, jsdom); only cdxgen's
+# own pin lags. Same mechanism as the two entries above. Drop it once cdxgen
+# ships a release that declares 7.29.0+.
+  undici@7: ^7.29.0
+
+# source-map-js 1.2.1 sits under next -> postcss and carries one HIGH advisory
+# (GHSA-68fv-2mgg-jv7q, event-loop denial of service through indexed source
+# maps), fixed in 1.2.2. postcss 8.x declares `^1.2.1`, so 1.2.2 is inside its
+# range; same mechanism as the entries above. Drop it once postcss declares
+# 1.2.2+ or the tree resolves it unaided.
+  source-map-js@1: ^1.2.2

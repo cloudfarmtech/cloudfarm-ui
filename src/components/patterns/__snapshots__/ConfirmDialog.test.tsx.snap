@@ -1,0 +1,615 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ConfirmDialog — invariant characterization > renders a bulk confirm unchanged 1`] = `
+<body
+  data-scroll-locked="1"
+  style="pointer-events: none;"
+>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+  <div
+    aria-hidden="true"
+    data-aria-hidden="true"
+  />
+  <div
+    aria-hidden="true"
+    class="fixed inset-0 z-50 bg-[var(--color-backdrop)] backdrop-blur-sm _overlay_cfdbe7"
+    data-aria-hidden="true"
+    data-slot="dialog-overlay"
+    data-state="open"
+    style="pointer-events: auto; opacity: 0;"
+  />
+  <div
+    aria-labelledby="radix-_r_8_"
+    class="fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-var(--dialog-gutter)*2)] gap-[var(--space-4)] overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-popover p-[var(--space-6)] shadow-[var(--shadow-modal)] outline-none max-w-[27.5rem] _panel_cfdbe7 _compact_cfdbe7"
+    data-slot="dialog-content"
+    data-state="open"
+    id="radix-_r_7_"
+    role="dialog"
+    style="opacity: 0; transform: translateX(-50%) translateY(-50%) scale(0.94); pointer-events: auto;"
+    tabindex="-1"
+  >
+    <div
+      class="_header_cfdbe7"
+    >
+      <div
+        class="_headingGroup_cfdbe7"
+      >
+        <div
+          class="_heading_cfdbe7"
+        >
+          <div
+            class="_titleRow_cfdbe7"
+          >
+            <h2
+              aria-label="Delete Volumes"
+              class="pr-[var(--space-8)] [overflow-wrap:anywhere] font-[family-name:var(--font-heading)] text-[length:var(--fs-h3)] font-bold text-[var(--text-heading)] _title_cfdbe7 _titleClipped_cfdbe7"
+              data-slot="dialog-title"
+              id="radix-_r_8_"
+              title="Delete Volumes"
+            >
+              <span
+                class="_midClip_5ed369"
+                title="Delete Volumes"
+              >
+                <span
+                  class="_midClipHead_5ed369"
+                >
+                  Delete
+                </span>
+                <span
+                  class="_midClipTail_5ed369"
+                >
+                   Volumes
+                </span>
+              </span>
+            </h2>
+          </div>
+        </div>
+      </div>
+      <button
+        aria-label="Close"
+        class="_close_cfdbe7"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="18"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+          viewBox="0 0 24 24"
+          width="18"
+        >
+          <path
+            d="M6 6l12 12M18 6 6 18"
+          />
+        </svg>
+      </button>
+    </div>
+    <div
+      class="_body_cfdbe7"
+    >
+      <div
+        class="_lede_87d12d"
+      >
+        <span
+          aria-hidden="true"
+          class="_ledeIcon_87d12d _ledeIconDestructive_87d12d"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="18"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.7"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <path
+              d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.008v.008H12v-.008Z"
+            />
+          </svg>
+        </span>
+        <p
+          class="_ledeText_87d12d"
+        >
+          Delete
+           
+          <span
+            class="_target_87d12d"
+          >
+            2
+             
+            volumes
+          </span>
+          ?
+        </p>
+      </div>
+      <p
+        class="_targets_87d12d"
+      >
+        vol-a, vol-b
+      </p>
+    </div>
+    <div
+      class="_footer_cfdbe7"
+      data-slot="dialog-footer"
+    >
+      <div
+        aria-atomic="true"
+        aria-live="polite"
+        class="_region_9e727f"
+      />
+      <div
+        class="_footerRow_cfdbe7"
+      >
+        <div
+          class="_actions_cfdbe7"
+        >
+          <button
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            data-dialog-dismiss=""
+            tabindex="0"
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            tabindex="0"
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="14"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              viewBox="0 0 24 24"
+              width="14"
+            >
+              <path
+                d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+              />
+            </svg>
+            Delete 2 volumes
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+</body>
+`;
+
+exports[`ConfirmDialog — invariant characterization > renders the gate unchanged 1`] = `
+<body
+  data-scroll-locked="1"
+  style="pointer-events: none;"
+>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+  <div
+    aria-hidden="true"
+    data-aria-hidden="true"
+  />
+  <div
+    aria-hidden="true"
+    class="fixed inset-0 z-50 bg-[var(--color-backdrop)] backdrop-blur-sm _overlay_cfdbe7"
+    data-aria-hidden="true"
+    data-slot="dialog-overlay"
+    data-state="open"
+    style="pointer-events: auto; opacity: 0;"
+  />
+  <div
+    aria-labelledby="radix-_r_e_"
+    class="fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-var(--dialog-gutter)*2)] gap-[var(--space-4)] overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-popover p-[var(--space-6)] shadow-[var(--shadow-modal)] outline-none max-w-[27.5rem] _panel_cfdbe7 _compact_cfdbe7"
+    data-slot="dialog-content"
+    data-state="open"
+    id="radix-_r_d_"
+    role="dialog"
+    style="opacity: 0; transform: translateX(-50%) translateY(-50%) scale(0.94); pointer-events: auto;"
+    tabindex="-1"
+  >
+    <div
+      class="_header_cfdbe7"
+    >
+      <div
+        class="_headingGroup_cfdbe7"
+      >
+        <div
+          class="_heading_cfdbe7"
+        >
+          <div
+            class="_titleRow_cfdbe7"
+          >
+            <h2
+              aria-label="Delete Volume"
+              class="pr-[var(--space-8)] [overflow-wrap:anywhere] font-[family-name:var(--font-heading)] text-[length:var(--fs-h3)] font-bold text-[var(--text-heading)] _title_cfdbe7 _titleClipped_cfdbe7"
+              data-slot="dialog-title"
+              id="radix-_r_e_"
+              title="Delete Volume"
+            >
+              <span
+                class="_midClip_5ed369"
+                title="Delete Volume"
+              >
+                <span
+                  class="_midClipHead_5ed369"
+                >
+                  Delet
+                </span>
+                <span
+                  class="_midClipTail_5ed369"
+                >
+                  e Volume
+                </span>
+              </span>
+            </h2>
+          </div>
+        </div>
+      </div>
+      <button
+        aria-label="Close"
+        class="_close_cfdbe7"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="18"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+          viewBox="0 0 24 24"
+          width="18"
+        >
+          <path
+            d="M6 6l12 12M18 6 6 18"
+          />
+        </svg>
+      </button>
+    </div>
+    <div
+      class="_body_cfdbe7"
+    >
+      <div
+        class="_lede_87d12d"
+      >
+        <span
+          aria-hidden="true"
+          class="_ledeIcon_87d12d _ledeIconDestructive_87d12d"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="18"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.7"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <path
+              d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.008v.008H12v-.008Z"
+            />
+          </svg>
+        </span>
+        <p
+          class="_ledeText_87d12d"
+        >
+          Delete
+           
+          volume
+           
+          <span
+            class="_target_87d12d"
+          >
+            vol-a
+          </span>
+          ?
+        </p>
+      </div>
+      <div
+        class="_gate_87d12d"
+      >
+        <label
+          class="_gateLabel_87d12d"
+          for="cf-dialog-gate"
+        >
+          Type 
+          <span
+            class="_gateExpected_87d12d"
+          >
+            vol-a
+          </span>
+           to confirm
+        </label>
+        <input
+          aria-label="Type vol-a to confirm"
+          autocomplete="off"
+          class="cf-field w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-card px-4 py-[var(--field-pad-y)] text-[length:var(--fs-control)] text-foreground outline-none transition-[color,background-color,border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-default disabled:bg-[var(--color-surface-muted)] disabled:opacity-70 read-only:cursor-default read-only:bg-[var(--color-surface-muted)] aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-0"
+          id="cf-dialog-gate"
+          type="text"
+          value=""
+        />
+      </div>
+    </div>
+    <div
+      class="_footer_cfdbe7"
+      data-slot="dialog-footer"
+    >
+      <div
+        aria-atomic="true"
+        aria-live="polite"
+        class="_region_9e727f"
+      />
+      <div
+        class="_footerRow_cfdbe7"
+      >
+        <div
+          class="_actions_cfdbe7"
+        >
+          <button
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            data-dialog-dismiss=""
+            tabindex="0"
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            disabled=""
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="14"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              viewBox="0 0 24 24"
+              width="14"
+            >
+              <path
+                d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+              />
+            </svg>
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+</body>
+`;
+
+exports[`ConfirmDialog — invariant characterization > renders the single-target destructive confirm unchanged 1`] = `
+<body
+  data-scroll-locked="1"
+  style="pointer-events: none;"
+>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+  <div
+    aria-hidden="true"
+    data-aria-hidden="true"
+  />
+  <div
+    aria-hidden="true"
+    class="fixed inset-0 z-50 bg-[var(--color-backdrop)] backdrop-blur-sm _overlay_cfdbe7"
+    data-aria-hidden="true"
+    data-slot="dialog-overlay"
+    data-state="open"
+    style="pointer-events: auto; opacity: 0;"
+  />
+  <div
+    aria-labelledby="radix-_r_2_"
+    class="fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-var(--dialog-gutter)*2)] gap-[var(--space-4)] overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-popover p-[var(--space-6)] shadow-[var(--shadow-modal)] outline-none max-w-[27.5rem] _panel_cfdbe7 _compact_cfdbe7"
+    data-slot="dialog-content"
+    data-state="open"
+    id="radix-_r_1_"
+    role="dialog"
+    style="opacity: 0; transform: translateX(-50%) translateY(-50%) scale(0.94); pointer-events: auto;"
+    tabindex="-1"
+  >
+    <div
+      class="_header_cfdbe7"
+    >
+      <div
+        class="_headingGroup_cfdbe7"
+      >
+        <div
+          class="_heading_cfdbe7"
+        >
+          <div
+            class="_titleRow_cfdbe7"
+          >
+            <h2
+              aria-label="Delete Volume"
+              class="pr-[var(--space-8)] [overflow-wrap:anywhere] font-[family-name:var(--font-heading)] text-[length:var(--fs-h3)] font-bold text-[var(--text-heading)] _title_cfdbe7 _titleClipped_cfdbe7"
+              data-slot="dialog-title"
+              id="radix-_r_2_"
+              title="Delete Volume"
+            >
+              <span
+                class="_midClip_5ed369"
+                title="Delete Volume"
+              >
+                <span
+                  class="_midClipHead_5ed369"
+                >
+                  Delet
+                </span>
+                <span
+                  class="_midClipTail_5ed369"
+                >
+                  e Volume
+                </span>
+              </span>
+            </h2>
+          </div>
+        </div>
+      </div>
+      <button
+        aria-label="Close"
+        class="_close_cfdbe7"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="18"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+          viewBox="0 0 24 24"
+          width="18"
+        >
+          <path
+            d="M6 6l12 12M18 6 6 18"
+          />
+        </svg>
+      </button>
+    </div>
+    <div
+      class="_body_cfdbe7"
+    >
+      <div
+        class="_lede_87d12d"
+      >
+        <span
+          aria-hidden="true"
+          class="_ledeIcon_87d12d _ledeIconDestructive_87d12d"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="18"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.7"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <path
+              d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.008v.008H12v-.008Z"
+            />
+          </svg>
+        </span>
+        <p
+          class="_ledeText_87d12d"
+        >
+          Delete
+           
+          volume
+           
+          <span
+            class="_target_87d12d"
+          >
+            vol-a
+          </span>
+          ?
+        </p>
+      </div>
+    </div>
+    <div
+      class="_footer_cfdbe7"
+      data-slot="dialog-footer"
+    >
+      <div
+        aria-atomic="true"
+        aria-live="polite"
+        class="_region_9e727f"
+      />
+      <div
+        class="_footerRow_cfdbe7"
+      >
+        <div
+          class="_actions_cfdbe7"
+        >
+          <button
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            data-dialog-dismiss=""
+            tabindex="0"
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            tabindex="0"
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="14"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              viewBox="0 0 24 24"
+              width="14"
+            >
+              <path
+                d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+              />
+            </svg>
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+</body>
+`;

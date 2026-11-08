@@ -1,0 +1,155 @@
+/* ============================================================
+   CloudFarm — Spacing, radius, shadow, motion tokens
+   8px base grid. Soft warm-gray shadows. Calm, eased motion.
+   ============================================================ */
+:root {
+  /* Spacing scale (8px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* Section rhythm (vertical padding for page bands) */
+  --section-y: 80px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;     /* buttons, inputs (--radius) */
+  --radius-lg: 12px;    /* small cards, FAQ */
+  --radius-xl: 16px;    /* feature cards (rounded-2xl) */
+  --radius-full: 9999px;
+
+  /* Shadows — soft, low-spread */
+  --shadow-card: 0 2px 4px rgba(0, 0, 0, 0.10);
+  --shadow-md: 0 4px 12px rgba(44, 62, 80, 0.08);
+  --shadow-lg: 0 10px 30px rgba(44, 62, 80, 0.10);
+  --shadow-cta: 0 4px 8px rgba(139, 69, 19, 0.20);
+  --shadow-modal: 0 24px 64px rgba(44, 62, 80, 0.24);
+  /* The focus halo, one shape and one colour for every focusable surface that
+     draws its own ring. Sites that ring in a status colour compose 0 0 0 3px with
+     their own colour and are deliberately NOT this token. */
+  --shadow-focus-ring: 0 0 0 3px var(--color-focus-ring);
+
+  /* Dialog chrome — one geometry for DialogShell and all three roles.
+     Changing dialog chrome product-wide means changing these, not template CSS. */
+  --dialog-width-compact: 440px;   /* Confirm */
+  --dialog-width-narrow: 480px;    /* Form — a single narrow column of short fields */
+  --dialog-width-standard: 520px;  /* View · Confirm with a pre-flight · Form of a few short fields */
+  --dialog-width-wide: 660px;      /* Form */
+  --dialog-narrow: 560px;          /* below this the dialog goes full-bleed and footer actions stack */
+  --dialog-radius: var(--radius-lg);
+  --dialog-gutter: var(--space-4);      /* inset from the viewport edge */
+  --dialog-pad-x: var(--space-6);
+  --dialog-header-pad-y: var(--space-5);
+  --dialog-body-pad-y: var(--space-5);
+  --dialog-footer-pad-y: var(--space-4);
+  --dialog-body-gap: var(--space-4);    /* between body blocks */
+  --dialog-field-gap: var(--space-4);   /* between form field rows */
+  --dialog-action-gap: var(--space-2);  /* between footer buttons */
+  --dialog-max-block: 90vh;             /* panel cap; the body scrolls, the bands stay pinned */
+
+  /* Tooltip width cap. ONE cap everywhere: it never adapts to window or dialog
+     size, so identical text wraps identically on every screen, and no call site
+     sets a width. DERIVED, not chosen — the narrowest dialog step is
+     --dialog-width-compact (440px) less two --dialog-pad-x (24px) = 392px of
+     content width, so 320px sits inside all four steps (440 / 480 / 520 / 660)
+     with margin and holds a ~45-character measure. */
+  --tooltip-max-width: 320px;
+
+  /* Tag editor geometry. ONE chip editor everywhere — chips inside the field
+     frame, on dialogs and on full-page creates alike — so both of these are
+     product-wide, and no call site sets a width or a height.
+
+     DERIVED, not chosen. The narrowest frame the field appears in is the
+     narrow dialog: --dialog-width-narrow (480px) less two --dialog-pad-x
+     (24px) = 432px of content. The frame's own two --space-2 leave 416px of
+     chip row, and the draft input keeps a 90px minimum plus one --space-2
+     gap, so the widest a chip may be and still share its row with the input
+     is 318px. 288px sits inside that with margin, lands on the 8px grid, and
+     holds a ~38-character measure at the chip's --font-body 13px — so a tag
+     at the 60-character ceiling clips and earns its ClipTooltip. */
+  --tag-chip-max-w: 288px;
+  /* Three rows of chips, then the frame scrolls (never "+N more" — every chip
+     must stay reachable to be removed). DERIVED from the chip's own geometry:
+     13px text at 1.4 line-height = 18.2px, plus two
+     --space-1 of padding and two hairline borders = 28.2px per row. Three
+     rows (84.6px) plus two --space-2 row gaps (16px) plus the frame's two
+     --space-2 (16px) = 116.6px. 120px is the 8px-grid step that clears it,
+     and the 3.4px of slack leaves a fourth row visibly cut rather than
+     exactly hidden, which is what tells the operator to scroll. */
+  --tag-field-max-h: 120px;
+
+  /* Key–value label column (one width for every LABEL / value grid row:
+     dialog view rows, detail spec rows, settings identity rows).
+     Sized to the widest label in the corpus — "MAX INSTANCES PER HOST"
+     (server-groups-list) measures 151.07px at the shared label contract
+     (--font-heading 600 / 11px / --ls-wide / uppercase); rounded up to the
+     8px grid. Never hard-code a px width for a label column. */
+  --kv-label-w: 160px;
+  --kv-row-py: 7px;      /* KeyValueSection row padding — the sub-table's own density (SubResourceTable.module.css .row) */
+  --kv-value-floor: 160px; /* KeyValueSection value-track floor, the sub-table's opaque-value floor */
+
+  /* Control geometry for the controls that share one field shape — the vertical
+     padding of Input, Select, Textarea, DatePicker and the CertificatePicker
+     trigger; SelectableCard's padding; TransferList's column floor. Named for
+     the same reason as --kv-label-w: more than one surface has to agree on the
+     number. A loading placeholder is one such surface — a skeleton standing in
+     for a control has to reserve the SAME box the control will take. The
+     controls own these values; anything drawing a stand-in reads them rather
+     than guessing. Changing one moves the control AND its placeholder together,
+     which is the point. */
+  --field-pad-y: 10px;            /* Input / Select / Textarea / field-shaped triggers */
+  --option-card-pad-y: 11px;      /* SelectableCard */
+  --transfer-column-min-h: 200px; /* TransferList column body floor */
+
+  /* Overview dashboard layout. The two-column layout's fixed right rail is
+     named like --kv-label-w rather than left as one-off page pixels.
+
+     The two panel heights are FIXED, not maximums: Resources and Usage both
+     scroll inside a box that must not change height between populated, empty,
+     loading and error, or the column below it jumps as each query settles. */
+  --overview-col-w: 320px;         /* right column: Usage & Limits, Quick Actions */
+  --overview-resources-h: 424px;   /* Resources panel body — ~8 rows before scroll */
+  --overview-usage-h: 360px;       /* Usage and Limits panel body — ~9 rails before scroll */
+
+  /* Settings content column: the Profile and Password sections share one 720px
+     reading column; named once here since it repeats within the page, same
+     precedent as --overview-col-w. */
+  --settings-content-w: 720px;
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1); /* @kind other */
+  --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1); /* @kind other */
+  --dur-fast: 150ms; /* @kind other */
+  --dur-base: 250ms; /* @kind other */
+  --dur-slow: 400ms; /* @kind other */
+
+  /* Skeleton sweep geometry. The shimmer's travel is expressed once so every
+     surface that runs it references the same distance instead of re-declaring
+     it — CSS Modules scope @keyframes per module, so the one keyframe lives in
+     src/components/ui/skeleton.module.css. The sweep runs from -travel to
+     +travel (840px) across an 820px gradient. */
+  --skeleton-sweep-size: 820px; /* @kind other */
+  --skeleton-sweep-travel: 420px; /* @kind other */
+  /* FileField geometry — one set of values shared by every file field. Named
+     rather than rounded to the 8px grid, same precedent as --kv-label-w /
+     --overview-col-w for a deliberate off-grid value. */
+  --file-field-target-pad-y: 22px;
+  --file-field-target-pad-x: 18px;
+  --file-field-card-pad-y: 9px;
+  --file-field-card-pad-start: 14px; /* left — extra room before the name */
+  --file-field-card-pad-end: 10px;   /* right — tighter, approaching the remove control */
+  /* Certificates list expiry cell gap, an off-grid value chosen by the design.
+     Named rather than inlined or rounded to the 8px grid, same precedent as
+     --kv-label-w / --overview-col-w / --file-field-target-pad-y for a
+     deliberate off-grid value. */
+  --certificate-expiry-gap: 7px;
+}

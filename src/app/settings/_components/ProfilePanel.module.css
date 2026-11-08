@@ -1,0 +1,73 @@
+/* Profile tab — read-only "who am I" field group. Layout only; each value owns
+ * its own treatment. Tokens only. */
+
+/* Bordered card wrapping the read-only field rows. Rows are
+ * spaced by their own padding + dividers, so the card itself carries no flex gap. */
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-1) var(--space-5);
+}
+
+/* One label/value row. 160px label column (wider than the standard FieldRow),
+ * value in --text-body. The var(--space-4) gap here is the label↔value column
+ * gap, not row spacing. */
+.row {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: var(--space-4);
+  align-items: start;
+  padding: 13px 0;
+}
+
+/* Divider between rows — every row except the first. */
+.row + .row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.rowLabel {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-top: 1px;
+  line-height: 1.4;
+}
+
+.rowValue {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+}
+
+/* Vertical list for multi-value slots (Projects). */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Muted em-dash fallback for an empty value. */
+.muted {
+  color: var(--text-muted);
+}
+
+/* Email enrich failure — friendly inline retry line (never a raw service+HTTP
+ * code), scoped to the one field behind the query. */
+.enrichError {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+/* Email loading skeleton bar sized to the value slot. */
+.emailSkeleton {
+  width: 180px;
+  height: 14px;
+}

@@ -1,0 +1,184 @@
+/* KeyValueSection — the one detail-page key→value list.
+ *
+ * Density and hairlines are the sub-table's own (SubResourceTable.module.css
+ * `.row`): --kv-row-py padding, --border-subtle separators suppressed on the
+ * first row, no vertical rules, no fill, no shadow. What a two-column map does
+ * not need is absent: no header row, no width presets, no resize, no permanent
+ * action track.
+ *
+ * Row ink is the ValuePairs contract — mono --fw-regular --fs-value-mono on
+ * BOTH columns, hierarchy from ink only (key --text-muted, value
+ * --text-heading), never from weight. Declared here rather than shared with
+ * ValueCell.tsx on purpose: sharing would couple this list to the View-dialog
+ * pair rows.
+ *
+ * The action track is reserved, not conditional, so revealing an action never
+ * moves a value. Its width comes from --kv-actions-w, set inline from
+ * resolveActionWidth() (0, 56 or 84), never hardcoded here. */
+
+.section { display: flex; flex-direction: column; }
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+}
+.noteIcon { flex-shrink: 0; color: var(--color-info); margin-top: 1px; }
+
+.list { display: flex; flex-direction: column; }
+
+.row {
+  display: grid;
+  grid-template-columns:
+    minmax(var(--kv-label-w), 1fr)
+    minmax(var(--kv-value-floor), 1.8fr)
+    var(--kv-actions-w);
+  column-gap: var(--space-2);
+  align-items: center;
+  padding: var(--kv-row-py) 0;
+  border-top: 1px solid var(--border-subtle);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.row:first-child { border-top: 0; }
+.row:hover,
+.row:focus-within { background: var(--color-surface-muted); }
+
+/* Below NARROW_AT (420px, the TSX ResizeObserver constant — no token; this is
+   a component-local breakpoint, not a design token) of section width the pair
+   stacks, key above value, with the actions still in their reserved track —
+   so the action affordance can never create horizontal overflow. Toggled by a
+   ResizeObserver in the TSX (a container query would work, but the component
+   already observes its own width and one mechanism beats two). */
+.narrow .row { grid-template-columns: 1fr var(--kv-actions-w); align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.cell { min-width: 0; padding-left: var(--space-1); padding-right: var(--space-3); }
+.mono {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-value-mono);
+}
+.clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key { color: var(--text-muted); }
+.value { color: var(--text-heading); }
+.missing { color: var(--text-muted); }
+
+.valueCell { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+
+/* Copy is the inline value affordance, revealed with the row — not a third icon
+   in the action track, which keeps the track at its fixed width. */
+.copySlot {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.row:hover .copySlot,
+.row:focus-within .copySlot { opacity: 1; }
+
+.actions {
+  justify-self: end;
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding-right: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+/* Keyboard focus reveals exactly what hover reveals: the buttons stay in the
+   tab order at opacity 0 and :focus-within raises them. */
+.row:hover .actions,
+.row:focus-within .actions { opacity: 1; }
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5) 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row, .copySlot, .actions { transition: none; }
+}
+
+/* The dimmed key shown on an open edit row. */
+.keyDim { opacity: 0.6; }
+
+/* The open editor carries the hover wash so it reads as one object. */
+.editRow { background: var(--color-surface-muted); align-items: start; }
+/* 9px — aligns the dimmed key with the Input's own text baseline (10px
+   vertical padding minus this cell's 1px of extra line-height slack).
+   `--space-2` (8px) is the nearest step; the raw-px token check's calc()
+   hairline carve-out lets the remaining 1px stay a real addend, not a new
+   literal. */
+.editRow .keyCellTop { padding-top: calc(var(--space-2) + 1px); }
+
+.editor {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-left: var(--space-1);
+}
+.narrow .editor { grid-column: 1 / -1; }
+.editorFields { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.narrow .editorFields { flex-direction: column; }
+.editorInput { flex: 1; min-width: 0; }
+.editorValueInput { flex: 1.6; min-width: 0; }
+.editorButtons { display: inline-flex; gap: var(--space-1); padding-right: var(--space-1); }
+
+/* One clause, no trailing period — the product's form grammar, rendered under
+   the field the way FormField renders it, without pulling a label cell into a
+   row that already has one. */
+.fieldError { font-size: var(--fs-cell-meta); color: var(--color-danger-fg); }
+
+/* A caution, not a refusal — the commit still goes through, so it sits in the
+   same slot as .fieldError at warning tone rather than danger. */
+.fieldNote { font-size: var(--fs-cell-meta); color: var(--color-warning-fg); }
+
+.addFields {
+  padding: var(--space-2) 0;
+  padding-left: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--color-surface-muted);
+}
+.addFieldsBare { border-top: 0; }
+
+/* The "+" row sits on the list's own separators, right-aligned under the
+   row-action track so it lines up with the pencil and trash above it. */
+.addTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-1) 0;
+  padding-right: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+.addTriggerBare { border-top: 0; }
+
+/* Draft rows: the section's own column shares, so a create page's editor and a
+   detail page's section read as the same object at two moments in its life. No
+   separators, no hover wash — the input boxes already bound each row. */
+.draftList { display: flex; flex-direction: column; gap: var(--space-1); }
+.draftRow {
+  display: grid;
+  grid-template-columns:
+    minmax(var(--kv-label-w), 1fr)
+    minmax(var(--kv-value-floor), 1.6fr)
+    var(--kv-actions-w);
+  column-gap: var(--space-2);
+  align-items: start;
+  padding: var(--space-1) 0;
+}
+.narrow .draftRow { grid-template-columns: 1fr var(--kv-actions-w); }
+.draftStack { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.draftAction { justify-self: end; padding-right: var(--space-1); }

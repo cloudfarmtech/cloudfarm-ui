@@ -1,0 +1,81 @@
+/* Snapshot-specific layout — the pieces the shared list chrome
+ * (resource-list.module.css) and the shared dialog vocabulary
+ * (keypair.module.css) don't cover: the progress bar, the Create-snapshot
+ * source picker meta and the View read-only KV frame. Layout only — controls
+ * own their treatment. */
+
+/* ---- progress column ----------------------------------------------------- */
+.progressTrack {
+  position: relative;
+  display: inline-block;
+  width: 56px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+.progressFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-info);
+}
+
+/* ---- create: source-volume picker meta ----------------------------------- */
+.sourceMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+.sourceMetaIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.sourceMetaSize {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  color: var(--text-body);
+}
+.sourceMetaInUse {
+  color: var(--color-warning-fg);
+  font-weight: var(--fw-semibold);
+}
+.sourceMetaAvailable {
+  color: var(--color-success-fg);
+  font-weight: var(--fw-semibold);
+}
+
+/* ---- view: read-only metadata list --------------------------------------- */
+.metaList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.metaRow {
+  display: flex;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-value-mono);
+}
+.metaKey {
+  color: var(--text-muted);
+}
+.metaEq {
+  color: var(--text-muted);
+}
+.metaVal {
+  color: var(--text-body);
+}
+
+/* A View dialog fault surfaces through ViewDialog's own `notice` slot (icon +
+   text, no box/tint/mono), not per-screen chrome. */
+
+/* Dialog sizing (Create volume from snapshot) comes from DialogContent's
+ * `size="lg"` prop — the canonical sm/md/lg scale — not this module. */

@@ -1,0 +1,277 @@
+/* Load-Balancer-detail-specific layout. Shared shell classes (container,
+ * overview grid, dialog fields, skeletons, state cards) come from
+ * resource-detail.module.css. No :focus rules live here; focus styling comes from
+ * the shared tokens. */
+
+/* -------------------------------- shared bits ------------------------------ */
+
+.statusPair {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+.statusDivider {
+  height: 14px;
+  width: 1px;
+  background: var(--border-default);
+}
+
+/* --------------------------------- stats ---------------------------------- */
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px var(--space-8);
+}
+.statTile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.statValue {
+  font-family: var(--font-mono);
+  /* The shared mono-value token, not a size of its own: a traffic figure is a
+     mono value like every ID, IP and size in the product. */
+  font-size: var(--fs-value-mono);
+  font-weight: var(--fw-medium);
+  color: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+}
+/* Every stat's label reserves `min-height: var(--space-6)` unconditionally —
+ * unlike `.overviewGrid`'s pencil-scoped reserve of the same size
+ * (resource-detail.module.css). The shared `.ovLabel` this tile reuses needs its
+ * own override here rather than inheriting the scoped rule (the stats grid isn't
+ * `.overviewGrid`, so that selector never matches it). Without it the stat rows
+ * shrink. */
+.statTile .statLabel {
+  min-height: var(--space-6);
+}
+
+/* ---------------------------------- tree ----------------------------------- */
+
+.tree {
+  display: flex;
+  flex-direction: column;
+}
+.node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* 8px, not 9: the node has a second line, so the row gives one pixel back at
+     each edge to keep its overall rhythm. */
+  padding: 8px var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.node:first-child {
+  border-top: none;
+}
+.node:hover {
+  background: var(--color-surface-muted);
+}
+.nodeIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.nodeIconOff {
+  color: var(--color-disabled);
+}
+/* The node's identity is two lines: the name owns the first, the parameters drop
+   to a sub-line beneath it. Names then align down the whole tree instead of each
+   one being pushed right by the length of the value before it, and every node
+   type is labelled the same way. It also takes the row's free space. */
+.nodeIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.nodeIdentityLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* Parameters read as DATA, not as prose after the name.
+   NO MONO here, deliberately: a mono value beside a body-text key at two sizes
+   made every pair read as two disagreeing pieces. Nothing in this sub-line is
+   column-aligned, which is what --font-mono buys elsewhere, and an address stays
+   legible at this size.
+   THE KEY IS SCAFFOLDING, THE VALUE IS THE INFORMATION: the contrast is carried
+   by INK ALONE — muted key, heading-ink value, both regular weight. Bolding the
+   key would make the one thing that repeats identically down every row the
+   loudest thing in the tree; bolding the value instead adds a second axis that
+   fights the ink difference. One axis, one size, one family. */
+.paramRun {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  /* 2px between wrapped lines is a hairline; the column gap is the grid step. */
+  gap: 2px var(--space-3);
+  min-width: 0;
+  font-family: var(--font-body);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-cell-meta);
+}
+.param {
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paramKey {
+  color: var(--text-muted);
+}
+.paramValue {
+  color: var(--text-heading);
+}
+/* A disabled node dims both halves together — the pair keeps its ink
+   relationship, it just recedes. */
+.paramDim .paramKey,
+.paramDim .paramValue {
+  color: var(--color-disabled);
+}
+.nodeName {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A node's facts are `key: value` pairs on their own sub-line (`.paramRun`
+   above), and the terminating listener's certificate rides that run like every
+   other parameter. */
+.nodeActions {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+/* The glyph itself points right (LbGlyph "chevron"); collapsed leaves it
+   pointing right, open rotates it 90deg clockwise to point down. */
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  transform: none;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+.chevronOpen {
+  transform: rotate(90deg);
+}
+.chevronSpacer {
+  width: 20px;
+  flex-shrink: 0;
+}
+
+.groupRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--color-surface-muted);
+}
+/* Every group-row label reserves min-height: var(--space-6) unconditionally, same
+ * as .statTile .statLabel above — paired onto the shared .ovLabel the same way
+ * (CSS modules scope .ovLabel per file, so a cross-file descendant selector on it
+ * never matches). */
+.groupLabel {
+  min-height: var(--space-6);
+}
+.groupRowSpacer {
+  flex: 1;
+}
+.groupAdd {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--fs-cell-meta);
+  cursor: pointer;
+}
+.groupAdd:disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}
+
+.emptyRow {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.treeEmpty {
+  padding: 36px 18px;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.treeEmptyLine {
+  margin-bottom: var(--space-3);
+}
+
+/* An L7 rule has no name; its condition renders as a sentence in the name slot
+   (font-body, not the heading weight every other node name uses), with the
+   literal it compares against in mono. `.condOff` cascades to every descendant
+   (base/mono/verb) at once — a disabled rule reads uniformly muted, not
+   selectively. */
+.condText {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.condMono {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-value-mono);
+}
+.condVerb {
+  font-style: normal;
+  color: var(--text-muted);
+}
+.condOff,
+.condOff .condMono,
+.condOff .condVerb {
+  color: var(--color-disabled);
+}
+
+/* ---------------------------- security groups ---------------------------- */
+/* The VIP port's groups. Only this screen's vertical rhythm — the row chrome is
+ * patterns/SecurityGroupDisclosure and the table is
+ * patterns/SecurityGroupRuleTable. */
+.sgList {
+  display: flex;
+  flex-direction: column;
+}
+.sgRow {
+  padding: 10px 0;
+}
+.sgCount {
+  white-space: nowrap;
+}

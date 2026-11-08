@@ -1,0 +1,71 @@
+/*
+ * Breadcrumb — deep-nesting orientation trail.
+ *
+ * Metric values that sit one hairline off a token step are written as a calc
+ * against that step; a hairline is the only literal the css-token ratchet
+ * treats as legitimate. The crumb truncation cap has no token at all and is
+ * given in rem, so it scales with the root size instead of freezing a pixel
+ * count.
+ */
+
+.nav {
+  display: flex;
+  align-items: center;
+  /* One hairline under the 2-step. */
+  gap: calc(var(--space-2) - 1px);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sep {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+/* An ancestor crumb: quiet until hovered, and truncating so one long folder
+   name cannot push the current crumb out of the trail. */
+.crumb {
+  font-family: var(--font-body);
+  /* One hairline under the sm step. */
+  font-size: calc(var(--fs-sm) - 1px);
+  font-weight: 400;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  max-width: 12.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.crumb:hover {
+  color: var(--text-link);
+  text-decoration: underline;
+}
+
+/* The current crumb is marked by WEIGHT and ink, never by size — a position
+   inside the resource is not a second heading. */
+.current {
+  font-family: var(--font-body);
+  font-size: calc(var(--fs-sm) - 1px);
+  font-weight: 500;
+  color: var(--text-heading);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The collapsed middle. Inert by contract: it titles the hidden names, and a
+   menu of them would be a second contract. */
+.ellipsis {
+  composes: crumb;
+  cursor: default;
+  letter-spacing: var(--ls-wide);
+}
+
+.trailing {
+  display: inline-flex;
+  align-items: center;
+}

@@ -1,0 +1,311 @@
+/* Overview dashboard LAYOUT. Surfaces/badges/bars are shadcn primitives; this
+   file holds the page scaffold and the panel row presentation (no controls). */
+
+.page {
+  padding: 28px var(--space-8) var(--space-12);
+}
+
+/* ---- Header --------------------------------------------------------------- */
+.pageHead {
+  margin-bottom: 22px;
+}
+
+.h1 {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  color: var(--text-heading);
+  letter-spacing: -0.01em;
+  /* The nearest step on the 8px grid this file is built on (6px would be off
+     the grid). */
+  margin: 0 0 var(--space-2);
+}
+
+.sub {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* ---- Columns -------------------------------------------------------------- */
+.cols {
+  display: grid;
+  /* The right column's width comes from the token, so the column and every
+     right-aligned element in the left column (action links, the
+     needs-attention count) share one source. */
+  grid-template-columns: minmax(0, 1fr) var(--overview-col-w);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+.colStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* ---- Links / header actions ----------------------------------------------- */
+.link {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+  color: var(--text-link);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.countText {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.panelBody {
+  padding: 5px var(--space-2);
+}
+
+/* ---- Needs attention rows ------------------------------------------------- */
+.arow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 11px var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.arow:hover {
+  background: var(--color-surface-muted);
+}
+
+.adot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.adotDanger {
+  background: var(--color-danger);
+}
+
+.adotWarning {
+  background: var(--color-warning);
+}
+
+.adotNeutral {
+  background: var(--color-disabled);
+}
+
+.acol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.aname {
+  font-family: var(--font-mono);
+  font-size: var(--fs-value-mono);
+  color: var(--text-heading);
+  font-weight: var(--fw-medium);
+}
+
+.adesc {
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+
+/* ---- Resources rows -------------------------------------------------------
+ * `.resList` is a FIXED height, not a maximum: Resources shows every project
+ * resource type, so it always scrolls, and its populated, empty, loading and
+ * error bodies must all claim the same height or the page reflows as each
+ * staged group of reads settles. */
+.resList {
+  height: var(--overview-resources-h);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 5px var(--space-2);
+}
+
+.resListEmpty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-5) calc(var(--space-4) - 2px);
+}
+
+.resRow {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.resRow:hover {
+  background: var(--color-surface-muted);
+}
+
+.resIco {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.resCol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.resName {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+}
+
+.resMeta {
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+
+.chev {
+  color: var(--color-disabled);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* ---- Usage and limits ----------------------------------------------------- */
+/* Fixed height for the same reason as `.resList` above — the panel lists every
+ * readable quota and always scrolls. The rails themselves are the shared
+ * `QuotaRail`, which owns its own label/value/track typography. */
+.usage {
+  height: var(--overview-usage-h);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-4) 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+/* ---- Quick actions --------------------------------------------------------
+ * Each tile is the shared `Button` styling (see QuickActionsPanel.tsx), which
+ * owns its own padding/height/hover/focus — this container only needs to stack
+ * them. */
+.qaList {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ---- Panel data states ---------------------------------------------------- */
+.stateBox {
+  padding: var(--space-6) 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+/* Empty-state padding — smaller than the shared `.stateBox`'s error-state
+   padding above, not the same value. The panel-body empty copy is the ONLY
+   consumer of this combination (`.stateBox` alone, without this class, still
+   renders the error state at its own padding). The text uses `--fs-cell`, not
+   `--fs-sm`: it is dense row text, the same token family as the rest of this
+   page's cell/meta copy, not a form-field helper string. */
+.stateBoxCenter {
+  align-items: center;
+  text-align: center;
+  padding: var(--space-5) calc(var(--space-4) - 2px) calc(var(--space-6) - 2px);
+}
+
+/* `.stateText` sets its own font-size (`--fs-sm`, shared with the error
+   state's body copy), so the `.stateBoxCenter` rule above cannot reach it —
+   this scopes the `--fs-cell` size to the empty-state text specifically. */
+.stateBoxCenter .stateText {
+  font-size: var(--fs-cell);
+}
+
+.stateTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+
+.stateText {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 0;
+  line-height: var(--lh-normal);
+}
+
+.skeletonStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--space-4);
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.skeletonText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skIcon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.skLine1 {
+  height: 12px;
+  width: 50%;
+}
+
+.skLine2 {
+  height: 10px;
+  width: 75%;
+}
+
+/* Keyboard focus — focus tokens only, never brand/primary. Quick Actions tiles
+ * are the shared `Button` now, which carries its own focus-visible ring. */
+.link:focus-visible,
+.arow:focus-visible,
+.resRow:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}

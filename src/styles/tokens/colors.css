@@ -1,0 +1,133 @@
+/* ============================================================
+   CloudFarm — Color tokens
+   Sienna/terracotta primary, slate ink, warm-neutral grays.
+   ============================================================ */
+:root {
+  /* ---- Base palette ------------------------------------- */
+  /* Sienna / terracotta — the CloudFarm brand color */
+  --cf-sienna-50:  #fdf3ec;
+  --cf-sienna-100: #fbe4d4;
+  --cf-sienna-200: #f1c4a3;
+  --cf-sienna-300: #e09e74;
+  --cf-sienna-400: #d07f4f;
+  --cf-sienna-500: #c06a3a;  /* primary */
+  --cf-sienna-600: #a4562d;  /* primary hover / button base (amber-800 family) */
+  --cf-sienna-700: #82431f;
+  --cf-sienna-800: #5f3115;
+
+  /* Slate ink — accent + foreground */
+  --cf-ink-900: #2c3e50;   /* foreground / headings */
+  --cf-ink-700: #45494e;   /* accent (dark slate) */
+  --cf-ink-500: #5c636a;   /* muted foreground (≈4.7:1 on gray-50, AA pass) */
+  --cf-ink-300: #adb5bd;
+
+  /* Warm neutral grays */
+  --cf-gray-50:  #f8f9fa;  /* app background */
+  --cf-gray-100: #f1f3f5;
+  --cf-gray-150: #fbfcfc;  /* section wash */
+  --cf-gray-200: #e9ecef;  /* hairline border */
+  --cf-gray-250: #d7dbe0;  /* card border (stronger) */
+  --cf-white:    #ffffff;
+
+  /* Sky — used only in the final-CTA gradient */
+  --cf-sky-400: #76a9e3;
+
+  /* Blue — harmonized cool accent. Shares the slate-ink hue (~255) but tuned to
+     the sienna's chroma so it reads as a calm sibling accent, not generic SaaS
+     blue. A deeper relative of the CTA sky. Use for informational accents. */
+  --cf-blue-50:  #eef3fb;
+  --cf-blue-100: #d7e3f5;
+  --cf-blue-300: #8ab0e0;
+  --cf-blue-400: #6f9bd6;
+  --cf-blue-500: #4a76bf;
+  --cf-blue-600: #3a5fa0;
+  --cf-blue-700: #2f4d83;
+
+  /* Status — each on a tonal ramp (tint → base → shade), DS-soft. The 500 step
+     is the base; -700 doubles as the accessible text color on light fills. */
+  --cf-green-50:  #eaf6ed;
+  --cf-green-100: #c8e9d1;
+  --cf-green-300: #57bd77;
+  --cf-green-500: #28a745;
+  --cf-green-700: #155d27;
+  --cf-amber-50:  #fff8e1;
+  --cf-amber-100: #ffecb3;
+  --cf-amber-300: #ffd54f;
+  --cf-amber-500: #ffc107;
+  --cf-amber-700: #6f5800;   /* ≈4.6:1 on amber tint, AA pass */
+  --cf-red-50:  #fbe9eb;
+  --cf-red-100: #f5c2c7;
+  --cf-red-300: #e35d6a;
+  --cf-red-400: #e04453;
+  --cf-red-500: #dc3545;
+  --cf-red-600: #b02a37;
+  --cf-red-700: #842029;
+  --cf-green: var(--cf-green-500);
+  --cf-amber: var(--cf-amber-500);
+  --cf-red:   var(--cf-red-500);
+
+  /* ---- Semantic aliases --------------------------------- */
+  --color-background: var(--cf-gray-50);
+  --color-surface: var(--cf-white);
+  --color-surface-muted: var(--cf-gray-50);
+  --color-surface-wash: var(--cf-gray-150);
+  --color-backdrop: rgba(248,249,250,0.6);      /* scrim behind modals/dialogs */
+
+  --color-primary: var(--cf-sienna-500);        /* #c06a3a — CloudFarm brand primary */
+  --color-primary-hover: var(--cf-sienna-600);
+  --color-on-primary: var(--cf-white);
+  --color-primary-tint: var(--cf-sienna-50);   /* icon chips, soft fills */
+
+  --color-accent: var(--cf-ink-700);
+
+  --text-heading: var(--cf-ink-900);
+  --text-body: var(--cf-ink-900);
+  --text-muted: var(--cf-ink-500);
+  --text-link: var(--color-primary);            /* cf-sienna-500 — one link colour across every surface */
+
+  --border-subtle: var(--cf-gray-200);
+  --border-default: var(--cf-gray-250);
+  --border-strong: var(--cf-ink-300);
+  --border-focus: var(--color-info);            /* active/focused field border */
+  --color-focus-ring: rgba(74,118,191,0.20);    /* soft focus halo (blue-500 @ 20%) */
+
+  --color-success: var(--cf-green);
+  --color-success-fg: var(--cf-green-700);   /* accessible text/icon on light fills */
+  --color-success-tint: rgba(40,167,69,0.12);
+  --color-warning: var(--cf-amber);
+  --color-warning-fg: var(--cf-amber-700);
+  --color-warning-tint: rgba(255,193,7,0.18);
+  /* Border for a warning callout. Pairs with --color-warning-tint. */
+  --color-warning-border: var(--cf-amber-300);
+  /* The 500 step, matching every other status token, so the legend at
+     overview.module.css keeps a uniform 500-tier saturation across
+     danger/warning/neutral. */
+  --color-danger: var(--cf-red-500);
+  --color-danger-fg: var(--cf-red-700);
+  --color-danger-strong: var(--cf-red-600);  /* hover/pressed danger */
+  --color-danger-tint: rgba(220,53,69,0.10);
+  /* The destructive ACTION glyph — delete/remove/detach row actions. One step
+     lighter than -fg so a 16px 1.8px stroke reads red rather than maroon. Its
+     own role name rather than a reuse of --color-danger: that one fills a
+     button, this one inks a glyph, and they are free to diverge. */
+  --color-danger-icon: var(--cf-red-500);
+  /* Border for a danger callout / errored section card. The tint fills, this outlines. */
+  --color-danger-border: var(--cf-red-300);
+
+  --color-disabled: var(--cf-ink-300);       /* disabled text, muted glyphs, off-state */
+  --color-neutral-tint: var(--cf-gray-100);  /* neutral pill / selected-row fill */
+  /* Skeleton / shimmer placeholder fill. Not --border-subtle (same hex, border-named)
+     and not a surface: a skeleton is content standing in for content. */
+  --color-skeleton: var(--cf-gray-200);
+
+  /* Dialog chrome uses the shared surface and border tokens — --color-surface,
+     --color-backdrop, --border-subtle. Only the band fill stays its own token,
+     because "the band carries no fill" is a decision, not a pass-through. One
+     band treatment for confirm, form and view alike. */
+  --dialog-band-bg: transparent;
+
+  --color-info: var(--cf-blue-500);
+  --color-info-strong: var(--cf-blue-600);
+  --color-info-tint: var(--cf-blue-50);   /* soft info fills / chips */
+  --color-info-muted: var(--cf-blue-100); /* desaturated “on but locked” fill */
+}

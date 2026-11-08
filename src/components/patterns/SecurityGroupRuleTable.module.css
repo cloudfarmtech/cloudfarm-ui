@@ -1,0 +1,35 @@
+/* Direction · Protocol · Port Range · Remote — column sizing comes from the
+ * table-layout contract (Remote is the flex track); cell tones only below.
+ *
+ * Port detail and Load Balancers detail (over the VIP port's groups) read the
+ * identical `SecurityGroupRule` shape, so the table is shared rather than
+ * copied per screen. */
+.ruleDir {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-cell);
+}
+.ruleDirIngress {
+  color: var(--color-info-strong);
+}
+.ruleDirEgress {
+  color: var(--text-muted);
+}
+.ruleMono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-heading);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ruleMonoUpper {
+  composes: ruleMono;
+  text-transform: uppercase;
+}
+.ruleMuted {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+}

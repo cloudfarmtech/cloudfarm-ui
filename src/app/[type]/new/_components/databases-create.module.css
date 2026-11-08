@@ -1,0 +1,203 @@
+/* Databases create — section-body layout only.
+   Spacing uses --space-* throughout (CONTRIBUTING.md, "Icons and tokens": no new
+   spacing literals). Three layout dimensions have no spacing token and
+   are expressed in rem so they stay exact rather than rounded to the nearest
+   step: the datastore grid track, the summary key column, and the empty
+   panel's measure.
+   The page chrome (header, section cards, rail, footer) is CreateShell's;
+   this file styles what goes INSIDE a section body. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.pairGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.datastoreGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.25rem, 1fr));
+  gap: var(--space-3);
+}
+
+.divided {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-4);
+}
+
+/* ------------------------------ source ranges ----------------------------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+/* Removable CIDR chip — the one-shape removable chip (outlined radius-full
+   pill). Mono is correct HERE and only here: this chip holds a CIDR the operator
+   matches against command output, where every other removable chip holds a
+   human label. Its gap and side padding sit off the token grid, so they are
+   derived from tokens. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-2) - 2px);
+  padding: var(--space-1) calc(var(--space-2) - 2px) var(--space-1) calc(var(--space-3) - 1px);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-body);
+}
+
+/* An entry that is not a CIDR. `addCidr` accepts any non-empty string, so this
+   state is reachable; it is marked on the chip as well as in the field error. */
+.chipInvalid {
+  border-color: var(--color-danger);
+  color: var(--color-danger-fg);
+}
+
+.chipRemove {
+  display: inline-flex;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 2px;
+}
+.chipRemove:hover {
+  color: var(--text-heading);
+}
+
+.cidrRow {
+  display: flex;
+  gap: var(--space-2);
+}
+.cidrRow > :first-child {
+  flex: 1;
+}
+
+/* --------------------------------- notes ---------------------------------- */
+
+.hintLine {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+
+.warnNote {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-tint);
+  border: 1px solid var(--color-warning);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-body);
+}
+.warnNote strong {
+  font-weight: var(--fw-semibold);
+}
+
+/* ---------------------- network precondition empty state ------------------- */
+
+.emptyPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+  padding: var(--space-8) var(--space-6);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.emptyIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h4);
+  color: var(--text-heading);
+}
+
+.emptyBody {
+  margin: 0;
+  max-width: 26.25rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+}
+
+.emptyCta {
+  text-decoration: none;
+  margin-top: 2px;
+}
+
+/* -------------------------------- summary --------------------------------- */
+
+.summaryRow {
+  display: grid;
+  grid-template-columns: 11.875rem minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.summaryRow:first-child {
+  border-top: none;
+}
+
+.summaryKey {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.summaryValue,
+.summaryValueDanger {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.summaryValue {
+  color: var(--text-heading);
+}
+
+/* Per-row jump back to the owning section; every summary row has one. */
+.summaryEdit {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-xs);
+}
+.summaryEdit:hover {
+  text-decoration: underline;
+}
+.summaryValueDanger {
+  color: var(--color-danger-fg);
+}
+

@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/* CloudFarm design tokens. Brand webfonts (IBM Plex Sans / Mono) are self-hosted
+   via next/font in layout.tsx, which exposes them as --font-plex-sans /
+   --font-plex-mono; the family tokens below resolve those variables. */
+@import "../styles/tokens/colors.css";
+@import "../styles/tokens/typography.css";
+@import "../styles/tokens/spacing.css";
+
+/* The shared form-field hover — one rule, applied by every field primitive.
+   Deliberately imported here rather than declared per component: hover has to
+   lose to focus, open and invalid, and that precedence is written down in one
+   place. See the file's own header. */
+@import "../styles/field-hover.css";
+
+/* The shared resource-link treatment — one rule, worn by every list-table name
+   cell, sub-table cross-link and value-slot link. Here rather than per cell for
+   the same reason as field-hover.css: one treatment stated once. Prose links
+   are deliberately NOT in it — they keep a permanent underline. */
+@import "../styles/resource-link.css";
+
+/* The sonner toast theme (src/components/ui/sonner-theme.css) is imported directly
+   in src/app/layout.tsx, not here: a chained @import of it from globals.css is
+   dropped by Turbopack in dev, which strips the toast's styling. */
+
+/* Expose brand fonts + the shadcn/ui semantic colors to Tailwind's utility layer.
+   shadcn primitives use utilities like bg-primary / border-input / ring-ring; these
+   map to the tokens above. Focus ring is Info-blue, never brand primary. */
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono);
+
+  --color-background: var(--cf-gray-50);
+  --color-foreground: var(--cf-ink-900);
+  --color-card: var(--cf-white);
+  --color-card-foreground: var(--cf-ink-900);
+  --color-popover: var(--cf-white);
+  --color-popover-foreground: var(--cf-ink-900);
+  --color-primary: var(--cf-sienna-500);
+  --color-primary-foreground: var(--cf-white);
+  --color-secondary: var(--cf-gray-100);
+  --color-secondary-foreground: var(--cf-ink-900);
+  --color-muted: var(--cf-gray-100);
+  --color-muted-foreground: var(--cf-ink-500);
+  --color-destructive: var(--cf-red-400);
+  --color-destructive-foreground: var(--cf-white);
+  --color-border: var(--cf-gray-250);
+  --color-input: var(--cf-gray-250);
+  --color-ring: var(--cf-blue-500);
+}
+
+html,
+body {
+  height: 100%;
+  /* Tailwind v4 preflight sets html { line-height: 1.5 }, which inflates every
+     element's box (headings, inputs, accordion triggers). Neutralise it here so
+     the --lh-* tokens and element defaults govern. Multi-line text blocks that
+     need a specific line-height set it via the --lh-* tokens or Tailwind
+     utilities. */
+  line-height: normal;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--text-body);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: auto;
+}
+
+/* Mono weight is per slot, not global — and inside a data table the slot is
+   Regular. The `font-mono` utility therefore carries FAMILY ONLY; a list cell
+   inherits body Regular, matching the detail tier, where `SubResourceTable`'s
+   `.cMono` / `.cMonoHeading` and `DetailHeader`'s `.idValue` are unweighted.
+   Mono OUTSIDE a table keeps its own slot's weight, declared by that slot's
+   module. The heavy exceptions declare their weight themselves: the
+   type-to-confirm literal (SemiBold), the `StatusIndicator` raw-status fallback
+   (Medium) and `Badge mono` (semibold by variant — it uses
+   `font-[family-name:var(--font-mono)]` and does not read this rule). The full
+   slot table is at the `--fw-*` tokens in src/styles/tokens/typography.css. */

@@ -1,0 +1,35 @@
+/* Blocked-action reason — the action row's LEAD, above the control it
+   explains. It mirrors CreateShell's `.ctaReasonRegion`/`.ctaReason` pair at
+   dialog scale, and FormDialog, ConfirmDialog, ViewDialog and the
+   raw-`DialogContent` dialogs share this one implementation.
+
+   The region carries only the alignment, so with no reason it is a 0px row and
+   the footer band is unchanged; the message carries its own `margin-bottom`,
+   which is why no container needs a gap for it. Tone and type follow
+   FormDialog's own footer text rather than CreateShell's larger page-footer
+   step. */
+.region {
+  display: flex;
+  justify-content: flex-end;
+}
+/* Left-aligned action rows — the settings page forms, whose submit is not
+   pushed to the right edge the way every dialog footer's is. */
+.regionStart {
+  display: flex;
+  justify-content: flex-start;
+}
+.reason {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--color-warning-fg);
+  min-width: 0;
+}
+.reasonIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}

@@ -1,0 +1,111 @@
+/* Volume Backups — list cell + dialog LAYOUT only. The pieces the shared list chrome
+ * (resource-list.module.css) and the shared dialog vocabulary (keypair.module.css) don't
+ * cover: the View read-only KV frame, the Create source-picker meta + auto-Force note + the
+ * incremental toggle, and the Restore New/Existing modes with the overwrite panel. Layout
+ * only — controls own their own treatment. CSS modules are exempt from the adherence lint;
+ * no :focus rules live here (lint:focus).
+ *
+ * The Full/Incremental chip is the shared Badge (backup-cells.tsx IncrementalCell): a
+ * category chip inside a sub-table row. */
+
+/* ---- create: source-volume picker meta ----------------------------------- */
+.sourceMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+.sourceMetaIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.sourceMetaSize {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+  color: var(--text-body);
+}
+.sourceMetaInUse {
+  color: var(--color-warning-fg);
+  font-weight: var(--fw-semibold);
+}
+.sourceMetaAvailable {
+  color: var(--color-success-fg);
+  font-weight: var(--fw-semibold);
+}
+
+/* ---- create: auto-Force info note (in-use volume) ------------------------ */
+.forceNoteStrong {
+  color: var(--text-body);
+}
+
+/* ---- create: incremental toggle ------------------------------------------ */
+.incToggleBad {
+  border-color: var(--color-danger);
+}
+.incToggleHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
+  color: var(--text-heading);
+}
+.incToggleHeadIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.incToggleHeadIconOn {
+  display: inline-flex;
+  color: var(--color-info-strong);
+}
+
+/* ---- restore: existing-volume size helper -------------------------------- */
+.sizeHelperStrong {
+  color: var(--text-body);
+  font-weight: var(--fw-semibold);
+}
+
+/* ---- view: read-only KV frame -------------------------------------------- */
+.typeNode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.typeNodeIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+/* Body font, --fs-value, --text-heading — the same treatment ValueCell.text gives every
+   other proportional value in the dialog. */
+.typeNodeText {
+  font-family: var(--font-body);
+  font-size: var(--fs-value);
+  color: var(--text-heading);
+}
+
+/* ---- view: read-only metadata list --------------------------------------- */
+.metaList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.metaRow {
+  display: flex;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-value-mono);
+}
+.metaKey {
+  color: var(--text-muted);
+}
+.metaEq {
+  color: var(--text-muted);
+}
+.metaVal {
+  color: var(--text-body);
+}

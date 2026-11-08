@@ -1,0 +1,125 @@
+/* Security-group-detail-specific layout. Shared shell classes (container, header,
+ * back button, overview field, action bar, skeletons, not-found, dialog fields)
+ * come from resource-detail.module.css. No `:focus` rules live here; focus
+ * styling comes from the shared tokens. */
+
+/* ------------------------------ rules table ------------------------------ */
+
+/* Grid-template for the SubResourceTable-driven rules table. The trailing 56px
+ * track is the shared `rowActions` track (right-justified "Actions" header +
+ * delete IconButton), matching every sibling sub-table. */
+.dirIngress,
+.dirEgress {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+}
+.dirIngress {
+  color: var(--color-info-strong);
+}
+.dirEgress {
+  color: var(--text-muted);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-body);
+}
+/* Hard-clips a cell: SubResourceTable's shared `.cell` deliberately omits
+ * overflow so a status pill's halo isn't cut (see SubResourceTable.module.css),
+ * but that leaves an unbroken long value (a CIDR, a peer group name) free to
+ * bleed across the Description column and the row's edge instead of clipping.
+ * This class clips with overflow:hidden; min-width:0 (no ellipsis or nowrap). A
+ * SEPARATE class because `.mono` is also used inline inside a
+ * sentence in the delete-group dialog note below — making it `display:block`
+ * there would break that sentence's text flow. Applied only at the rules-table
+ * cell call sites (Ether type / Port range / Remote). */
+.cellClip {
+  min-width: 0;
+  overflow: hidden;
+}
+/* Remote renders with ellipsis + nowrap + display:block, since it is the rules
+ * table's one unbounded value. `.cellClip` serves the bounded Ether type /
+ * Port range cells. */
+.remoteClip {
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.muted {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+/* A peer-group Remote routes through the shared `ResourceLink`
+   (patterns/cells.tsx), same as every other cross-link. */
+.descCell {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rulesSummary {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 14px;
+}
+
+/* --------------------------- associations card --------------------------- */
+
+/* Grid-template for the SubResourceTable-driven associated-ports table; no
+ * trailing action track, this table is read-only. */
+.assocPortName {
+  display: block;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: 13px;
+  color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assocUnnamed {
+  color: var(--text-muted);
+  font-weight: var(--fw-regular);
+}
+.assocPortId {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+}
+.assocSource {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.assocSourceType {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* Empty + loading + error for Associated Ports route through the shared
+ * SubResourceTable empty slot + shared SectionState — no bespoke state blocks here. */
+
+/* =============================== Add-Rule dialog ========================= */
+
+/* rule fields — 2 rows × 3 columns */
+.arPortDisabled {
+  color: var(--text-muted);
+  background: var(--color-surface-muted);
+  cursor: not-allowed;
+}

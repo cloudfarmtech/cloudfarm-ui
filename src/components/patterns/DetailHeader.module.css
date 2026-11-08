@@ -1,0 +1,44 @@
+/**
+ * DetailHeader.module.css
+ * Scaffold classes only: status and the action bar are owned by the
+ * StatusIndicator pattern and the caller's `actions` slot, so no `.status`,
+ * `.actions`, `.btn*` or `.menu*` classes live here.
+ * `.copyButton` is the `xs` (inline-glyph) icon-button size, a fixed 24x24 box.
+ */
+
+.header { display: flex; align-items: flex-start; gap: var(--space-5); margin-bottom: 18px; flex-wrap: wrap; }
+.headerMain { flex: 1; min-width: 280px; }
+.titleRow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.icon { color: var(--text-heading); display: inline-flex; flex-shrink: 0; }
+
+/* name group — title + its copy button stay glued together as one shrinkable
+   unit, so the copy affordance never wraps away from the name. */
+.nameGroup { display: flex; align-items: center; gap: var(--space-1); min-width: 0; flex-shrink: 1; }
+
+/* name — fixed max-width; middle-truncates (head…tail) via flex start/end split.
+   Full value is exposed via title/aria on the element, shown as a tooltip on
+   hover + keyboard focus only when actually truncated. */
+.title { font-family: var(--font-heading); font-weight: var(--fw-bold); font-size: var(--fs-h1); color: var(--text-heading); margin: 0; min-width: 0; max-width: 460px; flex-shrink: 1; display: flex; align-items: baseline; white-space: nowrap; }
+.titleStart { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titleEnd { flex: 0 0 auto; white-space: nowrap; }
+
+.title:focus-visible {
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+  border-radius: var(--radius-sm);
+}
+
+/* copy-name / copy-id button — sits beside the name/ID, copies the full value */
+.copyButton { display: inline-flex; align-items: center; justify-content: center; width: var(--space-6); height: var(--space-6); border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); flex-shrink: 0; cursor: pointer; }
+.copyButton:focus-visible {
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+}
+.copyButtonCopied { color: var(--color-success-fg); }
+
+/* ID secondary line — flush-left, badges trailing */
+.idLine { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: var(--font-body); font-size: var(--fs-cell); color: var(--text-muted); min-width: 0; }
+.idLabel { font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: var(--fs-label); letter-spacing: var(--ls-wide); text-transform: uppercase; color: var(--text-muted); flex-shrink: 0; }
+/* ID value truncates with an ellipsis when the layout is too narrow to hold it */
+.idValue { font-family: var(--font-mono); font-size: var(--fs-value-mono); color: var(--text-body); min-width: 0; flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badges { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; flex-wrap: wrap; }

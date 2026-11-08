@@ -1,0 +1,54 @@
+/* Network-detail-specific layout. Shared shell classes (container, header,
+ * overview grid, inner-table rows, skeletons, state cards, dialog fields) come
+ * from resource-detail.module.css. No :focus rules live here; focus styling comes
+ * from the shared tokens. */
+
+/* ------------------------------ port cells ------------------------------- */
+
+.ownerCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ownerIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.ownerLabel {
+  font-family: var(--font-body);
+  font-size: var(--fs-cell);
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sgLinks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+/* The Security Groups cell has no link class of its own: it routes through the shared
+   `ResourceLink` (patterns/cells.tsx), the same named-cross-link recipe as the adjacent
+   Attached Device column and every other cross-link (Sans body font, `--fw-link` weight,
+   `--text-link` color). */
+
+/* ------------------------------ DHCP agents note ------------------------- */
+
+.agentNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--fs-cell-meta);
+  color: var(--text-muted);
+  line-height: var(--lh-normal);
+  margin-bottom: 10px;
+}
+.agentNoteIcon {
+  display: inline-flex;
+  color: var(--color-info);
+  flex-shrink: 0;
+  margin-top: 1px;
+}

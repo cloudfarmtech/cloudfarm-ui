@@ -1,0 +1,26 @@
+/* CreateFootprint — the create footer's resource readout. The gap between
+   value and unit is a real space character in the markup, not a margin, so the
+   pair reads as "2 vCPU" to a screen reader instead of "2vCPU". */
+
+.root {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-5);
+}
+
+.footprintMetric {
+  text-align: right;
+}
+
+.footprintValue {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h3);
+  color: var(--text-heading);
+  font-variant-numeric: var(--numeric-tabular);
+}
+
+.footprintUnit {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
