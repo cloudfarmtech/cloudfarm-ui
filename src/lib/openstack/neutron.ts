@@ -1,12 +1,13 @@
 /**
  * neutron.ts — thin typed client for the Neutron (Network) v2.0 API.
  *
- * Only the methods needed by the create flow are implemented (YAGNI).
- * Neutron uses no microversion header — the version is in the URL (/v2.0/).
+ * Every call goes straight to Neutron through the proxy with the session's
+ * X-Auth-Token, never through skyline `/extension/*`. Neutron uses no
+ * microversion header — the version is in the URL (/v2.0/).
  */
 
 import { apiFetch } from "@/lib/api";
-import { coalesce } from "./coalesce";
+import { coalescedFetch } from "./coalesce";
 import { serviceBase } from "@/lib/openstack/catalog";
 
 // ---------------------------------------------------------------------------
@@ -23,10 +24,9 @@ export interface Network {
   /**
    * Provider network type as it arrives on the wire — Neutron sends the
    * colon-prefixed key `provider:network_type` (admin-read-only; absent for
-   * tenant networks). `provider_network_type` is kept for back-compat.
+   * tenant networks).
    */
   "provider:network_type"?: string;
-  provider_network_type?: string;
   /** Provider segment id (admin-read-only; pairs with `provider:network_type`). */
   "provider:segmentation_id"?: number | string;
   subnets: string[];
@@ -281,7 +281,8 @@ export interface QosPolicy {
 /**
  * One row of Neutron's detailed quota response. Note the key is `used`, NOT
  * `in_use` — Neutron spells this differently from Nova and Cinder, and the
- * mapper below is the only place that difference is allowed to matter.
+ * mapper `selectQuotaRows` (`src/app/_components/selectors.ts`) is the only
+ * place that difference is allowed to matter.
  *
  * `limit` is `-1` when the operator set no ceiling.
  */
@@ -309,6 +310,29 @@ export interface NeutronQuotaSet {
 // ---------------------------------------------------------------------------
 // Neutron client functions
 // ---------------------------------------------------------------------------
+
+/**
+ * Proxied Neutron URL for `path` (starts with `/`). `params`, when given, is
+ * appended as a query string — an empty object still yields a bare `?`.
+ */
+function neutronUrl(path: string, params?: Record<string, string>): string {
+  const query = params ? `?${new URLSearchParams(params)}` : "";
+  return `${serviceBase("neutron")}${path}${query}`;
+}
+
+/** Proxied `/{collection}/{id}` URL, or a sub-route under it (`suffix` starts with `/`). */
+function itemUrl(collection: string, id: string, suffix = ""): string {
+  return neutronUrl(`/${collection}/${encodeURIComponent(id)}${suffix}`);
+}
+
+/** Replace a resource's entire tag set (`PUT /{collection}/{id}/tags` → `{ tags }`). */
+function putTags(collection: string, id: string, tags: string[]): Promise<{ tags: string[] }> {
+  return apiFetch(itemUrl(collection, id, "/tags"), {
+    method: "PUT",
+    body: JSON.stringify({ tags }),
+  });
+}
+
 /**
  * The project's network quotas WITH usage — the `--network` half of
  * `openstack quota list`, the only source this console takes quota figures
@@ -325,29 +349,21 @@ export interface NeutronQuotaSet {
 export async function getQuotaDetails(
   projectId: string,
 ): Promise<{ quota: NeutronQuotaSet }> {
-  const base = serviceBase("neutron");
-  return apiFetch(
-    `${base}/quotas/${encodeURIComponent(projectId)}/details.json`,
-  );
+  return apiFetch(itemUrl("quotas", projectId, "/details.json"));
 }
-
 
 /** List all networks visible to the current project. */
 export async function listNetworks(
   params?: Record<string, string>,
 ): Promise<{ networks: Network[] }> {
-  const base = serviceBase("neutron");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  const url = `${base}/networks${query}`;
   // Coalesced — see `coalesce.ts`. The key is the resolved URL, so a filtered
   // read (`router:external=true`) never joins the unfiltered one.
-  return coalesce(url, () => apiFetch(url));
+  return coalescedFetch(neutronUrl("/networks", params));
 }
 
 /** Fetch a single network by id (GET /v2.0/networks/{id} → `{ network }`). */
 export async function getNetwork(id: string): Promise<{ network: Network }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/networks/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("networks", id));
 }
 
 /**
@@ -358,17 +374,9 @@ export async function getNetwork(id: string): Promise<{ network: Network }> {
 export async function listNetworkDhcpAgents(
   id: string,
 ): Promise<{ agents: DhcpAgent[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/networks/${encodeURIComponent(id)}/dhcp-agents`);
+  return apiFetch(itemUrl("networks", id, "/dhcp-agents"));
 }
 
-/**
- * Update mutable network properties (PUT /v2.0/networks/{id} → `{ network }`).
- *
- * `shared` and `router:external` are admin-only and only sent when the caller
- * is admin. Synchronous 200 returns the updated network. Direct transport:
- * straight to Neutron via the proxy + X-Auth-Token.
- */
 export interface UpdateNetworkPatch {
   name?: string;
   description?: string | null;
@@ -381,12 +389,17 @@ export interface UpdateNetworkPatch {
   "router:external"?: boolean;
 }
 
+/**
+ * Update mutable network properties (PUT /v2.0/networks/{id} → `{ network }`).
+ *
+ * `shared` and `router:external` are admin-only and only sent when the caller
+ * is admin. Synchronous 200 returns the updated network.
+ */
 export async function updateNetwork(
   id: string,
   patch: UpdateNetworkPatch,
 ): Promise<{ network: Network }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/networks/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("networks", id), {
     method: "PUT",
     body: JSON.stringify({ network: patch }),
   });
@@ -401,16 +414,11 @@ export async function replaceNetworkTags(
   id: string,
   tags: string[],
 ): Promise<{ tags: string[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/networks/${encodeURIComponent(id)}/tags`, {
-    method: "PUT",
-    body: JSON.stringify({ tags }),
-  });
+  return putTags("networks", id, tags);
 }
 
 /**
- * POST /v2.0/networks create body (Direct transport:
- * straight to Neutron via the proxy + X-Auth-Token, NOT skyline `/extension/*`).
+ * POST /v2.0/networks create body.
  *
  * `shared`, `router:external` and the `provider:*` keys are admin-read-write and
  * 403 for project users — the create screen only includes them when the role
@@ -436,8 +444,7 @@ export interface CreateNetworkBody {
 export async function createNetwork(
   body: CreateNetworkBody,
 ): Promise<{ network: Network }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/networks`, {
+  return apiFetch(neutronUrl("/networks"), {
     method: "POST",
     body: JSON.stringify({ network: body }),
   });
@@ -466,17 +473,12 @@ export interface CreateSubnetBody {
 export async function createSubnet(
   body: CreateSubnetBody,
 ): Promise<{ subnet: Subnet }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/subnets`, {
+  return apiFetch(neutronUrl("/subnets"), {
     method: "POST",
     body: JSON.stringify({ subnet: body }),
   });
 }
 
-/**
- * Update mutable subnet properties (PUT /v2.0/subnets/{id} → `{ subnet }`).
- * `cidr` / `ip_version` are immutable in Neutron and are never sent.
- */
 export interface UpdateSubnetPatch {
   name?: string;
   gateway_ip?: string | null;
@@ -488,12 +490,15 @@ export interface UpdateSubnetPatch {
   host_routes?: Array<{ destination: string; nexthop: string }>;
 }
 
+/**
+ * Update mutable subnet properties (PUT /v2.0/subnets/{id} → `{ subnet }`).
+ * `cidr` / `ip_version` are immutable in Neutron and are never sent.
+ */
 export async function updateSubnet(
   id: string,
   patch: UpdateSubnetPatch,
 ): Promise<{ subnet: Subnet }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/subnets/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("subnets", id), {
     method: "PUT",
     body: JSON.stringify({ subnet: patch }),
   });
@@ -505,8 +510,7 @@ export async function updateSubnet(
  * surfaces that reason honestly.
  */
 export async function deleteSubnet(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch<void>(`${base}/subnets/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(itemUrl("subnets", id), {
     method: "DELETE",
   });
 }
@@ -519,13 +523,9 @@ export async function deleteSubnet(id: string): Promise<void> {
  * router-interface port is still attached — the list runs a ports pre-flight
  * (skyline `GET /extension/ports?network_id=`) to skip those up front, but
  * Neutron stays the final authority (a 409 here surfaces honestly on the toast).
- *
- * Direct transport: the write goes straight to Neutron
- * via the proxy + X-Auth-Token, NOT skyline `/extension/*` (read-only).
  */
 export async function deleteNetwork(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch<void>(`${base}/networks/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(itemUrl("networks", id), {
     method: "DELETE",
   });
 }
@@ -534,19 +534,22 @@ export async function deleteNetwork(id: string): Promise<void> {
  * List security groups for the current project (GET /v2.0/security-groups →
  * `{ security_groups }`). Each group embeds its `security_group_rules`, so the
  * list is a SINGLE GET — the rule count and the hover mini-table both read the
- * embedded rules (no per-row join). Direct Neutron via the proxy + X-Auth-Token.
+ * embedded rules (no per-row join).
  */
 export async function listSecurityGroups(): Promise<{ security_groups: SecurityGroup[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/security-groups`);
+  return apiFetch(neutronUrl("/security-groups"));
 }
 
 /** Fetch a single security group + its embedded rules (GET → `{ security_group }`). */
 export async function getSecurityGroup(
   id: string,
 ): Promise<{ security_group: SecurityGroup }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/security-groups/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("security-groups", id));
+}
+
+export interface CreateSecurityGroupBody {
+  name: string;
+  description?: string;
 }
 
 /**
@@ -557,33 +560,26 @@ export async function getSecurityGroup(
  * actual count rides in the response's `security_group_rules` — never
  * hard-coded by callers.
  */
-export interface CreateSecurityGroupBody {
-  name: string;
-  description?: string;
-}
-
 export async function createSecurityGroup(
   body: CreateSecurityGroupBody,
 ): Promise<{ security_group: SecurityGroup }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/security-groups`, {
+  return apiFetch(neutronUrl("/security-groups"), {
     method: "POST",
     body: JSON.stringify({ security_group: body }),
   });
 }
 
-/** Update a security group's name / description (PUT → `{ security_group }`). */
 export interface UpdateSecurityGroupPatch {
   name?: string;
   description?: string;
 }
 
+/** Update a security group's name / description (PUT → `{ security_group }`). */
 export async function updateSecurityGroup(
   id: string,
   patch: UpdateSecurityGroupPatch,
 ): Promise<{ security_group: SecurityGroup }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/security-groups/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("security-groups", id), {
     method: "PUT",
     body: JSON.stringify({ security_group: patch }),
   });
@@ -598,20 +594,11 @@ export async function updateSecurityGroup(
  * client pre-flight beyond the default-group guard.
  */
 export async function deleteSecurityGroup(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch<void>(`${base}/security-groups/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(itemUrl("security-groups", id), {
     method: "DELETE",
   });
 }
 
-/**
- * Create a security-group rule (POST /v2.0/security-group-rules →
- * `{ security_group_rule }`, 201). `security_group_id` is injected from the
- * detail context; exactly one of `remote_ip_prefix` / `remote_group_id` (or
- * neither = Any) is sent. ICMP type/code ride in the two port fields. Neutron
- * 400s an invalid combo and 409s a duplicate — the caller validates first and
- * surfaces both honestly.
- */
 export interface CreateSecurityGroupRuleBody {
   security_group_id: string;
   direction: "ingress" | "egress";
@@ -624,11 +611,18 @@ export interface CreateSecurityGroupRuleBody {
   description?: string;
 }
 
+/**
+ * Create a security-group rule (POST /v2.0/security-group-rules →
+ * `{ security_group_rule }`, 201). `security_group_id` is injected from the
+ * detail context; exactly one of `remote_ip_prefix` / `remote_group_id` (or
+ * neither = Any) is sent. ICMP type/code ride in the two port fields. Neutron
+ * 400s an invalid combo and 409s a duplicate — the caller validates first and
+ * surfaces both honestly.
+ */
 export async function createSecurityGroupRule(
   body: CreateSecurityGroupRuleBody,
 ): Promise<{ security_group_rule: SecurityGroupRule }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/security-group-rules`, {
+  return apiFetch(neutronUrl("/security-group-rules"), {
     method: "POST",
     body: JSON.stringify({ security_group_rule: body }),
   });
@@ -639,8 +633,7 @@ export async function createSecurityGroupRule(
  * Rules are create+delete only — Neutron has no rule-update endpoint.
  */
 export async function deleteSecurityGroupRule(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch<void>(`${base}/security-group-rules/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(itemUrl("security-group-rules", id), {
     method: "DELETE",
   });
 }
@@ -655,9 +648,7 @@ export async function deleteSecurityGroupRule(id: string): Promise<void> {
 export async function listSubnets(
   params?: Record<string, string>,
 ): Promise<{ subnets: Subnet[] }> {
-  const base = serviceBase("neutron");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  return apiFetch(`${base}/subnets${query}`);
+  return apiFetch(neutronUrl("/subnets", params));
 }
 
 /**
@@ -669,11 +660,8 @@ export async function listSubnets(
 export async function listPorts(
   params?: Record<string, string>,
 ): Promise<{ ports: Port[] }> {
-  const base = serviceBase("neutron");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  const url = `${base}/ports${query}`;
   // Coalesced — see `coalesce.ts`.
-  return coalesce(url, () => apiFetch(url));
+  return coalescedFetch(neutronUrl("/ports", params));
 }
 
 /**
@@ -697,8 +685,7 @@ export async function createPort(body: {
   allowed_address_pairs?: AllowedAddressPair[];
   "binding:vnic_type"?: string;
 }): Promise<{ port: Port }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/ports`, {
+  return apiFetch(neutronUrl("/ports"), {
     method: "POST",
     body: JSON.stringify({ port: body }),
   });
@@ -706,8 +693,7 @@ export async function createPort(body: {
 
 /** Fetch a single port (GET /v2.0/ports/{id} → `{ port }`). */
 export async function getPort(id: string): Promise<{ port: Port }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/ports/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("ports", id));
 }
 
 /**
@@ -739,8 +725,7 @@ export type PortPatch = Partial<{
 
 /** Update mutable port properties (PUT /v2.0/ports/{id} → `{ port }`). */
 export async function updatePort(id: string, patch: PortPatch): Promise<{ port: Port }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/ports/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("ports", id), {
     method: "PUT",
     body: JSON.stringify({ port: patch }),
   });
@@ -756,52 +741,49 @@ export async function updatePort(id: string, patch: PortPatch): Promise<{ port: 
  * verbatim (CONTRIBUTING.md, "Required states").
  */
 export async function deletePort(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch(`${base}/ports/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch<void>(itemUrl("ports", id), { method: "DELETE" });
 }
 
 /** Replace a port's entire tag set (PUT /v2.0/ports/{id}/tags → `{ tags }`). */
 export async function replacePortTags(id: string, tags: string[]): Promise<{ tags: string[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/ports/${encodeURIComponent(id)}/tags`, {
-    method: "PUT",
-    body: JSON.stringify({ tags }),
-  });
+  return putTags("ports", id, tags);
 }
 
 /**
- * Allocate a floating IP from an external network.
+ * Allocate a floating IP from an external network — `POST /v2.0/floatingips`
+ * with `{ floatingip: fields }`.
  *
- * `body.floatingip` must include `floating_network_id` and, when a port is
- * specified, `port_id` + `fixed_ip_address` (required when port has > 1 fixed IP).
+ * `fields` must include `floating_network_id` and, when a port is specified,
+ * `port_id` + `fixed_ip_address` (required when port has > 1 fixed IP).
  *
  * `FloatingIPPortAlreadyAssociated` is about the port's FIXED IP, not the
  * address being allocated — the new address cannot already be associated with
  * anything. Both callers therefore say "That fixed IP already has a floating
  * IP. Detach it first, or attach another interface.": the instance detail
  * page's Assign floating IP dialog (`use-server-param-actions.ts`'s
- * `friendly409`) and the Create Instance flow (`[type]/new/_lib/fip.ts`). They
- * are listed here together because they drifted once already, with one of
- * them blaming the wrong resource.
+ * `friendly409`) and the Create Instance flow (`[type]/new/_lib/fip.ts`). Both
+ * must keep the same text.
  */
-export async function createFloatingIp(body: {
-  floatingip: {
-    floating_network_id: string;
-    port_id?: string;
-    fixed_ip_address?: string;
-    /**
-     * Optional external subnet to allocate the address from. Neutron accepts
-     * `subnet_id` on POST /floatingips alongside `floating_network_id`; the
-     * assign-floating-IP "allocate from external network" branch threads it
-     * through when the operator picks a specific external subnet.
-     */
-    subnet_id?: string;
-  };
-}): Promise<{ floatingip: FloatingIp }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips`, {
+export interface CreateFloatingIpFields {
+  floating_network_id: string;
+  port_id?: string;
+  fixed_ip_address?: string;
+  /**
+   * Optional external subnet to allocate the address from. Neutron accepts
+   * `subnet_id` on POST /floatingips alongside `floating_network_id`; the
+   * assign-floating-IP "allocate from external network" branch threads it
+   * through when the operator picks a specific external subnet.
+   */
+  subnet_id?: string;
+  description?: string;
+}
+
+export async function createFloatingIp(
+  fields: CreateFloatingIpFields,
+): Promise<{ floatingip: FloatingIp }> {
+  return apiFetch(neutronUrl("/floatingips"), {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify({ floatingip: fields }),
   });
 }
 
@@ -813,9 +795,7 @@ export async function createFloatingIp(body: {
 export async function listFloatingIps(
   params?: Record<string, string>,
 ): Promise<{ floatingips: FloatingIp[] }> {
-  const base = serviceBase("neutron");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  return apiFetch(`${base}/floatingips${query}`);
+  return apiFetch(neutronUrl("/floatingips", params));
 }
 
 /**
@@ -874,8 +854,7 @@ export interface FloatingIpPortForwarding {
 export async function listFloatingIpPortForwardings(
   id: string,
 ): Promise<{ port_forwardings: FloatingIpPortForwarding[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}/port_forwardings`);
+  return apiFetch(itemUrl("floatingips", id, "/port_forwardings"));
 }
 
 /**
@@ -951,8 +930,7 @@ export async function createFloatingIpPortForwarding(
   id: string,
   body: PortForwardingWrite,
 ): Promise<{ port_forwarding: FloatingIpPortForwarding }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}/port_forwardings`, {
+  return apiFetch(itemUrl("floatingips", id, "/port_forwardings"), {
     method: "POST",
     body: JSON.stringify({ port_forwarding: body }),
   });
@@ -990,9 +968,8 @@ export async function updateFloatingIpPortForwarding(
   pfId: string,
   body: PortForwardingWrite,
 ): Promise<{ port_forwarding: FloatingIpPortForwarding }> {
-  const base = serviceBase("neutron");
   return apiFetch(
-    `${base}/floatingips/${encodeURIComponent(id)}/port_forwardings/${encodeURIComponent(pfId)}`,
+    itemUrl("floatingips", id, `/port_forwardings/${encodeURIComponent(pfId)}`),
     { method: "PUT", body: JSON.stringify({ port_forwarding: body }) },
   );
 }
@@ -1009,9 +986,8 @@ export async function deleteFloatingIpPortForwarding(
   id: string,
   pfId: string,
 ): Promise<void> {
-  const base = serviceBase("neutron");
   await apiFetch<void>(
-    `${base}/floatingips/${encodeURIComponent(id)}/port_forwardings/${encodeURIComponent(pfId)}`,
+    itemUrl("floatingips", id, `/port_forwardings/${encodeURIComponent(pfId)}`),
     { method: "DELETE" },
   );
 }
@@ -1027,8 +1003,7 @@ export async function deleteFloatingIpPortForwarding(
  * not-found state rather than to an error.
  */
 export async function getFloatingIp(id: string): Promise<{ floatingip: FloatingIp }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("floatingips", id));
 }
 
 /**
@@ -1047,8 +1022,7 @@ export async function associateFloatingIp(
   id: string,
   portId: string,
 ): Promise<{ floatingip: FloatingIp }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("floatingips", id), {
     method: "PUT",
     body: JSON.stringify({ floatingip: { port_id: portId } }),
   });
@@ -1061,11 +1035,16 @@ export async function associateFloatingIp(
 export async function disassociateFloatingIp(
   id: string,
 ): Promise<{ floatingip: FloatingIp }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("floatingips", id), {
     method: "PUT",
     body: JSON.stringify({ floatingip: { port_id: null } }),
   });
+}
+
+export interface UpdateFloatingIpPatch {
+  description?: string;
+  /** Set a policy id; `null` clears it. Omit to leave unchanged. */
+  qos_policy_id?: string | null;
 }
 
 /**
@@ -1082,18 +1061,11 @@ export async function disassociateFloatingIp(
  * `port_forwardings`, and the create-only `dns_name` / `dns_domain`.
  * `subnet_id` is a create-only input and never appears in a response.
  */
-export interface UpdateFloatingIpPatch {
-  description?: string;
-  /** Set a policy id; `null` clears it. Omit to leave unchanged. */
-  qos_policy_id?: string | null;
-}
-
 export async function updateFloatingIp(
   id: string,
   patch: UpdateFloatingIpPatch,
 ): Promise<{ floatingip: FloatingIp }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("floatingips", id), {
     method: "PUT",
     body: JSON.stringify({ floatingip: patch }),
   });
@@ -1111,23 +1083,17 @@ export async function replaceFloatingIpTags(
   id: string,
   tags: string[],
 ): Promise<{ tags: string[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/floatingips/${encodeURIComponent(id)}/tags`, {
-    method: "PUT",
-    body: JSON.stringify({ tags }),
-  });
+  return putTags("floatingips", id, tags);
 }
 
 /**
  * Release a floating IP back to the external pool (DELETE /v2.0/floatingips/{id}
  * → 204 No Content). Neutron disassociates + frees the address in one step, so a
  * release is valid in ANY status, associated or free — but it is refused 409
- * `FipInUseByPortForwarding` while the address forwards ports. Direct transport:
- * straight to Neutron via the proxy + X-Auth-Token.
+ * `FipInUseByPortForwarding` while the address forwards ports.
  */
 export async function deleteFloatingIp(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch<void>(`${base}/floatingips/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(itemUrl("floatingips", id), {
     method: "DELETE",
   });
 }
@@ -1139,8 +1105,7 @@ export async function deleteFloatingIp(id: string): Promise<void> {
  * and the Edit QoS field. Best-effort: a failure leaves capabilities OFF.
  */
 export async function listExtensions(): Promise<{ extensions: NeutronExtension[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/extensions`);
+  return apiFetch(neutronUrl("/extensions"));
 }
 
 /**
@@ -1150,8 +1115,7 @@ export async function listExtensions(): Promise<{ extensions: NeutronExtension[]
  * `qos-fip` extension is present.
  */
 export async function listQosPolicies(): Promise<{ policies: QosPolicy[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/qos/policies`);
+  return apiFetch(neutronUrl("/qos/policies"));
 }
 
 /**
@@ -1161,8 +1125,7 @@ export async function listQosPolicies(): Promise<{ policies: QosPolicy[] }> {
  * `use-floating-ips.ts` is a LIST-surface optimisation and does not generalise.
  */
 export async function getQosPolicy(id: string): Promise<{ policy: QosPolicy }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/qos/policies/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("qos/policies", id));
 }
 
 /** A Neutron availability zone (`GET /v2.0/availability_zones` → `{ availability_zones }`). */
@@ -1181,27 +1144,22 @@ export interface NeutronAvailabilityZone {
  * create-network AZ-hints chip-multi. Only meaningful when the
  * `network_availability_zone` extension is present.
  *
- * The `?resource=&state=` query filters are OPTIONAL in the Neutron AZ contract
- * and some deployments reject them with a 400 — which would make the field dead
- * even where AZs exist. We therefore never send them
- * and always filter here; Neutron can list the same name once per resource class,
- * so the result is deduped to unique names.
+ * The AZ list is small, so filtering it here costs nothing and does not depend
+ * on the deployment supporting the optional `?resource=&state=` query filters.
+ * Neutron can list the same name once per resource class, so the result is
+ * deduped to unique names.
  */
 export async function listNetworkAvailabilityZones(): Promise<string[]> {
-  const base = serviceBase("neutron");
   const { availability_zones } = await apiFetch<{
     availability_zones: NeutronAvailabilityZone[];
-  }>(`${base}/availability_zones`);
-  const names: string[] = [];
-  const seen = new Set<string>();
+  }>(neutronUrl("/availability_zones"));
+  const names = new Set<string>();
   for (const az of availability_zones ?? []) {
     if (az.resource !== "network" || az.state !== "available") continue;
     const name = az.name?.trim();
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    names.push(name);
+    if (name) names.add(name);
   }
-  return names;
+  return [...names];
 }
 
 // ---------------------------------------------------------------------------
@@ -1257,24 +1215,19 @@ export interface Router {
 export async function listRouters(
   params?: Record<string, string>,
 ): Promise<{ routers: Router[] }> {
-  const base = serviceBase("neutron");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  const url = `${base}/routers${query}`;
   // Coalesced — see `coalesce.ts`.
-  return coalesce(url, () => apiFetch(url));
+  return coalescedFetch(neutronUrl("/routers", params));
 }
 
 /** Fetch a single router by id (GET /v2.0/routers/{id} → `{ router }`). */
 export async function getRouter(id: string): Promise<{ router: Router }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("routers", id));
 }
 
 /**
  * POST /v2.0/routers create body. `external_gateway_info` is included ONLY when a
  * gateway network is picked. `distributed` / `ha` / `flavor_id` are admin-only
- * and forwarded only in admin sessions. Direct transport:
- * straight to Neutron via the proxy + X-Auth-Token.
+ * and forwarded only in admin sessions.
  */
 export interface CreateRouterBody {
   name: string;
@@ -1293,11 +1246,18 @@ export interface CreateRouterBody {
 export async function createRouter(
   body: CreateRouterBody,
 ): Promise<{ router: Router }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers`, {
+  return apiFetch(neutronUrl("/routers"), {
     method: "POST",
     body: JSON.stringify({ router: body }),
   });
+}
+
+export interface UpdateRouterPatch {
+  name?: string;
+  description?: string | null;
+  admin_state_up?: boolean;
+  /** Object SETs/CHANGEs the gateway; `null` CLEARS it. Omit to leave unchanged. */
+  external_gateway_info?: ExternalGatewayInfo | null;
 }
 
 /**
@@ -1307,20 +1267,11 @@ export async function createRouter(
  * it (network_id + enable_snat + external_fixed_ips). `admin_state_up`,
  * `name`, `description` are the other mutable fields.
  */
-export interface UpdateRouterPatch {
-  name?: string;
-  description?: string | null;
-  admin_state_up?: boolean;
-  /** Object SETs/CHANGEs the gateway; `null` CLEARS it. Omit to leave unchanged. */
-  external_gateway_info?: ExternalGatewayInfo | null;
-}
-
 export async function updateRouter(
   id: string,
   patch: UpdateRouterPatch,
 ): Promise<{ router: Router }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("routers", id), {
     method: "PUT",
     body: JSON.stringify({ router: patch }),
   });
@@ -1334,11 +1285,7 @@ export async function replaceRouterTags(
   id: string,
   tags: string[],
 ): Promise<{ tags: string[] }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}/tags`, {
-    method: "PUT",
-    body: JSON.stringify({ tags }),
-  });
+  return putTags("routers", id, tags);
 }
 
 /**
@@ -1349,8 +1296,7 @@ export async function addRouterInterface(
   id: string,
   body: { subnet_id?: string; port_id?: string },
 ): Promise<{ id: string; subnet_id?: string; port_id?: string }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}/add_router_interface`, {
+  return apiFetch(itemUrl("routers", id, "/add_router_interface"), {
     method: "PUT",
     body: JSON.stringify(body),
   });
@@ -1365,8 +1311,7 @@ export async function removeRouterInterface(
   id: string,
   body: { subnet_id?: string; port_id?: string },
 ): Promise<{ id: string; subnet_id?: string; port_id?: string }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}/remove_router_interface`, {
+  return apiFetch(itemUrl("routers", id, "/remove_router_interface"), {
     method: "PUT",
     body: JSON.stringify(body),
   });
@@ -1381,8 +1326,7 @@ export async function addExtraRoutes(
   id: string,
   routes: RouterRoute[],
 ): Promise<{ router: Router }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}/add_extraroutes`, {
+  return apiFetch(itemUrl("routers", id, "/add_extraroutes"), {
     method: "PUT",
     body: JSON.stringify({ router: { routes } }),
   });
@@ -1396,8 +1340,7 @@ export async function removeExtraRoutes(
   id: string,
   routes: RouterRoute[],
 ): Promise<{ router: Router }> {
-  const base = serviceBase("neutron");
-  return apiFetch(`${base}/routers/${encodeURIComponent(id)}/remove_extraroutes`, {
+  return apiFetch(itemUrl("routers", id, "/remove_extraroutes"), {
     method: "PUT",
     body: JSON.stringify({ router: { routes } }),
   });
@@ -1412,8 +1355,7 @@ export async function removeExtraRoutes(
  * stays the final authority (a 409 surfaces honestly on the toast).
  */
 export async function deleteRouter(id: string): Promise<void> {
-  const base = serviceBase("neutron");
-  await apiFetch<void>(`${base}/routers/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(itemUrl("routers", id), {
     method: "DELETE",
   });
 }

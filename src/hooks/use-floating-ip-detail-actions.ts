@@ -38,7 +38,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/hooks/use-floating-ip-actions";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { useTrackedMutation, opTitle, propertyTitle, VERBS } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 
@@ -99,7 +99,7 @@ export function useFloatingIpDetailActions(
         await neutron.updateFloatingIp(id, body as neutron.UpdateFloatingIpPatch);
         invalidate();
       } catch (err) {
-        setAssociateError(neutronErrorMessage(err) || "The request failed.");
+        setAssociateError(parseOpenStackError(err, "The request failed.").message);
         throw err;
       }
     },

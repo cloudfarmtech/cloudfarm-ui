@@ -58,43 +58,6 @@ describe("useTrackedMutation", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["volumes", "list"] });
   });
 
-  it("operationId: live-reads the most recently started operation's id (best-effort, single-op)", async () => {
-    const { wrapper } = makeWrapper();
-
-    const { result } = renderHook(
-      () =>
-        useTrackedMutation({
-          mutationFn: async (_vars: { name: string }) => ({ id: "v1" }),
-          messages: { pending: "Creating volume", success: "Volume created" },
-        }),
-      { wrapper },
-    );
-
-    expect(result.current.operationId).toBeUndefined();
-
-    act(() => {
-      result.current.mutate({ name: "web-01" });
-    });
-
-    await waitFor(() => expect(onlyOp()?.status).toBe("success"));
-    // Read after the fact (event-handler-style access), not during render:
-    // operationId must reflect the id of the operation actually started.
-    const firstId = onlyOp().id;
-    expect(result.current.operationId).toBe(firstId);
-
-    // A second call updates the same live getter to the new operation's id,
-    // proving this is a live read of the latest started operation rather
-    // than a value frozen at an earlier render.
-    act(() => {
-      result.current.mutate({ name: "web-02" });
-    });
-
-    await waitFor(() => expect(store.getState().operations.length).toBe(2));
-    const latest = store.getState().operations.at(-1)!;
-    expect(latest.id).not.toBe(firstId);
-    expect(result.current.operationId).toBe(latest.id);
-  });
-
   it("error path: fails the op with the ApiError message", async () => {
     const { wrapper } = makeWrapper();
 

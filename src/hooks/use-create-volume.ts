@@ -34,6 +34,7 @@ import {
   type TrackedOperationHandle,
 } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
+import { serviceErrorMessage } from "@/lib/openstack/errors";
 
 /** The screen's form shape (resolved from the live pickers). */
 export interface VolumeCreateForm {
@@ -114,7 +115,7 @@ export function startVolumeCreate(
       // Frame the VERBATIM Cinder fault (or the poll-terminal error state) in the
       // create-error voice. That body carries no "(HTTP N)" suffix, so drop the
       // parsed fault code from the failure patch.
-      errorMessage: (err) => volumeCreateErrorBody(cinder.cinderErrorMessage(err).message),
+      errorMessage: (err) => volumeCreateErrorBody(serviceErrorMessage(err).message),
       dropCodeOnOverride: true,
       successAction,
       // The launcher navigates to the list in the same tick as this op starts, so

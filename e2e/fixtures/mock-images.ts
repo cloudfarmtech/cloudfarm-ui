@@ -424,7 +424,7 @@ export interface ImageMockCtx {
    *  in `abortRevert` / `abortError` (kept, status flipped — simulates a
    *  Cinder-side abort so the compound delete's poll GET sees it and throws). */
   cinderSnapshots: MockCinderSnapshot[];
-  /** Nova servers (`GET /nova/servers/detail`) — the best-effort source-instance
+  /** Nova servers (`GET /nova/servers`) — the best-effort source-instance
    *  name-join arm for the Instance-Snapshots list. Absent → each source
    *  instance degrades to its muted raw-uuid fallback. */
   servers: Array<{ id: string; name: string }>;
@@ -516,7 +516,7 @@ export interface ImageMockInit {
   images?: MockImage[];
   /** Backing Cinder volume snapshots seeded for the instance-snapshots join. */
   cinderSnapshots?: MockCinderSnapshot[];
-  /** Nova servers for the source-instance name-join (`GET /nova/servers/detail`). */
+  /** Nova servers for the source-instance name-join (`GET /nova/servers`). */
   servers?: Array<{ id: string; name: string }>;
   /** Backing snapshot ids that ABORT the compound delete (busy/revert case). */
   abortRevert?: string[];
@@ -689,9 +689,9 @@ export async function installImagesMock(
     }
 
     /* --------------------------- NOVA (name-join) -------------------------- */
-    // GET /nova/servers/detail — the source-instance name-join directory.
+    // GET /nova/servers — the source-instance name-join directory.
     if (path.includes("/nova/")) {
-      if (method === "GET" && /\/servers\/detail$/.test(path)) {
+      if (method === "GET" && /\/servers$/.test(path)) {
         return json(route, { servers: ctx.servers });
       }
       return json(route, {}, 404);

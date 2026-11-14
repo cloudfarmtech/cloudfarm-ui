@@ -11,7 +11,6 @@ vi.mock("@/lib/openstack/nova", async (orig) => ({
   addServerMetadataItem: vi.fn(),
   updateServerMetadataItem: vi.fn(),
   removeServerMetadataItem: vi.fn(),
-  formatNovaError: (e: unknown) => String((e as Error)?.message ?? e),
 }));
 
 function wrapper({ children }: { children: React.ReactNode }) {

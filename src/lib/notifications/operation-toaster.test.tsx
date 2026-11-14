@@ -159,6 +159,28 @@ describe("OperationToaster — accepted renders with success's affordance", () =
     await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith(id));
   });
 
+  it("an action click runs the action, then drops the op (sonner skips onDismiss)", async () => {
+    render(<OperationToaster />);
+    const retry = vi.fn();
+
+    let id = "";
+    act(() => {
+      id = store.getState().start({ title: "Deleting Volume data-01" });
+    });
+    act(() => store.getState().fail(id, "Volume is busy.", { action: { label: "Retry", onClick: retry } }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const opts = vi.mocked(toast.error).mock.calls.at(-1)![1] as {
+      action: { label: string; onClick: () => void };
+    };
+    expect(opts.action.label).toBe("Retry");
+
+    act(() => opts.action.onClick());
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(store.getState().operations).toHaveLength(0);
+    await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith(id));
+  });
+
   it("maps a warning terminal to a persistent warning toast", async () => {
     render(<OperationToaster />);
 

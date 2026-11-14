@@ -77,7 +77,7 @@ export const GENERATED_PUBLIC_KEY =
   "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC4o+Z_GEN_PUB_KEY_b2pK9Vr5xQ8nW3yU0aJ6oRtZ1cM4dF7gP2eK9sX0bH generated@example.test";
 
 /* -------------------------- Nova fault bodies ----------------------------- */
-// Single-key envelope keyed by the fault class — `novaErrorMessage` reads
+// Single-key envelope keyed by the fault class — `serviceErrorMessage` reads
 // `{ message, code }` from it and the dialogs surface `message` (+ "(HTTP n)").
 
 export function conflict409(name: string) {

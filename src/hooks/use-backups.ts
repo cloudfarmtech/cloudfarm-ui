@@ -46,11 +46,10 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import * as cinder from "@/lib/openstack/cinder";
 import { incrementalBase } from "@/lib/openstack/backup-incremental";
-import { listServers } from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
 import {
   isBackupProgress,
@@ -59,6 +58,11 @@ import {
 } from "@/app/[type]/_components/backup-config";
 import { formatDateTime } from "@/lib/format";
 import { qk } from "@/lib/query-keys";
+import {
+  fetchServerDirectory,
+  serverNameMap,
+  type ServerDirectoryScope,
+} from "@/lib/server-directory";
 import { transitionRefetch } from "@/lib/transition-refetch";
 
 /* -------------------------------- constants ------------------------------- */
@@ -137,7 +141,7 @@ export function toBackupRow(
 /**
  * Map an `available`/`in-use` Cinder volume → a Create/Restore picker option. For
  * an in-use volume, `attached` is the attached server's NAME (resolved from the
- * Nova `listServers` id→name map); on a miss it falls back to the raw `server_id`
+ * shared server directory); on a miss it falls back to the raw `server_id`
  * — never a fabricated name. Mirrors the snapshot candidate map.
  */
 function toCandidate(v: cinder.Volume, serverNames: Map<string, string>): VolumeCandidate {
@@ -165,7 +169,10 @@ interface BackupReads {
   fullBackupSize: Record<string, number>;
 }
 
-async function fetchBackupReads(): Promise<BackupReads> {
+async function fetchBackupReads(
+  client: QueryClient,
+  scope: ServerDirectoryScope,
+): Promise<BackupReads> {
   // Backups are the authoritative read — if it throws, the whole query errors
   // (the list shows its error state). The volume name-join + candidate set are
   // best-effort: a failure there degrades honestly (raw id / empty picker), it
@@ -173,19 +180,15 @@ async function fetchBackupReads(): Promise<BackupReads> {
   const [bkRes, volsRes, srvRes] = await Promise.allSettled([
     cinder.listBackups(),
     cinder.listVolumes(),
-    listServers(),
+    fetchServerDirectory(client, scope),
   ]);
 
   if (bkRes.status === "rejected") throw bkRes.reason;
 
   // Server id→name map for the picker's "In use · <server>" — best-effort, like
   // the volume name-join: a failed/absent server read degrades to the raw id.
-  const serverNames = new Map<string, string>();
-  if (srvRes.status === "fulfilled") {
-    for (const s of srvRes.value.servers ?? []) {
-      if (s.id) serverNames.set(s.id, s.name?.trim() || s.id);
-    }
-  }
+  const serverNames =
+    srvRes.status === "fulfilled" ? serverNameMap(srvRes.value) : new Map<string, string>();
 
   const volNames = new Map<string, string>();
   const candidates: VolumeCandidate[] = [];
@@ -261,10 +264,11 @@ export function anyBackupTransitioning(rows: BackupRow[] | undefined): boolean {
  */
 export function useBackupList(autoRefreshMs: number | null = null): UseBackupListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: qk.backups.list(projectId, region),
-    queryFn: fetchBackupReads,
+    queryFn: () => fetchBackupReads(queryClient, { projectId, region }),
     enabled: projectId != null,
     refetchOnMount: "always",
     refetchInterval: transitionRefetch(

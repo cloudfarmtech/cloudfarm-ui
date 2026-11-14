@@ -42,6 +42,34 @@ export interface DeleteExpansion {
 /* ------------------------------- expansion --------------------------------- */
 
 /**
+ * List every object a selection removes: the selected objects plus every
+ * object under each selected folder, at every depth.
+ *
+ * A folder can hold hundreds of thousands of objects, more than a spread into
+ * `push()` takes as call arguments, so its names are appended one by one.
+ */
+export async function expandDeleteSelection(
+  bucket: string,
+  objects: BrowserEntry[],
+  folders: BrowserEntry[],
+): Promise<DeleteExpansion> {
+  const names = objects.map((o) => o.name);
+  for (const folder of folders) {
+    const under = await swift.listAllObjectNames(bucket, folder.prefix ?? folder.name);
+    for (const name of under) names.push(name);
+  }
+  // A file and a folder may legitimately share a name (`report` beside
+  // `report/`), and a folder marker can also appear under a parent prefix,
+  // so the same path can arrive twice. Sending a duplicate would count one
+  // deletion as two.
+  return {
+    names: Array.from(new Set(names)),
+    folderCount: folders.length,
+    objectCount: objects.length,
+  };
+}
+
+/**
  * Expand a selection into the object names it really removes.
  *
  * Runs only while a delete confirm is `open`: a selection the user is still
@@ -71,21 +99,7 @@ export function useDeleteExpansion(
     // long as this dialog is open.
     gcTime: 0,
     staleTime: 0,
-    queryFn: async (): Promise<DeleteExpansion> => {
-      const names = objects.map((o) => o.name);
-      for (const folder of folders) {
-        names.push(...(await swift.listAllObjectNames(bucket, folder.prefix ?? folder.name)));
-      }
-      // A file and a folder may legitimately share a name (`report` beside
-      // `report/`), and a folder marker can also appear under a parent prefix,
-      // so the same path can arrive twice. Sending a duplicate would count one
-      // deletion as two.
-      return {
-        names: Array.from(new Set(names)),
-        folderCount: folders.length,
-        objectCount: objects.length,
-      };
-    },
+    queryFn: () => expandDeleteSelection(bucket, objects, folders),
   });
 
   // Nothing to expand — an all-objects selection is already its own answer, and
@@ -156,10 +170,14 @@ export function useBucketObjectActions(
       const pendingTitle = single
         ? opTitle("pending", { verb: VERBS.delete, type: single.kind === "folder" ? "folder" : "object", name: single.label })
         : bulkTitle("pending", { verb: VERBS.delete, count: selection.length, type });
+      const errorTitle = single
+        ? opTitle("error", { verb: VERBS.delete, type: single.kind === "folder" ? "folder" : "object", name: single.label })
+        : bulkTitle("error", { verb: VERBS.delete, count: selection.length, type });
 
       try {
         await trackBulkOperation<swift.BulkDeleteResult>({
           title: pendingTitle,
+          errorTitle,
           description:
             expansion.names.length > selection.length
               ? `${expansion.names.length} objects in total.`
@@ -206,13 +224,7 @@ export function useBucketObjectActions(
             if (failed >= expansion.names.length) {
               return {
                 status: "error",
-                title: single
-                  ? opTitle("error", {
-                      verb: VERBS.delete,
-                      type: single.kind === "folder" ? "folder" : "object",
-                      name: single.label,
-                    })
-                  : bulkTitle("error", { verb: VERBS.delete, count: selection.length, type }),
+                title: errorTitle,
                 // The service's own words for the first refusal. `bulk_delete`
                 // reports `[path, reason]`, and the reason is the only fact
                 // there is about why.

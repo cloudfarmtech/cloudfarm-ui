@@ -22,6 +22,12 @@ const WARNING_AT = 80;
 /** Above this share of the limit the rail is a danger. */
 const DANGER_AT = 95;
 
+function pressureFill(pct: number): string {
+  if (pct > DANGER_AT) return "var(--color-danger)";
+  if (pct > WARNING_AT) return "var(--color-warning)";
+  return "var(--color-info)";
+}
+
 /**
  * The one "used against a limit" rail: a project quota on the Overview's Usage
  * and Limits panel, and anywhere else a number is printed against a ceiling.
@@ -48,12 +54,7 @@ export function QuotaRail({
   ...props
 }: QuotaRailProps) {
   const pct = limit > 0 ? Math.max(0, Math.min(100, (used / limit) * 100)) : 0;
-  const fill =
-    pct > DANGER_AT
-      ? "var(--color-danger)"
-      : pct > WARNING_AT
-        ? "var(--color-warning)"
-        : "var(--color-info)";
+  const fill = pressureFill(pct);
   const printed = meta ?? `${used} / ${limit}`;
 
   return (

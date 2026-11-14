@@ -1,7 +1,6 @@
 /**
- * poll.ts — generic `pollUntilReady`, the shared polling loop behind
- * `pollUntil` in `src/hooks/use-server-actions.ts` and `pollUntilGone` in
- * `use-server-param-actions.ts`. The caller supplies the `fetch` + `isReady`
+ * poll.ts — generic `pollUntilReady`, the shared readiness poll behind the
+ * resource action hooks. The caller supplies the `fetch` + `isReady`
  * predicate; everything else — fast/slow cadence, hard timeout cap,
  * transient-error tolerance, and the terminal-failure-rejects-immediately
  * distinction — is provided here.
@@ -57,11 +56,9 @@ export interface PollUntilReadyOptions<T> {
   /** Consecutive transient failures tolerated before rejecting (default 5). */
   maxConsecutiveErrors?: number;
   /**
-   * Message for the `Error` thrown when `timeoutMs` elapses. Defaults to the
-   * generic "Timed out waiting for the operation to complete." Callers with
-   * their own user-visible timeout copy (e.g. `pollUntil` in
-   * `use-server-actions.ts`) pass it here instead of letting the generic string
-   * leak into a toast.
+   * Message for the `Error` thrown when `timeoutMs` elapses (default: the
+   * generic "Timed out waiting for the operation to complete."). It reaches the
+   * toast verbatim, so callers with their own timeout copy pass it here.
    */
   timeoutMessage?: string;
 }
@@ -72,6 +69,7 @@ const DEFAULTS = {
   fastPhaseMs: 60_000,
   timeoutMs: 10 * 60 * 1_000,
   maxConsecutiveErrors: 5,
+  timeoutMessage: "Timed out waiting for the operation to complete.",
 };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -93,7 +91,7 @@ export async function pollUntilReady<T>(opts: PollUntilReadyOptions<T>): Promise
     fastPhaseMs = DEFAULTS.fastPhaseMs,
     timeoutMs = DEFAULTS.timeoutMs,
     maxConsecutiveErrors = DEFAULTS.maxConsecutiveErrors,
-    timeoutMessage,
+    timeoutMessage = DEFAULTS.timeoutMessage,
   } = opts;
 
   const start = Date.now();
@@ -104,7 +102,7 @@ export async function pollUntilReady<T>(opts: PollUntilReadyOptions<T>): Promise
 
     const elapsed = Date.now() - start;
     if (elapsed >= timeoutMs) {
-      throw new Error(timeoutMessage ?? "Timed out waiting for the operation to complete.");
+      throw new Error(timeoutMessage);
     }
     const interval = elapsed < fastPhaseMs ? fastIntervalMs : slowIntervalMs;
 

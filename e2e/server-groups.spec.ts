@@ -26,7 +26,7 @@
  *                  tracked Sonner (NO result modal). Delete is BY ID.
  *
  * Nova microversion 2.79: single `policy` string + optional `rules.max_server_per_host`.
- * Member name-join source is Nova GET /servers/detail (see
+ * Member name-join source is Nova GET /servers (see
  * fixtures/mock-server-groups.ts).
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
@@ -360,7 +360,7 @@ test.describe("Server Groups — create payload omit-rules (mock)", () => {
     await form.locator("#cf-sg-name").fill("doomed");
     await createSubmit(form).click();
 
-    // The verbatim Nova message surfaces inline (formatNovaError appends "(HTTP 400)").
+    // The verbatim Nova message surfaces inline (formatServiceError appends "(HTTP 400)").
     await expect(form.getByText("Conflicting policies configured!")).toBeVisible();
     // No advance: dialog stays open, no success toast, list unchanged.
     await expect(form).toBeVisible();

@@ -16,9 +16,9 @@ import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { isAdminRoles } from "@/lib/auth";
-import { formatNovaError } from "@/lib/openstack/nova";
 import { toast } from "@/components/ui/toast";
 import { opTitle, VERBS } from "@/lib/notifications";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 import { useServerGroupList } from "@/hooks/use-server-groups";
 import { useServerGroupActions } from "@/hooks/use-server-group-actions";
@@ -76,7 +76,7 @@ export function ServerGroupListView() {
         setCreateOpen(false);
         announceCreated(values.name);
       } catch (err) {
-        setCreateError(formatNovaError(err));
+        setCreateError(formatServiceError(err));
       }
     },
     [createGroup, announceCreated, setCreateOpen],

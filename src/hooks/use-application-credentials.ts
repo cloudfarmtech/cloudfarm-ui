@@ -31,7 +31,6 @@ import {
   listApplicationCredentials,
   createApplicationCredential,
   deleteApplicationCredential,
-  formatKeystoneError,
   type ApplicationCredential,
   type CreatedApplicationCredential,
   type CreateApplicationCredentialInput,
@@ -42,6 +41,7 @@ import { qk } from "@/lib/query-keys";
 import { runPool } from "@/lib/run-pool";
 import { opTitle, bulkTitle, VERBS, trackBulkOperation } from "@/lib/notifications";
 import { formatDateTime } from "@/lib/format";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 /* ---------------------------------- row ----------------------------------- */
 
@@ -162,7 +162,7 @@ async function fanOutDelete(
       await deleteApplicationCredential(userId, t.id);
       return { ...t, error: null as string | null };
     } catch (err) {
-      return { ...t, error: formatKeystoneError(err) };
+      return { ...t, error: formatServiceError(err) };
     }
   });
 

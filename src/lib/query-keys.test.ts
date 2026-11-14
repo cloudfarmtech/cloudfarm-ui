@@ -72,7 +72,10 @@ describe("qk — key shapes (locks the split roots)", () => {
     expect(qk.securityGroupPorts.detail("p", "r", "sg1")).toEqual(["security-group-ports", "p", "r", "sg1"]);
     expect(qk.securityGroupPorts.all).toEqual(["security-group-ports"]);
     expect(qk.overview.sub("servers", "p", "r")).toEqual(["overview", "servers", "p", "r"]);
-    expect(qk.userNames("p", "r", "a,b")).toEqual(["user-names", "p", "r", "a,b"]);
+    expect(qk.userName("r", "u1")).toEqual(["user-name", "r", "u1"]);
+    expect(qk.serverDirectory.scoped("p", "r")).toEqual(["server-directory", "p", "r"]);
+    expect(qk.serverDirectory.all).toEqual(["server-directory"]);
+    expect(qk.lbMemberSources.scoped("p", "r")).toEqual(["lb-member-sources", "p", "r"]);
     expect(qk.serverDetail.all).toEqual(["server-detail"]);
     expect(qk.serverPicker.all).toEqual(["server-picker"]);
     expect(qk.bootVolumes("p", "r")).toEqual(["boot-volumes", "p", "r"]);

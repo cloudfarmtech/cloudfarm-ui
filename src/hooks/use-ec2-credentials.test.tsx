@@ -5,7 +5,7 @@
  * No render, no network. The three keystone client functions
  * (`listEc2Credentials` / `createEc2Credential` / `deleteEc2Credential`) are
  * MOCKED to resolve/reject; the REAL error parser (`parseOpenStackError` /
- * `formatFault`) stays so the surfaced delete error is the genuine verbatim
+ * `formatServiceError`) stays so the surfaced delete error is the genuine verbatim
  * Keystone string. The operations store stays REAL — create/delete run through
  * `trackOperation` / `trackBulkOperation`, which reach the store via a relative
  * import (bypassing any notifications mock) — so outcomes are read off store

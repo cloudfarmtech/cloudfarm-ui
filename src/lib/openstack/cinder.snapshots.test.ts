@@ -8,7 +8,7 @@
  * Mocks `apiFetch` and `serviceBase` so tests run without a browser or network.
  * Asserts URL construction, method, the `volume 3.59` microversion header, the
  * request-body shape (createSnapshot / updateSnapshot / createVolumeFromSnapshot),
- * and the VERBATIM Cinder-fault extraction (`cinderErrorMessage` / `formatCinderError`).
+ * and the VERBATIM Cinder-fault extraction (`serviceErrorMessage` / `formatServiceError`).
  *
  * The real `ApiError` is preserved (partial mock) — the error-extraction tests
  * need a genuine `ApiError` instance with a `body`.
@@ -30,9 +30,8 @@ import {
   updateSnapshot,
   deleteSnapshot,
   createVolumeFromSnapshot,
-  cinderErrorMessage,
-  formatCinderError,
 } from "./cinder";
+import { formatServiceError, serviceErrorMessage } from "@/lib/openstack/errors";
 
 const mockApiFetch = vi.mocked(apiFetch);
 const MV = "volume 3.59";
@@ -162,20 +161,20 @@ describe("createVolumeFromSnapshot — POST /volumes from a snapshot source", ()
 });
 
 /* ===========================================================================
- * cinderErrorMessage / formatCinderError — verbatim fault extraction
+ * serviceErrorMessage / formatServiceError — verbatim fault extraction
  * ========================================================================= */
 
 const apiErr = (body: string, status = 400) =>
   new ApiError("generic message", status, "unknown", body);
 
-describe("cinderErrorMessage — verbatim fault extraction from the Cinder envelope", () => {
+describe("serviceErrorMessage — verbatim fault extraction from the Cinder envelope", () => {
   test("badRequest: pulls the message + code verbatim (dependent-volumes 400)", () => {
     const err = apiErr(
       JSON.stringify({
         badRequest: { message: "Snapshot has dependent volumes.", code: 400 },
       }),
     );
-    expect(cinderErrorMessage(err)).toEqual({
+    expect(serviceErrorMessage(err)).toEqual({
       message: "Snapshot has dependent volumes.",
       code: 400,
     });
@@ -186,7 +185,7 @@ describe("cinderErrorMessage — verbatim fault extraction from the Cinder envel
       JSON.stringify({ itemNotFound: { message: "Snapshot could not be found.", code: 404 } }),
       404,
     );
-    expect(cinderErrorMessage(err)).toEqual({
+    expect(serviceErrorMessage(err)).toEqual({
       message: "Snapshot could not be found.",
       code: 404,
     });
@@ -197,7 +196,7 @@ describe("cinderErrorMessage — verbatim fault extraction from the Cinder envel
       JSON.stringify({ overLimit: { message: "Snapshot quota exceeded.", code: 413 } }),
       413,
     );
-    expect(cinderErrorMessage(err)).toEqual({ message: "Snapshot quota exceeded.", code: 413 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "Snapshot quota exceeded.", code: 413 });
   });
 
   test("forbidden envelope", () => {
@@ -205,7 +204,7 @@ describe("cinderErrorMessage — verbatim fault extraction from the Cinder envel
       JSON.stringify({ forbidden: { message: "Policy does not allow this.", code: 403 } }),
       403,
     );
-    expect(cinderErrorMessage(err)).toEqual({ message: "Policy does not allow this.", code: 403 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "Policy does not allow this.", code: 403 });
   });
 
   test("conflictingRequest envelope", () => {
@@ -213,7 +212,7 @@ describe("cinderErrorMessage — verbatim fault extraction from the Cinder envel
       JSON.stringify({ conflictingRequest: { message: "Invalid snapshot status.", code: 409 } }),
       409,
     );
-    expect(cinderErrorMessage(err)).toEqual({ message: "Invalid snapshot status.", code: 409 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "Invalid snapshot status.", code: 409 });
   });
 
   test("generic `error` envelope", () => {
@@ -221,28 +220,28 @@ describe("cinderErrorMessage — verbatim fault extraction from the Cinder envel
       JSON.stringify({ error: { message: "Service is unavailable.", code: 503 } }),
       503,
     );
-    expect(cinderErrorMessage(err)).toEqual({ message: "Service is unavailable.", code: 503 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "Service is unavailable.", code: 503 });
   });
 
   test("falls back to the HTTP status when the fault carries no code", () => {
     const err = apiErr(JSON.stringify({ badRequest: { message: "No code field here." } }), 400);
-    expect(cinderErrorMessage(err)).toEqual({ message: "No code field here.", code: 400 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "No code field here.", code: 400 });
   });
 
   test("trims surrounding whitespace from the message", () => {
     const err = apiErr(JSON.stringify({ badRequest: { message: "  padded.  ", code: 400 } }));
-    expect(cinderErrorMessage(err).message).toBe("padded.");
+    expect(serviceErrorMessage(err).message).toBe("padded.");
   });
 
   test("ignores a blank/whitespace-only fault message and falls through", () => {
     const err = apiErr(JSON.stringify({ badRequest: { message: "   ", code: 400 } }));
     // No usable fault message → falls back to the ApiError's own message.
-    expect(cinderErrorMessage(err).message).toBe("generic message");
+    expect(serviceErrorMessage(err).message).toBe("generic message");
   });
 
   test("a non-JSON body surfaces the raw body verbatim (no throw)", () => {
     const err = apiErr("Gateway timeout — upstream Cinder did not respond", 504);
-    expect(cinderErrorMessage(err)).toEqual({
+    expect(serviceErrorMessage(err)).toEqual({
       message: "Gateway timeout — upstream Cinder did not respond",
       code: 504,
     });
@@ -250,37 +249,39 @@ describe("cinderErrorMessage — verbatim fault extraction from the Cinder envel
 
   test("an odd JSON envelope (no known fault key) falls back to the ApiError message", () => {
     const err = apiErr(JSON.stringify({ somethingElse: { detail: "weird" } }), 400);
-    expect(cinderErrorMessage(err)).toEqual({ message: "generic message", code: 400 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "generic message", code: 400 });
   });
 
   test("an ApiError with no body returns its own message + status (no throw)", () => {
     const err = new ApiError("plain failure", 500);
-    expect(cinderErrorMessage(err)).toEqual({ message: "plain failure", code: 500 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "plain failure", code: 500 });
   });
 
   test("a plain Error is passed through with no code", () => {
-    expect(cinderErrorMessage(new Error("boom"))).toEqual({ message: "boom" });
+    expect(serviceErrorMessage(new Error("boom"))).toEqual({ message: "boom" });
   });
 
-  test("a non-Error value is stringified", () => {
-    expect(cinderErrorMessage("just a string")).toEqual({ message: "just a string" });
+  test("a non-Error value gets the generic sentence", () => {
+    expect(serviceErrorMessage("just a string")).toEqual({
+      message: "We couldn't complete that request. Please try again.",
+    });
   });
 });
 
-describe("formatCinderError — verbatim message + (HTTP <code>) suffix", () => {
+describe("formatServiceError — verbatim message + (HTTP <code>) suffix", () => {
   test("appends the HTTP code in the design's '(HTTP 400)' shape", () => {
     const err = apiErr(
       JSON.stringify({ badRequest: { message: "Snapshot has dependent volumes.", code: 400 } }),
     );
-    expect(formatCinderError(err)).toBe("Snapshot has dependent volumes. (HTTP 400)");
+    expect(formatServiceError(err)).toBe("Snapshot has dependent volumes. (HTTP 400)");
   });
 
   test("uses the HTTP status when the fault has no code", () => {
     const err = apiErr(JSON.stringify({ itemNotFound: { message: "Not found." } }), 404);
-    expect(formatCinderError(err)).toBe("Not found. (HTTP 404)");
+    expect(formatServiceError(err)).toBe("Not found. (HTTP 404)");
   });
 
   test("omits the suffix when there is no code at all (plain Error)", () => {
-    expect(formatCinderError(new Error("network down"))).toBe("network down");
+    expect(formatServiceError(new Error("network down"))).toBe("network down");
   });
 });

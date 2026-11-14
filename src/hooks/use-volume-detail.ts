@@ -8,7 +8,8 @@
  * X-Auth-Token, NOT skyline `/extension/*`:
  *   - cinder GET /volumes/{id}              → header / overview / attachments /
  *                                             image-metadata (bootable only)
- *   - nova   GET /servers/detail            → attachment instance NAME JOIN
+ *   - nova   GET /servers                   → attachment instance NAME JOIN, via
+ *                                             the shared server directory
  *   - cinder GET /snapshots/detail?volume_id → Snapshots section
  *   - cinder GET /backups/detail?volume_id  → Backups section
  *   - cinder GET /volumes/{id}/encryption   → Encryption section (encrypted only)
@@ -26,7 +27,7 @@
  *   - encryption → from its settled result, but only meaningful when the volume
  *     is `encrypted` (the section is rendered only then)
  *   - attachments → the rows come from the PRIMARY `getVolume` read (always
- *     present on a ready page); the Nova `listServers` name-join is best-effort
+ *     present on a ready page); the server-directory name-join is best-effort
  *     and a miss falls back to the raw server_id, so a Nova failure does NOT flip
  *     the section to error. Attachments is therefore "ready" whenever the page is.
  *   - metadata / overview → all sourced from the primary read → "ready"
@@ -37,17 +38,17 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api";
 import * as cinder from "@/lib/openstack/cinder";
-import * as nova from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
 import { bootableOf } from "@/hooks/use-volumes";
 import { isProgress, latestAvailableSnapshot } from "@/app/[type]/_components/volume-actions";
 import { toSnapshotRow } from "@/hooks/use-snapshots";
 import { incrementalBase } from "@/lib/openstack/backup-incremental";
 import { formatDateTime as fmtDateTime, shortId } from "@/lib/format";
+import { fetchServerDirectory, serverNameMap } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 import {
   type PageState,
@@ -246,6 +247,7 @@ function subSectionState(q: {
  */
 export function useVolumeDetail(id: string): UseVolumeDetailResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const enabled = projectId != null && Boolean(id);
 
   const volumeQuery = useQuery({
@@ -272,15 +274,12 @@ export function useVolumeDetail(id: string): UseVolumeDetailResult {
   const serversQuery = useQuery({
     queryKey: qk.volumeDetail.servers(projectId, region, id),
     enabled,
-    queryFn: () => nova.listServers(),
+    queryFn: () => fetchServerDirectory(queryClient, { projectId, region }),
   });
-  const serverNames = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const s of serversQuery.data?.servers ?? []) {
-      if (s.id) map.set(s.id, s.name?.trim() || s.id);
-    }
-    return map;
-  }, [serversQuery.data]);
+  const serverNames = useMemo(
+    () => (serversQuery.data ? serverNameMap(serversQuery.data) : new Map<string, string>()),
+    [serversQuery.data],
+  );
 
   const snapshotsQuery = useQuery({
     queryKey: qk.volumeDetail.snapshots(projectId, region, id),

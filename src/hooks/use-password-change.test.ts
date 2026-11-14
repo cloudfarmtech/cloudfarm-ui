@@ -86,6 +86,9 @@ describe("usePasswordChange — success toast grammar", () => {
     // toast, not a change to the grammar.
     expect(last.title).not.toBe("Changed Password");
     expect(last.title).not.toMatch(/ on /);
+    expect(last.description).toBe("Your password was changed.");
+    // One toast for the whole change, updated in place from its loading state.
+    expect(ops).toHaveLength(1);
   });
 });
 
@@ -120,5 +123,7 @@ describe("usePasswordChange — verbatim error toast", () => {
     // Verbatim — not "That is not your current password." (the field's copy).
     expect(last.error).toBe("The request you have made requires authentication.");
     expect(last.errorCode).toBe(401);
+    expect(last.title).toBe("Failed to change password");
+    expect(ops).toHaveLength(1);
   });
 });

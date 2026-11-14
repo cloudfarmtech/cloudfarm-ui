@@ -17,14 +17,15 @@
 
 import { vi, test, expect, describe, beforeEach } from "vitest";
 
-vi.mock("@/lib/api", () => ({
-  apiFetch: vi.fn(async () => ({})),
-}));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, apiFetch: vi.fn(async () => ({})) };
+});
 vi.mock("@/lib/openstack/catalog", () => ({
   serviceBase: () => "/api/openstack/RegionOne/cinder/v3",
 }));
 
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import {
   addMetadataItem,
   updateMetadataItem,
@@ -116,13 +117,12 @@ describe("removeMetadataItem — DELETE /volumes/{id}/metadata/{key}", () => {
   });
 
   test("swallows a 404 as benign already-removed (resolves, does not throw)", async () => {
-    // api.ts throws `new ApiError(..., status, ...)`; duck-type on `.status`.
-    mockApiFetch.mockRejectedValueOnce(Object.assign(new Error("gone"), { status: 404 }));
+    mockApiFetch.mockRejectedValueOnce(new ApiError("gone", 404));
     await expect(removeMetadataItem("vol-1", "env")).resolves.toBeUndefined();
   });
 
   test("re-throws a non-404 error", async () => {
-    mockApiFetch.mockRejectedValueOnce(Object.assign(new Error("boom"), { status: 409 }));
+    mockApiFetch.mockRejectedValueOnce(new ApiError("boom", 409));
     await expect(removeMetadataItem("vol-1", "env")).rejects.toThrow("boom");
   });
 });

@@ -268,6 +268,9 @@ export function useLoadBalancerDetailActions(
   const lbId = view.id;
   const lbName = view.name;
   const invalidateKeys = INVALIDATE(lbId);
+  // A member mutation also refreshes the project-wide reads members are
+  // resolved against (`useLoadBalancerDetail`'s member sources).
+  const memberInvalidateKeys: QueryKey[] = [...invalidateKeys, qk.lbMemberSources.all];
 
   /* ---- Edit load balancer (PUT /loadbalancers/{id}) ---- */
   const editLbMut = useTrackedMutation<unknown, EditLoadBalancerValues>({
@@ -494,7 +497,7 @@ export function useLoadBalancerDetailActions(
     },
     terminal: "accepted",
     resource: { type: "load-balancers", id: lbId, name: lbName },
-    invalidateKeys,
+    invalidateKeys: memberInvalidateKeys,
     retry: true,
   });
   const editMemberMut = useTrackedMutation<
@@ -515,7 +518,7 @@ export function useLoadBalancerDetailActions(
     },
     terminal: "accepted",
     resource: { type: "load-balancers", id: lbId, name: lbName },
-    invalidateKeys,
+    invalidateKeys: memberInvalidateKeys,
     retry: true,
   });
   const deleteMemberMut = useTrackedMutation<unknown, { poolId: string; id: string; name: string }>({
@@ -527,7 +530,7 @@ export function useLoadBalancerDetailActions(
     },
     terminal: "accepted",
     resource: { type: "load-balancers", id: lbId, name: lbName },
-    invalidateKeys,
+    invalidateKeys: memberInvalidateKeys,
     retry: true,
   });
 

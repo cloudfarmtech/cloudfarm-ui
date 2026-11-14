@@ -23,12 +23,16 @@ vi.mock("@/lib/openstack/octavia", async (importOriginal) => {
     updateListener: vi.fn(() => Promise.resolve({ listener: { id: "l-1" } })),
     createPool: vi.fn(() => Promise.resolve({ pool: { id: "p-9" } })),
     updatePool: vi.fn(() => Promise.resolve({ pool: { id: "p-1" } })),
+    createMember: vi.fn(() => Promise.resolve({ member: { id: "m-9" } })),
+    updateMember: vi.fn(() => Promise.resolve({ member: { id: "m-1" } })),
+    deleteMember: vi.fn(() => Promise.resolve()),
   };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import * as octavia from "@/lib/openstack/octavia";
 import { useOperationsStore } from "@/lib/notifications";
+import { qk } from "@/lib/query-keys";
 import {
   listenerTlsPatch,
   poolTlsPatch,
@@ -341,5 +345,58 @@ describe("editPoolMut — the algorithm the operator picked actually leaves the 
     await run((a) => a.editPool({ id: "p-1", name: "backend-pool" }, poolValues));
     const patch = vi.mocked(octavia.updatePool).mock.calls[0][1];
     expect(patch.lb_algorithm).toBe("ROUND_ROBIN");
+  });
+});
+
+/* ===========================================================================
+ * Invalidation — only the member mutations refresh the member sources.
+ * ========================================================================= */
+
+describe("member sources invalidation", () => {
+  const memberValues = {
+    name: "web-01",
+    address: "10.0.0.5",
+    port: 80,
+    weight: 1,
+    backup: false,
+    adminStateUp: true,
+  };
+
+  /** Fire one mutation and return every key it invalidated. */
+  async function invalidatedBy(
+    fire: (a: ReturnType<typeof useLoadBalancerDetailActions>) => void,
+  ): Promise<unknown[]> {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const ownWrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(() => useLoadBalancerDetailActions(view), {
+      wrapper: ownWrapper,
+    });
+    await act(async () => {
+      fire(result.current);
+    });
+    await waitFor(() => expect(liveOp()?.status).not.toBe("pending"));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    return spy.mock.calls.map((c) => c[0]?.queryKey);
+  }
+
+  it.each([
+    ["add", (a: ReturnType<typeof useLoadBalancerDetailActions>) =>
+      void a.addMember({ id: "p-1", name: "pool" }, memberValues)],
+    ["edit", (a: ReturnType<typeof useLoadBalancerDetailActions>) =>
+      void a.editMember({ id: "p-1" }, { id: "m-1", name: "web-01" }, memberValues)],
+    ["delete", (a: ReturnType<typeof useLoadBalancerDetailActions>) =>
+      a.deleteMember({ id: "p-1" }, { id: "m-1", name: "web-01" })],
+  ])("a member %s invalidates the member sources with the detail tree", async (_label, fire) => {
+    const keys = await invalidatedBy(fire);
+    expect(keys).toContainEqual(qk.lbMemberSources.all);
+    expect(keys).toContainEqual(qk.loadBalancerDetail.all);
+  });
+
+  it("a listener mutation leaves the member sources alone", async () => {
+    const keys = await invalidatedBy((a) => void a.addListener({ ...listenerValues, tls: null }));
+    expect(keys).toContainEqual(qk.loadBalancerDetail.all);
+    expect(keys).not.toContainEqual(qk.lbMemberSources.all);
   });
 });

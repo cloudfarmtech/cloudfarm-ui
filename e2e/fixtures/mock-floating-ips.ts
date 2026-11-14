@@ -5,7 +5,7 @@
  *
  * Same shape as `mock-routers.ts`. The Floating IPs screen reads/writes DIRECT to
  * Neutron through the OpenStack proxy (`/api/openstack/<region>/neutron/v2.0/...`
- * + X-Auth-Token) and reads Nova `/servers/detail` for the instance-name join.
+ * + X-Auth-Token) and reads Nova `/servers` for the instance-name join.
  * There is NO skyline `/extension/*` surface for floating IPs, so this fixture
  * intercepts the proxy only and leaves the sidebar-count surfaces as quiet stubs.
  *
@@ -33,7 +33,7 @@
  *   NOVA
  *     GET    /servers/{id}                      → { server }        (DETAIL attachment name)
  *   NOVA (direct, proxy `/api/openstack/<region>/nova/v2.1`)
- *     GET    /servers/detail                    → { servers }      (port.device_id → instance name)
+ *     GET    /servers                           → { servers }      (port.device_id → instance name)
  *
  * Neutron status is ASSOCIATION-DERIVED: a free FIP is
  * always DOWN; associate → ACTIVE and server-assigns router_id; disassociate
@@ -703,7 +703,7 @@ export async function installFloatingIpsMock(
 
     /* ------------------------------ Nova ------------------------------ */
     if (path.includes("/nova/")) {
-      if (method === "GET" && /\/servers\/detail$/.test(path)) {
+      if (method === "GET" && /\/servers$/.test(path)) {
         return json(route, { servers: ctx.servers });
       }
       // The DETAIL page names the attachment from ONE server read, not the

@@ -8,7 +8,7 @@
  * These import the REAL implementation from `_lib/keypair-validate.ts` — the
  * same module CreateKeyPairDialog.tsx / ImportKeyPairDialog.tsx consume — so the
  * assertions track the shipping code and cannot silently drift. The real
- * `novaErrorMessage` is imported for the 409-routing test.
+ * `serviceErrorMessage` is imported for the 409-routing test.
  *
  * Covered:
  *  - Name validation: required (trim), charset [A-Za-z0-9 _\-.@], max 255.
@@ -21,7 +21,7 @@
 import { describe, it, expect } from "vitest";
 
 import { ApiError } from "@/lib/api";
-import { novaErrorMessage } from "@/lib/openstack/nova";
+import { serviceErrorMessage } from "@/lib/openstack/errors";
 import {
   nameValidity,
   pemFileName,
@@ -143,9 +143,9 @@ describe("import public-key courtesy check (OpenSSH / PEM) — advisory, not a g
 /* --------------------- import: Nova error field routing ------------------- */
 
 describe("import error routing — 409 → Name, 400 → Public key, else → no field", () => {
-  // Exercises the real `importErrorField` against the real `novaErrorMessage`.
+  // Exercises the real `importErrorField` against the real `serviceErrorMessage`.
   const routeField = (err: unknown): "name" | "pub" | null =>
-    importErrorField(novaErrorMessage(err).code);
+    importErrorField(serviceErrorMessage(err).code);
   const apiErr = (status: number, body: string) =>
     new ApiError(`Request failed (${status}).`, status, "unknown", body);
 
@@ -155,7 +155,7 @@ describe("import error routing — 409 → Name, 400 → Public key, else → no
     });
     const err = apiErr(409, body);
     expect(routeField(err)).toBe("name");
-    const { message, code } = novaErrorMessage(err);
+    const { message, code } = serviceErrorMessage(err);
     // The handler renders "<message> (HTTP <code>)"; the form does NOT advance.
     expect(`${message} (HTTP ${code})`).toBe("Key pair 'k' already exists. (HTTP 409)");
   });
@@ -166,7 +166,7 @@ describe("import error routing — 409 → Name, 400 → Public key, else → no
     });
     const err = apiErr(400, body);
     expect(routeField(err)).toBe("pub");
-    expect(novaErrorMessage(err).message).toBe(
+    expect(serviceErrorMessage(err).message).toBe(
       "Keypair data is invalid: failed to parse public key.",
     );
   });

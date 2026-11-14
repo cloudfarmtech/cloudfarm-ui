@@ -95,30 +95,16 @@ export function glanceStatusFallback(status: number): string {
  * when it is generic or useless (there is no fault-rewriting layer). Pure.
  */
 export function imageBackendMessage(err: ApiError): string | null {
-  const flat = flatJsonMessage(err.body);
-  if (flat) return flat;
   const fault = parseOpenStackError(err);
   return fault.code !== undefined ? fault.message : null;
 }
 
 /**
- * Glance's own JSON envelope is FLAT — `{"message": "Image is protected."}` with
- * nothing nested — and it is the one shape `parseOpenStackError` does not read:
- * its nested-key loop needs `{ <FaultClass>: { message } }`, so a top-level
- * string `message` falls through to the give-up branch. Kept here rather than
- * added to the canonical parser, where a bare top-level `message` is ambiguous
- * across services. Non-blank only; anything else defers to the parser above.
+ * The service's STRUCTURED (JSON) message, or `null`. An HTML page's stripped
+ * text is left out: it is a sentence, and a per-row detail is one clause.
  */
-function flatJsonMessage(body: string | undefined): string | null {
-  const raw = body?.trim();
-  if (!raw || !raw.startsWith("{")) return null;
-  try {
-    const parsed = JSON.parse(raw) as { message?: unknown };
-    const msg = typeof parsed.message === "string" ? parsed.message.trim() : "";
-    return msg || null;
-  } catch {
-    return null;
-  }
+function structuredBackendMessage(err: ApiError): string | null {
+  return err.body?.trim().startsWith("{") ? imageBackendMessage(err) : null;
 }
 
 /**
@@ -144,7 +130,7 @@ export function glanceErrorMessage(err: unknown): string {
  * a short default ("protected" / "in use") or the bare status — kept compact for
  * a per-row list (distinct from the full-sentence `glanceErrorMessage`). Pure.
  *
- * Deliberately reads ONLY Glance's structured message, not the tag-stripped text
+ * Deliberately reads ONLY a structured (JSON) message, not the tag-stripped text
  * of an HTML error page: a row here gets one short clause, and a stripped webob
  * page ("400 Bad Request Invalid input for field/attribute…") is a sentence, not
  * a clause. The full page text still reaches the user through
@@ -152,7 +138,7 @@ export function glanceErrorMessage(err: unknown): string {
  */
 export function imageFailedDetail(err: unknown): string {
   if (err instanceof ApiError) {
-    const backend = flatJsonMessage(err.body);
+    const backend = structuredBackendMessage(err);
     if (err.status === 403) return `failed — ${backend ?? "protected"}`;
     if (err.status === 409) return `failed — ${backend ?? "in use"}`;
     return `failed — ${err.status}${backend ? " " + backend : ""}`;

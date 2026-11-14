@@ -44,7 +44,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/lib/openstack/neutron-errors";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { useOperationsStore, opTitle, VERBS, createErrorBody } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 
@@ -218,7 +218,7 @@ export function useNetworkCreateLauncher(): UseNetworkCreateResult {
         const { network } = await neutron.createNetwork(payload.network);
         networkId = network.id;
       } catch (err) {
-        const fault = neutronErrorMessage(err) ?? undefined;
+        const fault = parseOpenStackError(err, "").message || undefined;
         store.fail(
           opId,
           networkCreateErrorBody(fault),
@@ -241,7 +241,7 @@ export function useNetworkCreateLauncher(): UseNetworkCreateResult {
           // The REASON is Neutron's, verbatim — see `subnetCreateErrorBody`.
           store.fail(
             opId,
-            subnetCreateErrorBody(name, neutronErrorMessage(err)),
+            subnetCreateErrorBody(name, parseOpenStackError(err, "").message),
             {
               title: opTitle("error", {
                 verb: VERBS.create,

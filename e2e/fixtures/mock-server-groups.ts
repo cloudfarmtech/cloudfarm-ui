@@ -29,13 +29,13 @@
  *                                     delete is BY ID, not name)
  *
  *   The member name-join source:
- *   GET    /servers/detail          → 200 { servers: [ { id, name } ] }
+ *   GET    /servers                 → 200 { servers: [ { id, name } ] }
  *                                     (listServers() — the id→name directory; a
  *                                     member UUID absent here drives the View
  *                                     dialog's raw-UUID "unresolved" fallback)
  *
  *   Errors (wire `{ "<faultName>": { code, message } }`, surfaced VERBATIM in the
- *   Create dialog via formatNovaError):
+ *   Create dialog via formatServiceError):
  *     400 anti-only rule { badRequest: { code:400, message:"Conflicting policies
  *                          configured!" } }
  *     404 delete miss    { itemNotFound: { code:404, message:"Server group NAME
@@ -95,7 +95,7 @@ export function notFound404(name: string) {
 }
 
 /* ----------------------- instance directory (name-join) ------------------- */
-// The id→name directory GET /servers/detail returns. Member UUIDs present here
+// The id→name directory GET /servers returns. Member UUIDs present here
 // resolve to a name + link; a member UUID ABSENT here is the unresolved case.
 
 export const SRV = {
@@ -354,7 +354,7 @@ export async function installServerGroupsMock(
     if (!path.includes("/nova/")) return quietUnmodeledOpenstack(route);
 
     /* --------------------- SERVERS (member name-join) ----------------- */
-    if (method === "GET" && /\/servers\/detail$/.test(path)) {
+    if (method === "GET" && /\/servers$/.test(path)) {
       ctx.calls.serversList += 1;
       if (ctx.delayMs) await sleep(ctx.delayMs);
       return json(route, {

@@ -522,7 +522,7 @@ test.describe("Snapshots — delete single (mock)", () => {
     const dlg = page.getByRole("dialog", { name: "Delete Volume Snapshot", exact: true });
     await dlg.getByRole("button", { name: "Delete", exact: true }).click();
 
-    // The Cinder fault is surfaced VERBATIM (formatCinderError appends "(HTTP 400)").
+    // The Cinder fault is surfaced VERBATIM (formatServiceError appends "(HTTP 400)").
     const err = anyToast(page, "error").filter({ hasText: DEPENDENT_400_MESSAGE });
     await expect(err).toBeVisible({ timeout: 15_000 });
     await expect(err).toContainText("(HTTP 400)");

@@ -152,16 +152,16 @@ describe("listConfigurations", () => {
     expect(mockApiFetch).toHaveBeenNthCalledWith(2, `${BASE}/configurations?marker=c-99`);
   });
 
-  test("stops instead of looping forever when the marker does not advance", async () => {
+  test("throws instead of looping or duplicating when the marker does not advance", async () => {
     mockApiFetch.mockResolvedValue({
       configurations: [configuration("c-1")],
       links: nextLink("c-1"),
     });
 
-    const { configurations } = await listConfigurations();
-
-    // First page accepted, second page's marker repeats -> stop.
-    expect(configurations).toHaveLength(2);
+    // First page accepted, second page's marker repeats -> throw.
+    await expect(listConfigurations()).rejects.toThrow(
+      "Couldn’t list every configuration group: the next page repeated the previous one.",
+    );
     expect(mockApiFetch).toHaveBeenCalledTimes(2);
   });
 

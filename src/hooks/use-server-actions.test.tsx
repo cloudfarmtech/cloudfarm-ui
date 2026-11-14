@@ -30,6 +30,7 @@ vi.mock("@/lib/openstack/nova", async (importOriginal) => {
     getServer: vi.fn(),
     shelveServer: vi.fn(() => Promise.resolve(undefined)),
     lockServer: vi.fn(() => Promise.resolve(undefined)),
+    deleteServer: vi.fn(() => Promise.resolve(undefined)),
   };
 });
 
@@ -471,6 +472,28 @@ describe("useServerActions — lifecycle mutation orchestration", () => {
     );
 
     expect(invalidateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a settled delete invalidates the instance-name directory before navigating away", async () => {
+    mockGetServer.mockRejectedValue(new ApiError("deleted", 404));
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(qc, "invalidateQueries").mockResolvedValue(undefined);
+    const onDeleted = vi.fn();
+    function localWrapper({ children }: { children: React.ReactNode }) {
+      return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => useServerActions("srv-1", "web-vm", onDeleted), {
+      wrapper: localWrapper,
+    });
+
+    act(() => {
+      result.current.run("delete");
+    });
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["server-directory"] });
   });
 
   it("lock (a sync action with no poll) invalidates the server-detail query exactly once", async () => {

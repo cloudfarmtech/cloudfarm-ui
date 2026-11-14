@@ -120,9 +120,7 @@ describe("pollUntilReady", () => {
 
     await expect(
       pollUntilReady({
-        fastIntervalMs: 1,
-        slowIntervalMs: 1,
-        fastPhaseMs: 1,
+        ...FAST,
         timeoutMs: 10,
         fetch: fetchFn,
         isReady: (v) => v.status === "available",
@@ -135,9 +133,7 @@ describe("pollUntilReady", () => {
 
     await expect(
       pollUntilReady({
-        fastIntervalMs: 1,
-        slowIntervalMs: 1,
-        fastPhaseMs: 1,
+        ...FAST,
         timeoutMs: 10,
         fetch: fetchFn,
         isReady: (v) => v.status === "available",

@@ -16,7 +16,7 @@ import {
 import { useKeypairActions } from "@/hooks/use-keypair-actions";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
 import { saveTextFile } from "@/lib/download";
-import { formatNovaError } from "@/lib/openstack/nova";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 import { KpGlyph, KP_PATH } from "@/components/icons";
 import { SecretReveal } from "@/components/patterns/SecretReveal";
@@ -86,7 +86,7 @@ function CreateKeyPairDialogBody({
     } catch (err) {
       // Verbatim Nova error inline on the Name field (e.g. a 409 collision); the
       // form does NOT advance.
-      setError(formatNovaError(err));
+      setError(formatServiceError(err));
     } finally {
       setSubmitting(false);
     }

@@ -18,11 +18,11 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useScope } from "@/hooks/use-overview";
-import { listFlavors, listServers } from "@/lib/openstack/nova";
-import { listImages } from "@/lib/openstack/glance";
+import { flavorListQuery } from "@/hooks/use-flavors";
+import { listAllImages } from "@/lib/openstack/glance";
 import {
   listNetworks,
   listPorts,
@@ -31,6 +31,7 @@ import {
   listSecurityGroups,
 } from "@/lib/openstack/neutron";
 import { listAvailableVolumes } from "@/lib/openstack/cinder";
+import { fetchServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 import type { PickerState } from "@/lib/async-state";
 
@@ -282,11 +283,14 @@ function toResult(
 export function usePickerFlavors(enabled: boolean, current?: CurrentFlavor): PickerResult {
   const { projectId, region } = useScope();
   const on = enabled && projectId != null;
+  // The same entry as `useFlavorList`, which the instance detail page already
+  // holds for its flavor dialog — opening Resize reuses that read. This
+  // observer keeps the default `refetchOnMount`, so a fresh entry is not
+  // re-read when the dialog opens.
   const query = useQuery({
-    queryKey: qk.serverPicker.sub("flavors", projectId, region),
+    ...flavorListQuery(projectId, region),
     enabled: on,
     staleTime: STALE,
-    queryFn: () => listFlavors(),
   });
   const curId = current?.id ?? null;
   const curName = current?.name ?? null;
@@ -294,12 +298,12 @@ export function usePickerFlavors(enabled: boolean, current?: CurrentFlavor): Pic
   const options = useMemo<PickerOption[]>(
     () =>
       current
-        ? toResizeFlavorOptions(query.data?.flavors ?? [], {
+        ? toResizeFlavorOptions(query.data ?? [], {
             id: curId,
             name: curName,
             disk: curDisk,
           })
-        : toFlavorOptions(query.data?.flavors ?? []),
+        : toFlavorOptions(query.data ?? []),
     // Primitive deps keep the memo stable across the `current` object's identity.
     [query.data, current, curId, curName, curDisk],
   );
@@ -314,10 +318,10 @@ export function usePickerImages(enabled: boolean): PickerResult {
     queryKey: qk.serverPicker.sub("images", projectId, region),
     enabled: on,
     staleTime: STALE,
-    queryFn: () => listImages(),
+    queryFn: () => listAllImages({ status: "active" }),
   });
   const options = useMemo<PickerOption[]>(
-    () => toImageOptions(query.data?.images ?? []),
+    () => toImageOptions(query.data ?? []),
     [query.data],
   );
   return toResult(options, query, on);
@@ -511,7 +515,7 @@ function attachPickerState(isError: boolean, isLoading: boolean, count: number):
 }
 
 /**
- * Attachable instances — Nova `GET /servers/detail`, scoped by project +
+ * Attachable instances — Nova `GET /servers`, scoped by project +
  * region. Feeds AttachPortDialog's "Instance" target picker. AttachPortDialog
  * is rendered ONLY while attaching (mounted conditionally by its controller),
  * so — unlike the `enabled`-gated pickers above — this gates purely on
@@ -519,9 +523,10 @@ function attachPickerState(isError: boolean, isLoading: boolean, count: number):
  */
 export function usePickerAttachInstances(): AttachPickerResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: qk.serverPicker.sub("ports-attach", projectId, region),
-    queryFn: () => listServers(),
+    queryFn: () => fetchServerDirectory(queryClient, { projectId, region }),
     enabled: projectId != null,
     staleTime: 5 * 60_000,
   });

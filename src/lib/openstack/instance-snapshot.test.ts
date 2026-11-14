@@ -18,7 +18,7 @@
  * to available / error_deleting or the DELETE returns a synchronous 4xx.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { ApiError } from "@/lib/api";
 import * as cinder from "@/lib/openstack/cinder";
@@ -359,14 +359,29 @@ describe("backingHasMissing", () => {
  * ========================================================================= */
 
 describe("deleteInstanceSnapshotCompound", () => {
-  const opts = { pollIntervalMs: 0, maxAttempts: 5 };
+  // The poll runs on the shared `pollUntilReady` cadence; fake timers drive it.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockGetSnapshot.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Run the delete to completion under fake timers and report how it settled. */
+  async function drive(
+    args: Parameters<typeof deleteInstanceSnapshotCompound>[0],
+  ): Promise<{ ok: true } | { ok: false; error: Error }> {
+    const settled = deleteInstanceSnapshotCompound(args).then(
+      () => ({ ok: true as const }),
+      (error: Error) => ({ ok: false as const, error }),
+    );
+    await vi.runAllTimersAsync();
+    return settled;
+  }
 
   it("image-backed (no backing) deletes just the Glance image", async () => {
-    await deleteInstanceSnapshotCompound({
-      imageId: "img-1",
-      backingSnapshotIds: [],
-      ...opts,
-    });
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: [] })).toEqual({ ok: true });
     expect(mockDeleteSnapshot).not.toHaveBeenCalled();
     expect(mockDeleteImage).toHaveBeenCalledWith("img-1");
   });
@@ -377,10 +392,8 @@ describe("deleteInstanceSnapshotCompound", () => {
       .mockResolvedValueOnce({ snapshot: snap({ status: "deleting" }) })
       .mockRejectedValueOnce(notFound());
 
-    await deleteInstanceSnapshotCompound({
-      imageId: "img-1",
-      backingSnapshotIds: ["snap-1"],
-      ...opts,
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] })).toEqual({
+      ok: true,
     });
 
     expect(mockDeleteSnapshot).toHaveBeenCalledWith("snap-1");
@@ -400,15 +413,40 @@ describe("deleteInstanceSnapshotCompound", () => {
       .mockResolvedValueOnce({ snapshot: snap({ status: "deleting" }) })
       .mockRejectedValueOnce(notFound());
 
-    await deleteInstanceSnapshotCompound({
-      imageId: "img-1",
-      backingSnapshotIds: ["snap-1"],
-      ...opts,
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] })).toEqual({
+      ok: true,
     });
     expect(mockDeleteImage).toHaveBeenCalledWith("img-1");
   });
 
-  it("ABORTS the image delete when a backing snapshot reverts to available AFTER deleting (busy)", async () => {
+  it("waits out an RBD flatten that runs past a minute, then deletes the image", async () => {
+    const start = Date.now();
+    mockGetSnapshot.mockImplementation(async () => {
+      if (Date.now() - start > 3 * 60_000) throw notFound();
+      return { snapshot: snap({ status: "deleting" }) };
+    });
+
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] })).toEqual({
+      ok: true,
+    });
+    expect(Date.now() - start).toBeGreaterThan(3 * 60_000);
+    expect(mockDeleteImage).toHaveBeenCalledWith("img-1");
+  });
+
+  it("does not abort on one transient 5xx while polling", async () => {
+    mockGetSnapshot
+      .mockResolvedValueOnce({ snapshot: snap({ status: "deleting" }) })
+      .mockRejectedValueOnce(new ApiError("Service unavailable.", 503, "unknown"))
+      .mockResolvedValueOnce({ snapshot: snap({ status: "deleting" }) })
+      .mockRejectedValueOnce(notFound());
+
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] })).toEqual({
+      ok: true,
+    });
+    expect(mockDeleteImage).toHaveBeenCalledWith("img-1");
+  });
+
+  it("ABORTS the image delete with the busy message when a backing snapshot reverts to available AFTER deleting", async () => {
     // available (initial) → deleting (RBD flatten started) → available (reverted:
     // SnapshotIsBusy). The revert only counts once `deleting` was observed.
     mockGetSnapshot
@@ -416,29 +454,76 @@ describe("deleteInstanceSnapshotCompound", () => {
       .mockResolvedValueOnce({ snapshot: snap({ status: "deleting" }) })
       .mockResolvedValue({ snapshot: snap({ status: "available" }) });
 
-    await expect(
-      deleteInstanceSnapshotCompound({
-        imageId: "img-1",
-        backingSnapshotIds: ["snap-1"],
-        ...opts,
-      }),
-    ).rejects.toThrow();
+    const result = await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.error.message).toBe(
+      "Backing volume snapshot backing has volumes created from it; delete those volumes first. The instance snapshot was kept.",
+    );
+    expect(mockDeleteImage).not.toHaveBeenCalled();
+  });
+
+  it("quotes Cinder's user message only when it names THIS snapshot", async () => {
+    mockGetSnapshot.mockResolvedValue({ snapshot: snap({ status: "error_deleting" }) });
+    vi.mocked(cinder.listMessages).mockResolvedValueOnce({
+      messages: [
+        { resource_uuid: "vol-other", user_message: "Some other volume failed." },
+      ] as cinder.CinderMessage[],
+    });
+
+    const other = await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] });
+    expect(!other.ok && other.error.message).toBe(
+      "Backing volume snapshot backing could not be deleted (error_deleting). The instance snapshot was kept.",
+    );
+
+    vi.mocked(cinder.listMessages).mockResolvedValueOnce({
+      messages: [
+        { resource_uuid: "vol-other", user_message: "Some other volume failed." },
+        { resource_uuid: "snap-1", user_message: "Snapshot is busy." },
+      ] as cinder.CinderMessage[],
+    });
+    const own = await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] });
+    expect(!own.ok && own.error.message).toBe("Snapshot is busy. The instance snapshot was kept.");
     expect(mockDeleteImage).not.toHaveBeenCalled();
   });
 
   it("times out (image untouched) if a backing snapshot never transitions", async () => {
-    // Never leaves `available` and never 404s → bounded loop aborts safely.
+    // Never leaves `available` and never 404s → the shared poll's timeout
+    // aborts safely.
     mockGetSnapshot.mockResolvedValue({
       snapshot: snap({ status: "available" }),
     });
 
-    await expect(
-      deleteInstanceSnapshotCompound({
-        imageId: "img-1",
-        backingSnapshotIds: ["snap-1"],
-        ...opts,
-      }),
-    ).rejects.toThrow(/[Tt]imed out/);
+    const result = await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] });
+    expect(!result.ok && result.error.message).toBe(
+      "Timed out waiting for the backing volume snapshot snap-1 to delete. The instance snapshot was kept.",
+    );
+    expect(mockDeleteImage).not.toHaveBeenCalled();
+  });
+
+  it("rejects after 5 consecutive failed reads, and keeps the image", async () => {
+    mockGetSnapshot.mockRejectedValue(new ApiError("Service unavailable.", 503, "unavailable"));
+
+    const result = await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.error).toBeInstanceOf(ApiError);
+    expect(mockGetSnapshot).toHaveBeenCalledTimes(5);
+    expect(mockDeleteImage).not.toHaveBeenCalled();
+  });
+
+  it("says how many earlier backing snapshots are already gone when a later one aborts", async () => {
+    // Disk 1 and 2 delete cleanly (404 on the first poll); disk 3 is busy.
+    mockGetSnapshot.mockImplementation(async (id: string) => {
+      if (id !== "snap-3") throw notFound();
+      return { snapshot: snap({ id, status: "error_deleting" }) };
+    });
+
+    const result = await drive({
+      imageId: "img-1",
+      backingSnapshotIds: ["snap-1", "snap-2", "snap-3"],
+    });
+    expect(!result.ok && result.error.message).toBe(
+      "Backing volume snapshot backing could not be deleted (error_deleting). The instance snapshot image was kept; 2 of its other backing volume snapshots were already deleted.",
+    );
     expect(mockDeleteImage).not.toHaveBeenCalled();
   });
 
@@ -447,23 +532,17 @@ describe("deleteInstanceSnapshotCompound", () => {
       snapshot: snap({ status: "error_deleting" }),
     });
 
-    await expect(
-      deleteInstanceSnapshotCompound({
-        imageId: "img-1",
-        backingSnapshotIds: ["snap-1"],
-        ...opts,
-      }),
-    ).rejects.toThrow();
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] })).toMatchObject({
+      ok: false,
+    });
     expect(mockDeleteImage).not.toHaveBeenCalled();
   });
 
   it("treats a 404 on the snapshot DELETE as already-gone and proceeds to the image", async () => {
     mockDeleteSnapshot.mockRejectedValueOnce(notFound());
 
-    await deleteInstanceSnapshotCompound({
-      imageId: "img-1",
-      backingSnapshotIds: ["snap-gone"],
-      ...opts,
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-gone"] })).toEqual({
+      ok: true,
     });
     // already gone → no polling, image still deleted
     expect(mockGetSnapshot).not.toHaveBeenCalled();
@@ -475,13 +554,9 @@ describe("deleteInstanceSnapshotCompound", () => {
       new ApiError("Invalid snapshot: not available.", 400, "unknown"),
     );
 
-    await expect(
-      deleteInstanceSnapshotCompound({
-        imageId: "img-1",
-        backingSnapshotIds: ["snap-1"],
-        ...opts,
-      }),
-    ).rejects.toThrow();
+    expect(await drive({ imageId: "img-1", backingSnapshotIds: ["snap-1"] })).toMatchObject({
+      ok: false,
+    });
     expect(mockGetSnapshot).not.toHaveBeenCalled();
     expect(mockDeleteImage).not.toHaveBeenCalled();
   });

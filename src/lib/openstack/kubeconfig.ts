@@ -54,7 +54,7 @@ export function decodeMaybeBase64Yaml(raw: string): string {
 export function extractKubeconfigFromCertificate(res: unknown): string | null {
   if (res == null) return null;
   if (typeof res === "string") {
-    return looksLikeKubeconfig(res.trim()) ? res.trim() : null;
+    return looksLikeKubeconfig(res) ? res.trim() : null;
   }
   if (typeof res !== "object") return null;
 
@@ -64,11 +64,10 @@ export function extractKubeconfigFromCertificate(res: unknown): string | null {
     const named = Object.entries(files).find(
       ([key, value]) => key.toLowerCase() === "kubeconfig" && typeof value === "string",
     );
-    const anyYaml = Object.values(files).find(
-      (v) => typeof v === "string" && looksLikeKubeconfig(v),
-    );
-    const hit = named?.[1] ?? anyYaml;
-    if (typeof hit === "string") return decodeMaybeBase64Yaml(hit);
+    const hit =
+      named?.[1] ??
+      Object.values(files).find((v) => typeof v === "string" && looksLikeKubeconfig(v));
+    if (hit !== undefined) return decodeMaybeBase64Yaml(hit);
   }
   if (typeof root.kubeconfig === "string") return decodeMaybeBase64Yaml(root.kubeconfig);
   return null;
@@ -92,7 +91,7 @@ export function kubeconfigServerUrl(apiAddress: string | null | undefined): stri
 /** Cluster name → download file name, e.g. `prod-eu` → `prod-eu-kubeconfig.yaml`. */
 export function kubeconfigFileName(clusterName: string): string {
   const safe =
-    String(clusterName || "")
+    (clusterName || "")
       .replace(/[^a-z0-9-_]+/gi, "_")
       .replace(/^_+|_+$/g, "")
       .slice(0, 64) || "cluster";

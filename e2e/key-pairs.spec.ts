@@ -278,7 +278,7 @@ test.describe("Key Pairs — create collision (mock)", () => {
     await form.getByLabel("Name", { exact: false }).fill(KP.alpha);
     await form.getByRole("button", { name: "Create", exact: true }).click();
 
-    // Verbatim Nova message surfaces inline (formatNovaError appends "(HTTP 409)").
+    // Verbatim Nova message surfaces inline (formatServiceError appends "(HTTP 409)").
     await expect(form.getByText(`Key pair '${KP.alpha}' already exists.`)).toBeVisible();
     // The form does NOT advance — no reveal card, still on the list URL.
     await expect(revealCard(page)).toHaveCount(0);

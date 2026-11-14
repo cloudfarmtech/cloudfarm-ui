@@ -142,11 +142,9 @@ export async function assignFloatingIp(
     const fixed_ip_address = port.fixed_ips[0].ip_address;
 
     const { floatingip } = await neutron.createFloatingIp({
-      floatingip: {
-        floating_network_id: floatingNetworkId,
-        port_id: port.id,
-        fixed_ip_address,
-      },
+      floating_network_id: floatingNetworkId,
+      port_id: port.id,
+      fixed_ip_address,
     });
 
     return { ok: true, ip: floatingip.floating_ip_address };

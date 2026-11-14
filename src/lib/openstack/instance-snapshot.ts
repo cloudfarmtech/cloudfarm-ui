@@ -6,7 +6,8 @@
  * references (backing). This module is the single home for:
  *
  *  - the ratified SELECTION predicate (`isInstanceSnapshotImage`),
- *  - the block_device_mapping parse (`parseBackingBdm` / `parseBackingSnapshotIds`),
+ *  - the block_device_mapping parse (`parseBackingBdm` / `parseBackingSnapshotIds`)
+ *    and its join against Cinder (`buildBackingSnapshots`),
  *  - the derived compound status + size (`deriveCompoundStatus`, `backingSizeGiB`),
  *  - the poll-gated compound delete (`deleteInstanceSnapshotCompound`).
  *
@@ -25,6 +26,8 @@
 import { ApiError } from "@/lib/api";
 import * as cinder from "@/lib/openstack/cinder";
 import * as glance from "@/lib/openstack/glance";
+import { formatServiceError } from "@/lib/openstack/errors";
+import { pollUntilReady, TerminalFailureError } from "@/lib/notifications/poll";
 
 /* ------------------------------- types ------------------------------------ */
 
@@ -132,6 +135,37 @@ export function parseBackingSnapshotIds(
 }
 
 /**
+ * Resolve an image's `block_device_mapping` against a Cinder snapshot index
+ * (`id → snapshot`) into its `BackingSnapshot[]`. `bootIndex` and
+ * `deleteOnTermination` come from the bdm ENTRY, not from Cinder, so they
+ * survive when the snapshot itself is gone; an id the index does not hold is
+ * `missing`.
+ */
+export function buildBackingSnapshots(
+  bdm: string | undefined | null,
+  snapshotIndex: ReadonlyMap<string, cinder.Snapshot>,
+): BackingSnapshot[] {
+  return parseBackingBdm(bdm).map((entry) => {
+    const id = entry.snapshot_id;
+    const fromBdm = {
+      bootIndex: entry.boot_index,
+      deleteOnTermination: entry.delete_on_termination,
+    };
+    const s = snapshotIndex.get(id);
+    if (!s) return { id, missing: true, ...fromBdm };
+    return {
+      id,
+      status: s.status,
+      size: s.size,
+      volume_id: s.volume_id,
+      name: s.name,
+      created_at: s.created_at,
+      ...fromBdm,
+    };
+  });
+}
+
+/**
  * The ratified Instance-Snapshots selection predicate: a Glance image belongs
  * on the surface when Nova tagged it `image_type=snapshot` (image-backed path)
  * OR it carries a `block_device_mapping` (the boot-from-volume path, which never
@@ -143,7 +177,7 @@ export function isInstanceSnapshotImage(
 ): boolean {
   return (
     img.image_type === "snapshot" ||
-    parseBackingSnapshotIds(img.block_device_mapping).length > 0
+    parseBackingBdm(img.block_device_mapping).length > 0
   );
 }
 
@@ -173,7 +207,7 @@ export function deriveCompoundStatus(args: {
     backing.some((b) => b.status != null && BACKING_ERROR.has(b.status))
   )
     return "error";
-  if (backing.some((b) => b.missing)) return "backing-missing";
+  if (backingHasMissing(backing)) return "backing-missing";
   if (
     imageStatus === "pending_delete" ||
     imageStatus === "deleted" ||
@@ -245,31 +279,113 @@ export function backingHasMissing(backing: BackingSnapshot[]): boolean {
 
 /* --------------------------- compound delete ------------------------------ */
 
-const DEFAULT_POLL_INTERVAL_MS = 2_000;
-const DEFAULT_MAX_ATTEMPTS = 30;
-
 export interface DeleteCompoundArgs {
   imageId: string;
   /** Backing Cinder snapshot ids (from `parseBackingSnapshotIds`). Empty for an
    *  image-backed (non-BFV) snapshot → the image is deleted directly. */
   backingSnapshotIds: string[];
-  /** Poll cadence + bound (tests inject 0 / small values). */
-  pollIntervalMs?: number;
-  maxAttempts?: number;
 }
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Best-effort verbatim reason from Cinder's user messages; undefined if the
- *  read fails or nothing is recorded (the caller supplies a default). */
+/** Best-effort verbatim reason from Cinder's user messages about THIS
+ *  snapshot; undefined if the read fails or no message names it (the caller
+ *  supplies a default). A message about any other resource never counts. */
 async function busyReason(id: string): Promise<string | undefined> {
   try {
     const { messages } = await cinder.listMessages(id);
-    const msg = messages.find((m) => m.resource_uuid === id) ?? messages[0];
+    const msg = messages.find((m) => m.resource_uuid === id);
     return msg?.user_message?.trim() || undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * What an aborted compound delete left behind, appended to its error: the image
+ * is always kept, and on a multi-disk snapshot the backing snapshots deleted
+ * before the failing one are already gone.
+ */
+function abortOutcome(deletedBefore: number): string {
+  if (deletedBefore === 0) return "The instance snapshot was kept.";
+  const earlier =
+    deletedBefore === 1
+      ? "1 of its other backing volume snapshots was"
+      : `${deletedBefore} of its other backing volume snapshots were`;
+  return `The instance snapshot image was kept; ${earlier} already deleted.`;
+}
+
+/** A message ending in exactly one full stop, so a sentence can follow it. */
+function sentence(message: string): string {
+  const trimmed = message.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+/**
+ * Delete ONE backing snapshot and poll it to 404. Resolves once it is gone;
+ * throws (with a verbatim message where Cinder recorded one, followed by what
+ * was kept) when it can't be removed or the shared poll's timeout elapses.
+ * `deletedBefore` counts the compound's backing snapshots already deleted.
+ */
+async function deleteBackingSnapshot(id: string, deletedBefore: number): Promise<void> {
+  const outcome = abortOutcome(deletedBefore);
+  // 1. Issue the delete. A 404 means the backing snapshot is already gone
+  //    (deleted out-of-band) — nothing to poll. Any OTHER synchronous 4xx
+  //    (400 InvalidSnapshot / 403) means nothing was removed — abort before the
+  //    image so the pair never orphans.
+  try {
+    await cinder.deleteSnapshot(id);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      if (err.status === 404) return;
+      if (err.status >= 400 && err.status < 500) {
+        throw new Error(`${sentence(formatServiceError(err))} ${outcome}`);
+      }
+    }
+    throw err;
+  }
+
+  // 2. Poll to a terminal signal through the shared `pollUntilReady` (its
+  //    cadence, timeout and transient-error tolerance, like every other
+  //    delete). 404 ⇒ deleted; reverts to `available` ⇒ busy/dependent
+  //    (SnapshotIsBusy) ⇒ abort; error_deleting ⇒ abort.
+  //
+  // `available` is ambiguous — it is BOTH the initial pre-delete state and the
+  // state Cinder reverts to when RBD can't remove a busy/dependent snapshot
+  // (SnapshotIsBusy). DELETE is async (202): the first poll frequently still
+  // reads `available` before the manager flips the status to `deleting`. So a
+  // revert only counts once `deleting` has been observed — otherwise a normal
+  // delete would abort on its first poll and never delete the image.
+  let sawDeleting = false;
+  let failed: { snap: cinder.Snapshot; reverted: boolean } | undefined;
+  try {
+    // Resolving means the snapshot is gone and the image delete follows. No
+    // `signal` is passed: an aborted poll also resolves, which would read as
+    // "gone" and delete the image over a backing snapshot that still exists.
+    await pollUntilReady({
+      fetch: async () => (await cinder.getSnapshot(id)).snapshot,
+      // Only a 404 settles the delete; `deleting` (RBD flatten in progress),
+      // the initial `available` and any other transient keep polling.
+      isReady: () => false,
+      isGoneSuccess: (err) => err instanceof ApiError && err.status === 404,
+      isTerminalFailure: (snap) => {
+        const reverted = snap.status === "available" && sawDeleting;
+        if (snap.status === "deleting") sawDeleting = true;
+        if (!BACKING_ERROR.has(snap.status) && !reverted) return false;
+        failed = { snap, reverted };
+        return snap.status;
+      },
+      timeoutMessage: `Timed out waiting for the backing volume snapshot ${id} to delete. ${outcome}`,
+    });
+  } catch (err) {
+    if (!(err instanceof TerminalFailureError) || !failed) throw err;
+    const { snap, reverted } = failed;
+    const label = snap.name || id;
+    const reason = await busyReason(id);
+    const cause =
+      reason ??
+      (reverted
+        ? `Backing volume snapshot ${label} has volumes created from it; delete those volumes first.`
+        : `Backing volume snapshot ${label} could not be deleted (${snap.status}).`);
+    throw new Error(`${sentence(cause)} ${outcome}`);
   }
 }
 
@@ -282,83 +398,9 @@ async function busyReason(id: string): Promise<string | undefined> {
 export async function deleteInstanceSnapshotCompound({
   imageId,
   backingSnapshotIds,
-  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
-  maxAttempts = DEFAULT_MAX_ATTEMPTS,
 }: DeleteCompoundArgs): Promise<void> {
-  for (const id of backingSnapshotIds) {
-    // 1. Issue the delete. A 404 means the backing snapshot is already gone
-    //    (deleted out-of-band) — skip it and proceed. Any OTHER synchronous 4xx
-    //    (400 InvalidSnapshot / 403) means nothing was removed — abort before the
-    //    image so the pair never orphans.
-    try {
-      await cinder.deleteSnapshot(id);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        continue;
-      }
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
-        throw new Error(cinder.formatCinderError(err));
-      }
-      throw err;
-    }
-
-    // 2. Poll to a terminal signal. 404 ⇒ deleted, proceed; reverts to
-    //    `available` ⇒ busy/dependent (SnapshotIsBusy) ⇒ abort; error_deleting
-    //    ⇒ abort. Bounded.
-    let deleted = false;
-    // `available` is ambiguous — it is BOTH the initial pre-delete state and the
-    // state Cinder reverts to when RBD can't remove a busy/dependent snapshot
-    // (SnapshotIsBusy). DELETE is async (202): the first poll frequently still
-    // reads `available` before the manager flips the status to `deleting`. So a
-    // revert only counts once we've actually observed `deleting` — otherwise a
-    // normal delete would false-abort on its first poll and orphan nothing but
-    // never delete the image (a false abort on the happy path).
-    let sawDeleting = false;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      let snap: cinder.Snapshot;
-      try {
-        snap = (await cinder.getSnapshot(id)).snapshot;
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          deleted = true;
-          break;
-        }
-        throw err;
-      }
-      if (snap.status === "error" || snap.status === "error_deleting") {
-        const reason = await busyReason(id);
-        throw new Error(
-          reason ??
-            `Backing volume snapshot ${snap.name || id} could not be deleted (${
-              snap.status
-            }).`,
-        );
-      }
-      if (snap.status === "available" && sawDeleting) {
-        // Reverted to `available` after we saw it `deleting` → RBD gave up
-        // (busy/dependent) → abort before the image so the pair never orphans.
-        const reason = await busyReason(id);
-        throw new Error(
-          reason ??
-            `Backing volume snapshot ${
-              snap.name || id
-            } has volumes created from it; delete those volumes first. Nothing was removed.`,
-        );
-      }
-      if (snap.status === "deleting") {
-        sawDeleting = true;
-      }
-      // `deleting` (RBD flatten in progress), the initial `available` (delete not
-      // yet started), or any other transient — keep polling until 404 / revert /
-      // the bound elapses. A snapshot that never transitions hits the bounded
-      // abort below, which is safe (the image is left untouched).
-      await sleep(pollIntervalMs);
-    }
-    if (!deleted) {
-      throw new Error(
-        `Timed out waiting for the backing volume snapshot ${id} to delete. Nothing else was removed.`,
-      );
-    }
+  for (const [index, id] of backingSnapshotIds.entries()) {
+    await deleteBackingSnapshot(id, index);
   }
 
   // 3. Every backing snapshot is gone — safe to remove the image.

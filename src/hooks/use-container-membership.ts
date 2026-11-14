@@ -32,12 +32,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   addContainerSecret,
   removeContainerSecret,
-  formatBarbicanError,
   type BarbicanSecretRef,
 } from "@/lib/openstack/barbican";
 import { opTitle, VERBS, trackOperation, createErrorBody, type Verb } from "@/lib/notifications";
-import { formatFault, parseOpenStackError } from "@/lib/openstack/errors";
-import { ApiError } from "@/lib/api";
+import { formatServiceError } from "@/lib/openstack/errors";
 import { qk } from "@/lib/query-keys";
 
 /** What the toast calls the reference: its name, or the secret's short id when
@@ -108,12 +106,8 @@ export function useContainerMembership(containerId: string): UseContainerMembers
         errorMessage: (err) => {
           // Barbican's own words, verbatim. The RAW fault feeds the caller's
           // inline region; the framed one feeds the toast.
-          const message = formatBarbicanError(err);
-          if (err instanceof ApiError) {
-            opts?.onFault?.(formatFault(parseOpenStackError(err)));
-          } else {
-            opts?.onFault?.(message);
-          }
+          const message = formatServiceError(err);
+          opts?.onFault?.(message);
           return createErrorBody(type, message);
         },
         dropCodeOnOverride: true,

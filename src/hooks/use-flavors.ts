@@ -20,7 +20,7 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { listFlavors, type Flavor } from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
@@ -81,6 +81,22 @@ export function toFlavorRow(f: Flavor, families: FlavorFamily[]): FlavorRow {
   };
 }
 
+/**
+ * The one `GET /flavors/detail` read, keyed `qk.flavors.list`. Shared by every
+ * flavor consumer — the Flavors list, the instance detail's flavor dialog and
+ * the Resize picker (`usePickerFlavors`) — so one request serves them all; each
+ * observer sets its own freshness options on top.
+ */
+export function flavorListQuery(projectId: string | null, region: string | null) {
+  return queryOptions({
+    queryKey: qk.flavors.list(projectId, region),
+    queryFn: async (): Promise<Flavor[]> => {
+      const res = await listFlavors();
+      return res.flavors ?? [];
+    },
+  });
+}
+
 export interface UseFlavorListResult {
   rows: FlavorRow[];
   isLoading: boolean;
@@ -112,14 +128,10 @@ export function useFlavorList(
   const families = useMemo<FlavorFamily[]>(() => familiesData ?? [], [familiesData]);
 
   const query = useQuery({
-    queryKey: qk.flavors.list(projectId, region),
+    ...flavorListQuery(projectId, region),
     enabled: projectId != null,
     refetchOnMount: "always",
     refetchInterval: autoRefetch(autoRefreshMs),
-    queryFn: async (): Promise<Flavor[]> => {
-      const res = await listFlavors();
-      return res.flavors ?? [];
-    },
   });
 
   const rows = useMemo(

@@ -3,31 +3,19 @@
  *
  * Same-origin, through `apiFetch` so cookie mode and 401 sign-out behave like
  * every other call. The route reads the token from the HttpOnly cookie itself. The endpoint answers faults
- * as `{ error: string }`, a flat shape `parseOpenStackError` does not read, so
- * `feedbackFault` lifts it here and `sendFeedback` rethrows a plain Error the
- * notification layer renders verbatim.
+ * as `{ error: string }`, which the canonical parser reads, and `sendFeedback`
+ * rethrows a plain Error the notification layer renders verbatim.
  */
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import type { FeedbackRequest } from "@/lib/feedback-contract";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 
 export type { FeedbackRequest };
 
 const GENERIC_FAULT = "Please try again.";
 
 export function feedbackFault(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.body) {
-      try {
-        const parsed = JSON.parse(err.body) as { error?: unknown };
-        if (typeof parsed.error === "string" && parsed.error.trim()) return parsed.error.trim();
-      } catch {
-        // not JSON — fall through to the ApiError's own message
-      }
-    }
-    return err.message;
-  }
-  if (err instanceof Error && err.message.trim()) return err.message.trim();
-  return GENERIC_FAULT;
+  return parseOpenStackError(err, GENERIC_FAULT).message;
 }
 
 export async function fetchFeedbackAvailability(): Promise<boolean> {

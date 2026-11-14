@@ -12,7 +12,7 @@
  *
  * NONE of these use the REPLACE-all `PUT /volumes/{id}/metadata` (which would wipe
  * every other pair). Every mutation is a tracked Sonner toast (pending → success |
- * error, Cinder fault surfaced VERBATIM via `formatCinderError`) and invalidates
+ * error, Cinder fault surfaced VERBATIM via `formatServiceError`) and invalidates
  * the volume-detail query tree so `view.metadata` reflects the change — mirroring
  * `useImageDetailActions`' add/edit/removeProperty.
  */
@@ -20,6 +20,7 @@
 import * as cinder from "@/lib/openstack/cinder";
 import { propertyTitle, useTrackedMutation, VERBS } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 const TYPE = "volumes";
 // Invalidated on each terminal success so the detail read refetches and the
@@ -58,7 +59,7 @@ export function useVolumeMetadataActions(
     messages: {
       pending: ({ key }) => propertyTitle("pending", { verb: VERBS.update, property: key, type: TYPE, name: volumeName }),
       success: (_d, { key }) => propertyTitle("success", { verb: VERBS.update, property: key, type: TYPE, name: volumeName }),
-      error: (err) => cinder.formatCinderError(err),
+      error: (err) => formatServiceError(err),
       failure: (_e, { key }) => propertyTitle("error", { verb: VERBS.update, property: key, type: TYPE, name: volumeName }),
     },
     resource: { type: TYPE, id: volumeId, name: volumeName },
@@ -71,7 +72,7 @@ export function useVolumeMetadataActions(
     messages: {
       pending: ({ key }) => propertyTitle("pending", { verb: VERBS.edit, property: key, type: TYPE, name: volumeName }),
       success: (_d, { key }) => propertyTitle("success", { verb: VERBS.edit, property: key, type: TYPE, name: volumeName }),
-      error: (err) => cinder.formatCinderError(err),
+      error: (err) => formatServiceError(err),
       failure: (_e, { key }) => propertyTitle("error", { verb: VERBS.edit, property: key, type: TYPE, name: volumeName }),
     },
     resource: { type: TYPE, id: volumeId, name: volumeName },
@@ -84,7 +85,7 @@ export function useVolumeMetadataActions(
     messages: {
       pending: (key) => propertyTitle("pending", { verb: VERBS.remove, property: key, type: TYPE, name: volumeName }),
       success: (_d, key) => propertyTitle("success", { verb: VERBS.remove, property: key, type: TYPE, name: volumeName }),
-      error: (err) => cinder.formatCinderError(err),
+      error: (err) => formatServiceError(err),
       failure: (_e, key) => propertyTitle("error", { verb: VERBS.remove, property: key, type: TYPE, name: volumeName }),
     },
     resource: { type: TYPE, id: volumeId, name: volumeName },

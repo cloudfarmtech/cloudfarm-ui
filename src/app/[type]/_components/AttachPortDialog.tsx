@@ -8,7 +8,7 @@
  * TWO valid targets ONLY — Instance and Router. There is no operation to attach an
  * existing port to an already-created load balancer, so that target is not offered.
  *
- *   Instance target → picker reads Nova `GET /servers/detail` (id + name).
+ *   Instance target → picker reads Nova `GET /servers` (id + name).
  *   Router   target → picker reuses the existing `useRouterList` (Neutron routers).
  *
  * Each picker carries its own loading / empty / error via the dialog's canonical

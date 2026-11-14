@@ -27,7 +27,7 @@
  * Lock/unlock are synchronous (no status transition) — call + refetch, no poll.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api";
@@ -41,6 +41,7 @@ import {
   TerminalFailureError,
   type Verb,
 } from "@/lib/notifications";
+import { invalidateServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 
 // Re-exported: `use-server-actions.test.tsx` imports `TerminalFailureError`
@@ -183,7 +184,7 @@ const DEFAULT_FAULT_MESSAGE = "The instance entered an error state.";
  *    `fail(opId, err.message)`), so it is pinned rather than left to
  *    `pollUntilReady`'s generic default.
  */
-export async function pollUntil(id: string, terminal: Terminal, signal?: AbortSignal): Promise<void> {
+export async function pollUntil(id: string, terminal: Terminal): Promise<void> {
   if (terminal.kind === "sync") return;
   await pollUntilReady({
     fetch: async () => (await nova.getServer(id)).server,
@@ -191,7 +192,6 @@ export async function pollUntil(id: string, terminal: Terminal, signal?: AbortSi
     isTerminalFailure: (server) => serverFault(server),
     isGoneSuccess: (err) => isGone(err),
     timeoutMessage: "Timed out waiting for the instance to settle (10 minutes).",
-    signal,
   });
 }
 
@@ -231,7 +231,6 @@ export function useServerActions(
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<LifecycleAction | null>(null);
   const [error, setError] = useState<ServerActionError | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   const name = displayName?.trim() || id;
 
@@ -239,7 +238,7 @@ export function useServerActions(
     // Each dispatched action ALSO drives one global tracked toast (low-level
     // store): pending ("Stopping web-prod-01") → processing (the existing poll)
     // → success ("web-prod-01 stopped") | error (the surfaced Nova fault). This
-    // runs ALONGSIDE the optimistic transitioning badge + abort below.
+    // runs ALONGSIDE the optimistic transitioning badge.
     mutationFn: async (action: LifecycleAction) => {
       const spec = SPECS[action];
       const copy = lifecycleMessages(action, name);
@@ -248,7 +247,6 @@ export function useServerActions(
         title: copy.pending,
         resource: { type: "instance", id, name },
       });
-      abortRef.current = new AbortController();
       await settleOperation(store, opId, {
         run: () => spec.call(id),
         // sync actions (lock/unlock) have no poll → settleOperation skips
@@ -268,7 +266,7 @@ export function useServerActions(
           spec.terminal.kind === "sync"
             ? undefined
             : async () => {
-                await pollUntil(id, spec.terminal, abortRef.current!.signal);
+                await pollUntil(id, spec.terminal);
                 void queryClient.invalidateQueries({ queryKey: qk.serverDetail.all });
               },
         successTitle: copy.success,
@@ -282,6 +280,7 @@ export function useServerActions(
     },
     onSuccess: (action) => {
       if (action === "delete") {
+        void invalidateServerDirectory(queryClient);
         onDeleted?.();
         return;
       }

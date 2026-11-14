@@ -52,7 +52,7 @@ const VERSION: Record<ServiceName, string> = {
   // the version (`generate_nginx.py` collapses the whole `/v1.0/%(tenant_id)s`
   // catalog suffix to the service root). `serviceBase("trove")` therefore
   // returns the version-only base; callers MUST append the project id
-  // themselves — use `troveBase()` in `trove.ts`, never `serviceBase("trove")`
+  // themselves — use `troveBase()` below, never `serviceBase("trove")`
   // directly. Omitting the project segment doesn't 404, it 403s (Trove parses
   // the next path token as the tenant id and the policy check denies it).
   trove: "v1.0",
@@ -61,8 +61,8 @@ const VERSION: Record<ServiceName, string> = {
   // (skyline_apiserver/config/openstack.py service_mapping), so the proxied
   // base is /api/openstack/<region>/swift.
   //
-  // The SECOND service, after Trove, whose base is not just `${catalog}/
-  // ${version}`: every Swift path is `/v1/AUTH_{project_id}/...`. The catalog
+  // Like Trove, the base is not just `${catalog}/${version}`: every Swift path
+  // is `/v1/AUTH_{project_id}/...`. The catalog
   // endpoint is templated (`.../swift/v1/AUTH_%(tenant_id)s`), so
   // `generate_nginx.py` strips BOTH the `AUTH_…` segment and the version
   // (its `*[%$](*_id)s` branch takes `parents[1]`), leaving the proxy rooted at
@@ -73,18 +73,26 @@ const VERSION: Record<ServiceName, string> = {
   // catalog key "barbican" (skyline_apiserver/config/openstack.py
   // service_mapping), so the proxied base is /api/openstack/<region>/barbican.
   //
-  // Back in the ORDINARY family, after Trove and Swift: the catalog endpoint is
-  // the bare service root (e.g. `https://…:9311/v1/`) with no `%(tenant_id)s`
-  // template, so `generate_nginx.py` strips only the version and callers append
-  // it here. There is no project segment anywhere in a Barbican path — the
-  // token's scope alone selects the project. `serviceBase("barbican")` is
-  // therefore the whole story; no `barbicanBase()` helper exists or is needed.
-  //
-  // OPTIONAL service, like Swift: probe `hasService("barbican")` before calling
-  // this on a render path, so a region without a key manager gets the
-  // non-retryable `unavailable` state instead of a retry that cannot succeed.
+  // The catalog endpoint is the bare service root (e.g. `https://…:9311/v1/`)
+  // with no `%(tenant_id)s` template, so `generate_nginx.py` strips only the
+  // version and callers append it here. No Barbican path carries a project
+  // segment — the token's scope alone selects the project — so
+  // `serviceBase("barbican")` is the complete base. Barbican is an optional
+  // service (see `hasService()`).
   barbican: "v1",
-} as const;
+};
+
+/**
+ * The active project id from the stored session. Throws when there is no
+ * project-scoped session; `label` names the service in the message.
+ */
+function requireProjectId(label: string): string {
+  const projectId = getSession()?.project.id;
+  if (!projectId) {
+    throw new Error(`No active project — ${label} requires a project-scoped session.`);
+  }
+  return projectId;
+}
 
 /**
  * Return the versioned base URL for an OpenStack service.
@@ -114,11 +122,13 @@ export function serviceBase(svc: ServiceName): string {
 /**
  * Is this service deployed in the current region?
  *
- * The explicit catalog probe a list screen needs before it may claim the
- * ratified non-retryable `unavailable` state. `serviceBase()`/`troveBase()`
- * throw the same code-less Error for an absent service AND for a session with
- * no active project, so branching on the error's shape tells the two apart by
- * luck; this reads the catalog directly and answers only the first question.
+ * The catalog probe a list screen needs before it shows the non-retryable
+ * `unavailable` state. `serviceBase()`/`troveBase()` throw the same code-less
+ * Error for an absent service AND for a session with no active project, so the
+ * error's shape cannot tell the two apart; this reads the catalog directly and
+ * answers only the first question. Probe it before calling the base helpers of
+ * an optional service (Swift, Barbican) on a render path, so a region without
+ * the service gets `unavailable` instead of a retry that cannot succeed.
  *
  * `false` means the catalog loaded and has no entry for `svc`. An unloaded
  * catalog (not authenticated yet) also returns `false`, so callers pair this
@@ -140,10 +150,7 @@ export function hasService(svc: ServiceName): boolean {
  * bug, not a recoverable state.
  */
 export function troveBase(): string {
-  const projectId = getSession()?.project.id;
-  if (!projectId) {
-    throw new Error("No active project — Trove requires a project-scoped session.");
-  }
+  const projectId = requireProjectId("Trove");
   return `${serviceBase("trove")}/${projectId}`;
 }
 
@@ -157,16 +164,9 @@ export function troveBase(): string {
  *
  * Throws when the catalog has no `swift` entry (same contract as
  * `serviceBase()`) or when there is no active session/project. Object storage
- * is an OPTIONAL service — probe `hasService("swift")` before calling this on a
- * render path, so an undeployed region gets the non-retryable `unavailable`
- * state instead of a retry that cannot succeed.
+ * is an optional service (see `hasService()`).
  */
 export function swiftBase(): string {
-  const projectId = getSession()?.project.id;
-  if (!projectId) {
-    throw new Error(
-      "No active project — object storage requires a project-scoped session.",
-    );
-  }
+  const projectId = requireProjectId("object storage");
   return `${serviceBase("swift")}/AUTH_${projectId}`;
 }

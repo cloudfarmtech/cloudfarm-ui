@@ -241,6 +241,10 @@ describe("confirmVerbLabel (confirm-button label)", () => {
   it("bulk → '<Verb> <count>'", () => {
     expect(confirmVerbLabel(VERBS.delete, 3)).toBe("Delete 3");
   });
+  it("a dismiss-word verb carries its type and keeps acronyms", () => {
+    expect(confirmVerbLabel(VERBS.stop, 1, "servers")).toBe("Stop instance");
+    expect(confirmVerbLabel(VERBS.cancel, 1, "floating-ips")).toBe("Cancel floating IP");
+  });
 });
 
 describe("MENU_HINT_SHORT (lowercase fragments)", () => {
@@ -268,6 +272,9 @@ describe("nothingDeletableTitle (bulk-delete 'nothing eligible')", () => {
     expect(nothingDeletableTitle(2, "security-groups")).toBe("Couldn’t delete 2 security groups");
     expect(nothingDeletableTitle(1, "images")).toBe("Couldn’t delete 1 image");
     expect(nothingDeletableTitle(4, "routers")).toBe("Couldn’t delete 4 routers");
+  });
+  it("keeps acronyms in the lowercased type noun", () => {
+    expect(nothingDeletableTitle(2, "floating-ips")).toBe("Couldn’t delete 2 floating IPs");
   });
 });
 

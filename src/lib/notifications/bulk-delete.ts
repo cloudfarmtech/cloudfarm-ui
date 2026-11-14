@@ -59,19 +59,27 @@ async function fanOut<T>(
   const outcomes = await runPool(targets, async (target) => {
     try {
       await deleteOne(target);
-      return { target, error: null as string | null };
+      return { target, error: null };
     } catch (err) {
       return { target, error: fault(err) };
     }
   });
 
   const deleted: T[] = [];
-  const failed: Array<{ target: T; error: string }> = [];
+  const failed: FanOut<T>["failed"] = [];
   for (const o of outcomes) {
     if (o.error == null) deleted.push(o.target);
-    else failed.push({ target: o.target, error: o.error });
+    else failed.push(o);
   }
   return { deleted, failed };
+}
+
+/**
+ * The Retry a failed `runBulkDelete` offers. Built outside it so the toast's
+ * handler holds only the rows to retry and the config, not the whole selection.
+ */
+function retryAction(rows: BulkDeleteTarget[], config: BulkDeleteConfig) {
+  return { label: "Retry", onClick: () => void runBulkDelete(rows, config) };
 }
 
 export interface BulkDeleteConfig {
@@ -121,14 +129,10 @@ export async function runBulkDelete(
     resolve: ({ deleted, failed }): BulkTerminal => {
       const nDone = deleted.length;
       const nFail = failed.length;
-      const retry = {
-        label: "Retry",
-        onClick: () =>
-          void runBulkDelete(
-            failed.map((f) => ({ id: f.target.id, name: f.target.name })),
-            config,
-          ),
-      };
+      const retry = retryAction(
+        failed.map((f) => ({ id: f.target.id, name: f.target.name })),
+        config,
+      );
 
       if (single) {
         return nFail === 0
@@ -198,11 +202,12 @@ export async function runConfirmedBulkDelete<T>(
   const { type, label, deleteOne, fault, plural, describe, invalidate } = config;
   const count = targets.length;
   const single = count === 1 ? targets[0] : null;
+  const name = single ? label(single) : "";
   const verb = VERBS.delete;
 
   await trackBulkOperation({
     title: single
-      ? opTitle("pending", { verb, type, name: label(single) })
+      ? opTitle("pending", { verb, type, name })
       : bulkTitle("pending", { verb, count, type }),
     description: describe?.(count, single),
     resource: { type },
@@ -218,13 +223,13 @@ export async function runConfirmedBulkDelete<T>(
         return nFail === 0
           ? {
               status: "success",
-              title: opTitle("success", { verb, type, name: label(single) }),
-              description: `${label(single)} was removed.`,
+              title: opTitle("success", { verb, type, name }),
+              description: `${name} was removed.`,
             }
           : {
               status: "error",
               message: failed[0].error,
-              title: opTitle("error", { verb, type, name: label(single) }),
+              title: opTitle("error", { verb, type, name }),
             };
       }
       if (nFail === 0) {

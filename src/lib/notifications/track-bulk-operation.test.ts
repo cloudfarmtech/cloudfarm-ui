@@ -2,6 +2,7 @@
  * @vitest-environment node
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api";
 import type { TrackStore } from "./track-operation";
 import { trackBulkOperation } from "./track-bulk-operation";
 import { useOperationsStore } from "./operations-store";
@@ -71,6 +72,59 @@ describe("trackBulkOperation", () => {
     ).rejects.toThrow("boom");
     expect(store.calls).toEqual(["start", "setProcessing", "fail"]);
     expect(store.failed[0].message).toBe("boom");
+  });
+
+  it("a thrown run() carries the fault code and the caller's error title", async () => {
+    const store = makeStore();
+    const body = JSON.stringify({ error: { message: "Container is locked." } });
+    await expect(
+      trackBulkOperation(
+        {
+          title: "Deleting 500 Objects",
+          errorTitle: "Failed to delete 500 Objects",
+          run: async () => {
+            throw new ApiError("Request failed (409).", 409, "unknown", body);
+          },
+          resolve: () => ({ status: "success" }),
+        },
+        store,
+      ),
+    ).rejects.toThrow();
+    expect(store.failed[0].patch).toEqual({ title: "Failed to delete 500 Objects", errorCode: 409 });
+  });
+
+  it("a throwing afterRun is swallowed: the batch still settles", async () => {
+    const store = makeStore();
+    await trackBulkOperation(
+      {
+        title: "Deleting 2 Volumes",
+        run: async () => 2,
+        afterRun: () => {
+          throw new Error("refresh failed");
+        },
+        resolve: () => ({ status: "success", title: "Deleted 2 Volumes" }),
+      },
+      store,
+    );
+    expect(store.calls).toEqual(["start", "setProcessing", "succeed"]);
+  });
+
+  it("a throwing resolve fails the op instead of leaving it in flight, and rethrows", async () => {
+    const store = makeStore();
+    await expect(
+      trackBulkOperation(
+        {
+          title: "Deleting 2 Volumes",
+          run: async () => 2,
+          resolve: () => {
+            throw new Error("bad result shape");
+          },
+        },
+        store,
+      ),
+    ).rejects.toThrow("bad result shape");
+    expect(store.calls).toEqual(["start", "setProcessing", "fail"]);
+    expect(store.failed[0].message).toBe("bad result shape");
   });
 
   it("resolve → error with an action forwards it onto the fail patch (Retry, mirroring snapshot/backup all-fail)", async () => {

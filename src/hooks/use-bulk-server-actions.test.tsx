@@ -11,7 +11,8 @@
  *
  * PARTIAL mock (importOriginal): the hook builds its `CALLS` map from the real
  * nova exports at load, so we keep every real function and override only
- * `addServerTag`, the one call the `addtag` path fans out.
+ * `addServerTag`, the one call the `addtag` path fans out, and `deleteServer`,
+ * for the server-directory invalidation.
  */
 
 import * as React from "react";
@@ -23,7 +24,11 @@ import { ApiError } from "@/lib/api";
 
 vi.mock("@/lib/openstack/nova", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/openstack/nova")>();
-  return { ...actual, addServerTag: vi.fn(() => Promise.resolve()) };
+  return {
+    ...actual,
+    addServerTag: vi.fn(() => Promise.resolve()),
+    deleteServer: vi.fn(() => Promise.resolve()),
+  };
 });
 
 import * as nova from "@/lib/openstack/nova";
@@ -484,5 +489,29 @@ describe("runAddTag — unknown tags (r.tags undefined) fall through to the serv
     });
     expect(mockAddTag).toHaveBeenCalledTimes(2);
     expect(out[0]).toMatchObject({ outcome: "done", detail: "2 tags added" });
+  });
+});
+
+/* ========================================================================== *
+ * Server directory — a delete changes the set of instances
+ * ========================================================================== */
+
+describe("server directory invalidation", () => {
+  it("a delete invalidates the instance-name directory with the list", async () => {
+    const { run, invalidateSpy } = setup();
+    await act(async () => {
+      await run("delete", [mkRow({ id: "a" })]);
+    });
+    expect(nova.deleteServer).toHaveBeenCalledWith("a", undefined);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["vms", "list"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["server-directory"] });
+  });
+
+  it("an action that keeps every instance leaves the directory alone", async () => {
+    const { run, invalidateSpy } = setup();
+    await act(async () => {
+      await run("addtag", [mkRow({ id: "a" })], { tag: "eu" });
+    });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["server-directory"] });
   });
 });

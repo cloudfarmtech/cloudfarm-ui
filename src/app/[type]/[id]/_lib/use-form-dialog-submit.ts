@@ -25,7 +25,7 @@
 
 import * as React from "react";
 
-import { formatFault, parseOpenStackError } from "@/lib/openstack/errors";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 export interface FormDialogSubmitState {
   /** Wrap the dialog's own submit handler with this. */
@@ -65,7 +65,7 @@ export function useFormDialogSubmit(onClose: () => void, open: boolean): FormDia
         })
         .catch((err: unknown) => {
           setPending(false);
-          setError(formatFault(parseOpenStackError(err)));
+          setError(formatServiceError(err));
         });
     },
     [onClose],

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { ChevronDownIcon, Glyph } from "@/components/icons";
+import { DIALOG_AUTOFOCUS_MARKER } from "@/components/patterns/dialog-focus";
 
 // Searchable single-select: the trigger is a text field; focus/click opens a
 // popover (rendered position:fixed AND portaled to <body> so it escapes both
@@ -109,8 +111,6 @@ export function Combobox({
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  // Hover tint on an option row.
-  const [hovered, setHovered] = React.useState<string | null>(null);
   // The keyboard-highlighted row, held BY VALUE rather than by index: the set
   // of rows changes under it as the query filters, and an index would go on
   // pointing at whatever slid into that slot — or off the end of the list,
@@ -139,24 +139,21 @@ export function Combobox({
         : [{ label: "", options: options as ComboboxOption[] }],
     [options],
   );
-  const flat = React.useMemo(
-    () => groups.reduce<ComboboxOption[]>((a, g) => a.concat(g.options || []), []),
-    [groups],
-  );
+  const flat = React.useMemo(() => groups.flatMap((g) => g.options ?? []), [groups]);
   const selected = flat.find((o) => o.value === value);
-  const shownClosedNode = displayValue != null ? displayValue : selected ? selected.label : "";
-  const shownClosed = typeof shownClosedNode === "string" ? shownClosedNode : String(shownClosedNode ?? "");
+  const shownClosed = String(displayValue ?? selected?.label ?? "");
 
   const measure = () => {
     const el = inputRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
+    const next = { left: r.left, top: r.bottom + 6, width: r.width };
     // Same numbers → same object, so the follow loop below can run every frame
     // without re-rendering anything. React bails out on an identical reference.
     setCoords((prev) =>
-      prev && prev.left === r.left && prev.top === r.bottom + 6 && prev.width === r.width
+      prev && prev.left === next.left && prev.top === next.top && prev.width === next.width
         ? prev
-        : { left: r.left, top: r.bottom + 6, width: r.width },
+        : next,
     );
   };
   // A commit must survive a re-render between mousedown and mouseup, and must not
@@ -174,37 +171,31 @@ export function Combobox({
     setOpen(true);
   };
   const openPanel = () => {
-    if (disabled) return;
     // The debounce belongs to the POINTER/focus path only. A keyboard ArrowDown
     // is a deliberate re-open, so it calls forceOpen and is never swallowed by
     // the cooldown that follows a commit.
-    // eslint-disable-next-line react-hooks/purity -- event-handler-only read, never evaluated during render
     if (Date.now() - committedAt.current < 300) return;
     forceOpen();
   };
+  // Setters only, so the dismiss effect below can call it without listing it.
   const closePanel = () => {
     setOpen(false);
     setQuery("");
     setActiveValue(null);
   };
+  // The one place a value is committed. The timestamp gates the debounce in
+  // `openPanel` above and is written here, atomically with onChange+closePanel,
+  // so every commit path — an option (mousedown, keyboard Enter) and the clear
+  // control, which commits the empty value — carries it.
+  const commitValue = (v: string) => {
+    committedAt.current = Date.now();
+    onChange?.(v);
+    closePanel();
+  };
   const commit = (o: ComboboxOption) => {
-    if (o.disabled) return;
-    // The timestamp gates the debounce in `openPanel` above; it must be written
-    // here, atomically with onChange+closePanel, so every commit path
-    // (mousedown, keyboard-Enter, any future call site) carries it — never
-    // duplicated at each call site.
-    // eslint-disable-next-line react-hooks/purity -- event-handler-only write, never read during render
-    committedAt.current = Date.now();
-    if (onChange) onChange(o.value);
-    closePanel();
+    if (!o.disabled) commitValue(o.value);
   };
-  const clear = () => {
-    // Same debounce write as `commit` — clearing is a commit of the empty value,
-    // and without it the focus that follows re-opens the panel it just closed.
-    committedAt.current = Date.now();
-    if (onChange) onChange("");
-    closePanel();
-  };
+  const clear = () => commitValue("");
   const showClear = clearable && !disabled && !open && value != null && value !== "";
 
   React.useEffect(() => {
@@ -225,8 +216,7 @@ export function Combobox({
     // e2e/database-configurations-detail.spec.ts).
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (wrapRef.current && wrapRef.current.contains(t)) return;
-      if (listRef.current && listRef.current.contains(t)) return;
+      if (wrapRef.current?.contains(t) || listRef.current?.contains(t)) return;
       closePanel();
     };
     // The popover is position:fixed at coords measured on open, so a PAGE scroll
@@ -235,7 +225,7 @@ export function Combobox({
     // scroll (overflowY:auto) — ignore those so the list stays open while scrolled.
     const onScroll = (e: Event) => {
       const t = e.target as Node | null;
-      if (listRef.current && t && listRef.current.contains(t)) return;
+      if (t && listRef.current?.contains(t)) return;
       closePanel();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -243,13 +233,13 @@ export function Combobox({
     };
 
     // The input's on-screen box is not fixed for the life of the panel. A dialog
-    // ANIMATES open (src/components/ui/dialog.tsx) — it grows from nothing — and
-    // a combobox that takes the dialog's opening focus opens its panel on the
-    // animation's FIRST frame, measuring a trigger that is scaled to a few
-    // pixels. Measured once, the popover would then sit at those coordinates,
-    // ten pixels wide, for as long as it stayed open. So follow the trigger for
-    // the panel's whole life instead. One rect read per frame while a dropdown
-    // is open is nothing, and `measure` only re-renders when a number moved.
+    // ANIMATES open (src/components/ui/dialog.tsx) — it grows from nothing — so
+    // a panel opened during that animation measures a trigger scaled to a few
+    // pixels; and a centred dialog re-centres, moving the trigger, whenever its
+    // content changes height. Measured once, the popover would stay at stale
+    // coordinates for as long as it stayed open. So it follows the trigger for
+    // the panel's whole life. One rect read per frame while a dropdown is open
+    // is nothing, and `measure` only re-renders when a number moved.
     let following = requestAnimationFrame(function follow() {
       measure();
       following = requestAnimationFrame(follow);
@@ -309,24 +299,23 @@ export function Combobox({
   }, [open, coords]);
 
   const q = query.trim().toLowerCase();
+  const has = (s: unknown) => String(s).toLowerCase().includes(q);
   const match = (o: ComboboxOption) =>
     !q ||
-    String(o.label).toLowerCase().indexOf(q) !== -1 ||
-    String(o.value).toLowerCase().indexOf(q) !== -1 ||
-    (o.searchText != null
-      ? o.searchText.toLowerCase().indexOf(q) !== -1
-      : o.description != null && String(o.description).toLowerCase().indexOf(q) !== -1);
+    has(o.label) ||
+    has(o.value) ||
+    (o.searchText != null ? has(o.searchText) : o.description != null && has(o.description));
 
   // The rows that are actually on screen, in render order. Option ids, keyboard
   // navigation and aria-activedescendant are all indexes into THIS list, so they
-  // can never name a row the filter has removed.
-  const visibleGroups = groups
-    .map((g) => ({ label: g.label, options: (g.options || []).filter(match) }))
-    .filter((g) => g.options.length > 0);
-  const visible: ComboboxOption[] = visibleGroups.reduce<ComboboxOption[]>(
-    (a, g) => a.concat(g.options),
-    [],
-  );
+  // can never name a row the filter has removed. A closed panel shows no rows,
+  // so nothing is filtered or built until it opens.
+  const visibleGroups = open
+    ? groups
+        .map((g) => ({ label: g.label, options: (g.options ?? []).filter(match) }))
+        .filter((g) => g.options.length > 0)
+    : [];
+  const visible = visibleGroups.flatMap((g) => g.options);
 
   // Derived, never stored: an index computed from state that the query may have
   // invalidated would point at a removed node the moment someone typed.
@@ -352,24 +341,17 @@ export function Combobox({
   }, [open, activeIndex]);
 
   const moveActive = (dir: 1 | -1 | "first" | "last") => {
-    const enabled = visible.map((o, i) => ({ o, i })).filter((x) => !x.o.disabled);
+    const enabled = visible.filter((o) => !o.disabled);
     if (!enabled.length) return;
-    if (dir === "first") {
-      setActiveValue(enabled[0].o.value);
-      return;
-    }
-    if (dir === "last") {
-      setActiveValue(enabled[enabled.length - 1].o.value);
-      return;
-    }
-    const cur = enabled.findIndex((x) => x.i === activeIndex);
-    const next =
-      cur < 0
-        ? dir === 1
-          ? 0
-          : enabled.length - 1
-        : Math.min(Math.max(cur + dir, 0), enabled.length - 1);
-    setActiveValue(enabled[next].o.value);
+    const last = enabled.length - 1;
+    // -1 when nothing is active; `activeIndex` only ever names an enabled row.
+    const cur = activeIndex < 0 ? -1 : enabled.indexOf(visible[activeIndex]);
+    let next: number;
+    if (dir === "first") next = 0;
+    else if (dir === "last") next = last;
+    else if (cur < 0) next = dir === 1 ? 0 : last;
+    else next = Math.min(Math.max(cur + dir, 0), last);
+    setActiveValue(enabled[next].value);
   };
 
   const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -404,100 +386,89 @@ export function Combobox({
     if (e.key === "Tab" && open) closePanel();
   };
 
-  let rowIndex = -1;
-  const rows: React.ReactNode[] = [];
-  visibleGroups.forEach((g, gi) => {
-    const optionNodes = g.options.map((o) => {
-      rowIndex += 1;
-      const i = rowIndex;
-      const sel = o.value === value;
-      const active = i === activeIndex;
-      const hot = !o.disabled && (hovered === o.value || active);
-      return (
-        <div
-          key={o.value}
-          id={optionId(i)}
-          role="option"
-          aria-selected={sel}
-          aria-disabled={o.disabled || undefined}
-          data-cf-active={active || undefined}
-          onMouseDown={
-            o.disabled
-              ? undefined
-              : (e) => { e.preventDefault(); commit(o); }
-          }
-          onMouseEnter={() => setHovered(o.value)}
-          onMouseLeave={() => setHovered((h) => (h === o.value ? null : h))}
-          onClick={
-            o.disabled
-              ? undefined
-              : (e) => { if (e.detail === 0) commit(o); }
-          }
+  // Row ids are positions in `visible`, looked up rather than counted, so they
+  // cannot drift from the order keyboard navigation walks.
+  const rowIndexOf = new Map(visible.map((o, i) => [o, i]));
+  const renderOption = (o: ComboboxOption) => {
+    const i = rowIndexOf.get(o)!;
+    const sel = o.value === value;
+    const active = i === activeIndex;
+    return (
+      <div
+        key={o.value}
+        id={optionId(i)}
+        role="option"
+        aria-selected={sel}
+        aria-disabled={o.disabled || undefined}
+        data-cf-active={active || undefined}
+        onMouseDown={
+          o.disabled
+            ? undefined
+            : (e) => { e.preventDefault(); commit(o); }
+        }
+        onClick={(e) => { if (e.detail === 0) commit(o); }}
+        // The row's background — selected tint, hover and keyboard-active
+        // wash — is in field-hover.css, read off the ARIA state above, so
+        // hovering is CSS and never re-renders the list.
+        className="cf-combobox-option"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          width: "100%",
+          textAlign: "left",
+          padding: "8px 12px",
+          border: "none",
+          borderRadius: "var(--radius-sm)",
+          cursor: o.disabled ? "not-allowed" : "pointer",
+          fontFamily: "var(--font-body)",
+        }}
+      >
+        <span
           style={{
+            flex: 1,
             display: "flex",
             alignItems: "center",
-            gap: 10,
-            width: "100%",
-            textAlign: "left",
-            padding: "8px 12px",
-            border: "none",
-            borderRadius: "var(--radius-sm)",
-            background: sel
-              ? "var(--color-info-tint)"
-              : hot
-                ? "var(--color-surface-muted)"
-                : "transparent",
-            cursor: o.disabled ? "not-allowed" : "pointer",
-            fontFamily: "var(--font-body)",
-            transition: "background var(--dur-fast) var(--ease-standard)",
+            justifyContent: "space-between",
+            gap: 16,
+            minWidth: 0,
           }}
         >
           <span
             style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 16,
-              minWidth: 0,
+              fontWeight: sel ? 500 : 400,
+              fontSize: 14,
+              color: o.disabled ? "var(--color-disabled)" : "var(--text-heading)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
             }}
           >
+            {o.label}
+          </span>
+          {o.description != null ? (
             <span
               style={{
-                fontWeight: sel ? 500 : 400,
-                fontSize: 14,
-                color: o.disabled ? "var(--color-disabled)" : "var(--text-heading)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                fontSize: 13,
+                color: o.disabled ? "var(--color-disabled)" : "var(--text-muted)",
+                flexShrink: 0,
               }}
             >
-              {o.label}
+              {o.description}
             </span>
-            {o.description != null ? (
-              <span
-                style={{
-                  fontSize: 13,
-                  color: o.disabled ? "var(--color-disabled)" : "var(--text-muted)",
-                  flexShrink: 0,
-                }}
-              >
-                {o.description}
-              </span>
-            ) : null}
-          </span>
-        </div>
-      );
-    });
+          ) : null}
+        </span>
+      </div>
+    );
+  };
 
-    if (!g.label) {
-      rows.push(...optionNodes);
-      return;
-    }
-    // A listbox owns options and GROUPS of options — a bare heading div among
-    // them is an unallowed child. The heading is drawn for the eye and hidden
-    // from the a11y tree; the group carries the same text as its own name.
-    rows.push(
+  // A listbox owns options and GROUPS of options — a bare heading div among
+  // them is an unallowed child. The heading is drawn for the eye and hidden
+  // from the a11y tree; the group carries the same text as its own name.
+  const rows = visibleGroups.flatMap((g, gi) =>
+    !g.label ? (
+      g.options.map(renderOption)
+    ) : (
       <div key={"g" + gi} role="group" aria-label={g.label}>
         <div
           aria-hidden="true"
@@ -513,10 +484,10 @@ export function Combobox({
         >
           {g.label}
         </div>
-        {optionNodes}
-      </div>,
-    );
-  });
+        {g.options.map(renderOption)}
+      </div>
+    ),
+  );
 
   // The name the popup answers to. A role="listbox" with no accessible name is
   // an axe `aria-input-field-name` violation on its own, so it always gets one:
@@ -592,7 +563,7 @@ export function Combobox({
                   // every open. Any other focus — a real Tab, a click,
                   // refocusing after the panel closes — carries no marker and
                   // opens the list.
-                  if (e.target.dataset.cfDialogAutofocus !== undefined) return;
+                  if (e.target.dataset[DIALOG_AUTOFOCUS_MARKER] !== undefined) return;
                   openPanel();
                 }
               : undefined
@@ -652,18 +623,7 @@ export function Combobox({
               cursor: "pointer",
             }}
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
+            <Glyph name="close" size={14} strokeWidth={1.9} />
           </button>
         ) : null}
         <span
@@ -682,23 +642,10 @@ export function Combobox({
             cursor: disabled ? "not-allowed" : "pointer",
           }}
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {/* Lucide chevron-down — the one chevron-down spelling in the
-                console, drawn for this 24-unit viewBox. */}
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <ChevronDownIcon size={16} strokeWidth={1.7} />
         </span>
       </div>
-      {open && coords && typeof document !== "undefined"
+      {open && coords
         ? createPortal(
             <div
               ref={listRef}

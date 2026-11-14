@@ -24,7 +24,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/lib/openstack/neutron-errors";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { trackOperation, opTitle, VERBS, createErrorBody } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 
@@ -167,8 +167,8 @@ export function useCreateRouterLauncher(): UseCreateRouterResult {
         // failure patch (else the toaster appends it to the body).
         errorMessage: (err) => {
           // The RAW fault feeds the inline banner; the framed one feeds the toast.
-          setCreateError(neutronErrorMessage(err) ?? null);
-          return routerCreateErrorBody(neutronErrorMessage(err) ?? undefined);
+          setCreateError(parseOpenStackError(err, "").message || null);
+          return routerCreateErrorBody(parseOpenStackError(err, "").message);
         },
         dropCodeOnOverride: true,
         onSuccess: () => {

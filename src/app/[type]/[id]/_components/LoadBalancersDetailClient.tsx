@@ -124,6 +124,7 @@ const LISTENER_DELETE_CONSEQUENCE =
 // fed by (as SnapshotsSection / ConsoleSection do in server-detail-sections.tsx).
 export function LoadBalancersDetailScreen({
   view, admin, pageState, sectionStates, session, onBack, onRetry, retry, actions, sgRules,
+  onMemberDialogOpen,
 }: {
   view: LoadBalancerDetailView;
   admin: boolean;
@@ -139,8 +140,15 @@ export function LoadBalancersDetailScreen({
    *  the whole detail query. */
   retry?: { listeners: () => void; stats: () => void };
   actions: ReturnType<typeof useLoadBalancerDetailActions>;
+  /** Called each time the Add/Edit Member dialog opens — re-reads the ports,
+   *  floating IPs and subnets its subnet derivation works from. */
+  onMemberDialogOpen?: () => void;
 }) {
   const [dialog, setDialog] = React.useState<OpenDialog>(null);
+  const memberDialogOpen = dialog?.kind === "member";
+  React.useEffect(() => {
+    if (memberDialogOpen) onMemberDialogOpen?.();
+  }, [memberDialogOpen, onMemberDialogOpen]);
   const [openSections, setOpenSections] = React.useState<string[]>(["overview", "stats", "security", "listeners"]);
   // "collapsed" tree-node ids — default is EXPANDED (this tree IS the
   // management surface, unlike a read-only summary); toggling adds/removes
@@ -1025,7 +1033,8 @@ export function LoadBalancersDetailClient() {
 
   const admin = isAdminRoles(session?.roles);
 
-  const { view, pageState, sectionStates, refetch, retry } = useLoadBalancerDetail(id);
+  const { view, pageState, sectionStates, refetch, retry, refreshMemberSources } =
+    useLoadBalancerDetail(id);
   const activeView = view ?? emptyLoadBalancerDetailView(id);
   const actions = useLoadBalancerDetailActions(activeView);
   // Amphora only: `vip_sg_ids` is empty for OVN, which keeps the query disabled.
@@ -1047,6 +1056,7 @@ export function LoadBalancersDetailClient() {
         session={deriveEditGateSession(session)}
         onRetry={refetch}
         retry={retry}
+        onMemberDialogOpen={refreshMemberSources}
         onBack={() => router.push("/load-balancers")}
         actions={actions}
         sgRules={sgRules}

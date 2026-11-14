@@ -18,7 +18,7 @@
  *  - edit → SYNCHRONOUS 200 (tracked mutation, no poll).
  *  - delete → fan-out one DELETE per id with PARTIAL SUCCESS first-class, through
  *    ONE tracked Sonner operation (no result modal). A Cinder 400 (dependent
- *    volumes/snapshots) is surfaced VERBATIM via `formatCinderError`; the row is
+ *    volumes/snapshots) is surfaced VERBATIM via `formatServiceError`; the row is
  *    kept (the failed delete leaves it) and the error toast offers Retry.
  */
 
@@ -42,6 +42,7 @@ import type { CreateVolumeValues } from "@/app/[type]/_components/CreateVolumeFr
 import type { EditSnapshotValues } from "@/app/[type]/_components/EditSnapshotDialog";
 import type { ConfirmTarget as DeleteTarget } from "@/components/patterns/ConfirmDialog";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError, serviceErrorMessage } from "@/lib/openstack/errors";
 
 const SNAPSHOT_TYPE = "volume-snapshots";
 
@@ -85,7 +86,7 @@ export function startSnapshotCreate(
     errorTitle: opTitle("error", { verb: VERBS.create, type: SNAPSHOT_TYPE, name }),
     // Frame the VERBATIM Cinder fault (or the poll-terminal error-state fault)
     // in the standard create-error voice.
-    errorMessage: (err) => createErrorBody(SNAPSHOT_TYPE, cinder.cinderErrorMessage(err).message),
+    errorMessage: (err) => createErrorBody(SNAPSHOT_TYPE, serviceErrorMessage(err).message),
     dropCodeOnOverride: true,
     onSuccess: () => {
       void getQueryClient().invalidateQueries({ queryKey: qk.snapshots.lists });
@@ -162,7 +163,7 @@ export function useSnapshotEdit() {
       pending: (v) => opTitle("pending", { verb: VERBS.edit, type: SNAPSHOT_TYPE, name: v.name }),
       success: (_d, v) => opTitle("success", { verb: VERBS.edit, type: SNAPSHOT_TYPE, name: v.name }),
       failure: (_e, v) => opTitle("error", { verb: VERBS.edit, type: SNAPSHOT_TYPE, name: v.name }),
-      error: (err) => cinder.formatCinderError(err),
+      error: (err) => formatServiceError(err),
     },
     resource: (v) => ({ type: SNAPSHOT_TYPE, id: v.id, name: v.name }),
     invalidateKeys: [qk.snapshots.lists],
@@ -182,7 +183,7 @@ function runSnapshotDelete(targets: DeleteTarget[], invalidate: () => void): Pro
     type: SNAPSHOT_TYPE,
     deleteOne: (t) => cinder.deleteSnapshot(t.id),
     // Verbatim Cinder fault — e.g. "Snapshot has dependent volumes. (HTTP 400)".
-    fault: (err) => cinder.formatCinderError(err),
+    fault: (err) => formatServiceError(err),
     invalidate,
   });
 }

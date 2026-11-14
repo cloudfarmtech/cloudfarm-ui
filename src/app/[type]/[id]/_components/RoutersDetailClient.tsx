@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { formatFault, parseOpenStackError } from "@/lib/openstack/errors";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 import { BuildingClockIcon, Glyph, RouterGlyph } from "@/components/icons";
 import {
@@ -191,7 +191,7 @@ function RoutersDetailScreen({
     void actions
       .addInterfaceAsync(subnetId)
       .then(() => closeAddInterface())
-      .catch((err) => setIfaceError(formatFault(parseOpenStackError(err))));
+      .catch((err) => setIfaceError(formatServiceError(err)));
   };
 
   const submitAddRoute = (route: RouterStaticRoute) => {
@@ -199,7 +199,7 @@ function RoutersDetailScreen({
     void actions
       .addRouteAsync(route)
       .then(() => closeAddRoute())
-      .catch((err) => setRouteError(formatFault(parseOpenStackError(err))));
+      .catch((err) => setRouteError(formatServiceError(err)));
   };
 
   const onClearGateway = () => {

@@ -21,7 +21,7 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as glance from "@/lib/openstack/glance";
 import * as cinder from "@/lib/openstack/cinder";
@@ -38,6 +38,7 @@ import {
   buildInstanceSnapshotRows,
 } from "@/app/[type]/_components/instance-snapshot-config";
 import type { VolumeServerRef } from "@/app/[type]/[id]/_lib/snapshot-join";
+import { fetchServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 import { transitionRefetch } from "@/lib/transition-refetch";
 
@@ -207,6 +208,7 @@ export function anyCompoundTransitioning(
  */
 export function useInstanceSnapshotList(autoRefreshMs: number | null = null): UseInstanceSnapshotListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: qk.instanceSnapshots.list(projectId, region),
@@ -220,7 +222,7 @@ export function useInstanceSnapshotList(autoRefreshMs: number | null = null): Us
       const [[{ snapshots: images }, { snapshots: cinderSnaps }], servers, volumes] =
         await Promise.all([
           Promise.all([fetchPartitionedImages(), cinder.listSnapshots()]),
-          nova.listServers().then(
+          fetchServerDirectory(queryClient, { projectId, region }).then(
             (r) => r.servers,
             () => [] as Array<Pick<nova.Server, "id" | "name">>,
           ),

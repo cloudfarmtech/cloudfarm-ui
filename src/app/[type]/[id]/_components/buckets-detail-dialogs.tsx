@@ -24,6 +24,7 @@ import { ViewDialog } from "@/components/patterns/ViewDialog";
 import type { DialogSectionItem, DialogSectionProps } from "@/components/patterns/DialogSection";
 import { ProgressRail } from "@/components/ui/progress-rail";
 import type { Transfer } from "@/lib/transfers-store";
+import { s3CodeMessage } from "@/lib/openstack/s3/errors";
 import { RESOLUTION_NOTE, type ConflictResolution } from "./_lib/upload-conflicts";
 import { Glyph } from "@/components/icons";
 import { VERBS } from "@/lib/notifications";
@@ -711,8 +712,9 @@ export function DeleteReportDialog({
           items: failed.map((f) => ({
             name: f.key,
             // The store's own reason, per key. A shared sentence would hide
-            // that one key failed on permissions and another on a lock.
-            note: f.message || f.code,
+            // that one key failed on permissions and another on a lock. A bare
+            // code is a raw API enum, so it reads through the sentence table.
+            note: f.message || s3CodeMessage(f.code) || "The object store refused to delete this object.",
           })),
         },
         {

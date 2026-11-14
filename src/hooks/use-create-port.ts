@@ -30,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/lib/openstack/neutron-errors";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { trackOperation, opTitle, VERBS, createErrorBody } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 import { useScope } from "@/hooks/use-overview";
@@ -206,8 +206,8 @@ export function useCreatePortLauncher(): UseCreatePortResult {
         // fault code from the failure patch.
         errorMessage: (err) => {
           // The RAW fault feeds the inline banner; the framed one feeds the toast.
-          setCreateError(neutronErrorMessage(err) ?? null);
-          return createErrorBody("port", neutronErrorMessage(err) ?? undefined);
+          setCreateError(parseOpenStackError(err, "").message || null);
+          return createErrorBody("port", parseOpenStackError(err, "").message);
         },
         dropCodeOnOverride: true,
       });

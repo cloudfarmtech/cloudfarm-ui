@@ -11,7 +11,7 @@
  *                     bulk-all / partial), verbatim Keystone error on failure
  *
  * PARTIAL mock of @/lib/openstack/keystone (importOriginal): only the three
- * client calls are replaced; the REAL `formatKeystoneError` stays so the
+ * client calls are replaced; the REAL `formatServiceError` stays so the
  * `failed[].error` strings are the genuine verbatim rendering. Session + scope
  * are stubbed so the query enables without a real login. The operations store
  * stays REAL — outcomes are read off its state (mirrors use-keypair-actions.test).
@@ -52,6 +52,7 @@ vi.mock("@/lib/openstack/keystone", async (importOriginal) => {
 
 import * as authModule from "@/lib/auth";
 import * as keystone from "@/lib/openstack/keystone";
+import { formatServiceError } from "@/lib/openstack/errors";
 import { useOperationsStore } from "@/lib/notifications";
 import {
   toAppCredRow,
@@ -216,7 +217,7 @@ describe("useApplicationCredentialActions.create", () => {
       result.current.create({ name: "x", roles: [{ name: "admin" }] }),
     ).rejects.toBe(forbidden);
     // The REAL formatter renders the verbatim Keystone message + code.
-    expect(keystone.formatKeystoneError(forbidden)).toBe(
+    expect(formatServiceError(forbidden)).toBe(
       "You are not authorized to perform the requested action. (HTTP 403)",
     );
   });

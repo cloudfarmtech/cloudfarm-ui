@@ -24,9 +24,8 @@ vi.mock("@/lib/auth", async (importOriginal) => {
 
 import { apiFetch, ApiError } from "@/lib/api";
 import {
-  buildUserNameMap,
   resolveActorName,
-  resolveUserNames,
+  resolveUserName,
   classifyPasswordChangeError,
   createApplicationCredential,
 } from "./keystone";
@@ -48,39 +47,6 @@ const createBodyOf = () =>
       application_credential: Record<string, unknown>;
     }
   ).application_credential;
-
-// ---------------------------------------------------------------------------
-// buildUserNameMap — id→name from a Keystone user list
-// ---------------------------------------------------------------------------
-describe("buildUserNameMap", () => {
-  it("maps each user id to its name", () => {
-    const map = buildUserNameMap([
-      { id: "u1", name: "user.one" },
-      { id: "u2", name: "user.two" },
-    ]);
-    expect(map).toEqual({ u1: "user.one", u2: "user.two" });
-  });
-
-  it("trims whitespace around names", () => {
-    expect(buildUserNameMap([{ id: "u1", name: "  user.one  " }])).toEqual({
-      u1: "user.one",
-    });
-  });
-
-  it("skips users with a missing or blank name (so the id is used instead)", () => {
-    const map = buildUserNameMap([
-      { id: "u1", name: "user.one" },
-      { id: "u2", name: null },
-      { id: "u3", name: "   " },
-      { id: "u4" },
-    ]);
-    expect(map).toEqual({ u1: "user.one" });
-  });
-
-  it("returns an empty map for an empty list", () => {
-    expect(buildUserNameMap([])).toEqual({});
-  });
-});
 
 // ---------------------------------------------------------------------------
 // resolveActorName — known id → name, unknown/failed → raw id fallback
@@ -176,9 +142,9 @@ describe("createApplicationCredential — request body", () => {
 });
 
 // ---------------------------------------------------------------------------
-// resolveUserNames — session-seeded, no admin-only GET /v3/users LIST
+// resolveUserName — session-seeded, no admin-only GET /v3/users LIST
 // ---------------------------------------------------------------------------
-describe("resolveUserNames", () => {
+describe("resolveUserName", () => {
   const LIST_URL = `${IDENTITY_BASE}/users`;
 
   beforeEach(() => {
@@ -192,61 +158,43 @@ describe("resolveUserNames", () => {
   it("resolves the current session user with NO network call — never lists users", async () => {
     mockSession = sessionWith("self-id", "user.one");
 
-    const map = await resolveUserNames(["self-id"]);
-
-    expect(map).toEqual({ "self-id": "user.one" });
-    // The required outcome: no GET /v3/users LIST, and no request at all here.
-    expect(urlsCalled()).not.toContain(LIST_URL);
+    expect(await resolveUserName("self-id")).toBe("user.one");
     expect(mockApiFetch).not.toHaveBeenCalled();
   });
 
-  it("never issues the admin-only GET /v3/users LIST, even for a non-self actor", async () => {
+  it("reads any other id via GET /v3/users/{id}, never the admin-only LIST", async () => {
     mockSession = sessionWith("self-id", "user.one");
-    mockApiFetch.mockResolvedValue({ user: { id: "other-id", name: "user.two" } });
+    mockApiFetch.mockResolvedValue({ user: { id: "other-id", name: "  user.two  " } });
 
-    const map = await resolveUserNames(["self-id", "other-id"]);
-
-    // Self came from the session; the other id via a per-id GET /v3/users/{id}.
-    expect(map).toEqual({ "self-id": "user.one", "other-id": "user.two" });
-    expect(urlsCalled()).not.toContain(LIST_URL);
-    expect(urlsCalled()).toContain(`${IDENTITY_BASE}/users/other-id`);
-  });
-
-  it("does not re-fetch the session user via a per-id read", async () => {
-    mockSession = sessionWith("self-id", "user.one");
-    await resolveUserNames(["self-id"]);
-    // Only ids the session did not resolve are fetched — self is not one of them.
-    expect(mockApiFetch).not.toHaveBeenCalled();
-  });
-
-  it("tolerates per-id failures and still resolves the rest — never rejects", async () => {
-    mockSession = sessionWith("self-id", "user.one");
-    mockApiFetch.mockImplementation(async (url: string) =>
-      url.endsWith("/good-id")
-        ? { user: { id: "good-id", name: "user.two" } }
-        : Promise.reject(new ApiError("Request failed (403).", 403, "auth")),
-    );
-
-    const map = await resolveUserNames(["self-id", "good-id", "forbidden-id"]);
-
-    expect(map).toEqual({ "self-id": "user.one", "good-id": "user.two" });
+    expect(await resolveUserName("other-id")).toBe("user.two");
+    expect(urlsCalled()).toEqual([`${IDENTITY_BASE}/users/other-id`]);
     expect(urlsCalled()).not.toContain(LIST_URL);
   });
 
-  it("falls back to per-id reads for all ids when there is no session (getSession null)", async () => {
-    mockSession = null;
+  it("reads per id when there is no session (getSession null)", async () => {
     mockApiFetch.mockResolvedValue({ user: { id: "a", name: "ada" } });
 
-    const map = await resolveUserNames(["a"]);
-
-    expect(map).toEqual({ a: "ada" });
-    expect(urlsCalled()).not.toContain(LIST_URL);
-    expect(urlsCalled()).toContain(`${IDENTITY_BASE}/users/a`);
+    expect(await resolveUserName("a")).toBe("ada");
+    expect(urlsCalled()).toEqual([`${IDENTITY_BASE}/users/a`]);
   });
 
-  it("returns an empty map for an empty id list without any call", async () => {
-    mockSession = sessionWith("self-id", "user.one");
-    expect(await resolveUserNames([])).toEqual({});
-    expect(mockApiFetch).not.toHaveBeenCalled();
+  it.each([
+    [403, "auth"],
+    [404, "unknown"],
+  ] as const)("settles a %i as unavailable (null) instead of rejecting", async (status, kind) => {
+    mockApiFetch.mockRejectedValue(new ApiError(`Request failed (${status}).`, status, kind));
+    expect(await resolveUserName("other-id")).toBeNull();
+  });
+
+  it("settles a user without a usable name as unavailable", async () => {
+    mockApiFetch.mockResolvedValue({ user: { id: "u3", name: "   " } });
+    expect(await resolveUserName("u3")).toBeNull();
+  });
+
+  it("rejects any other failure so the caller can retry it", async () => {
+    mockApiFetch.mockRejectedValue(
+      new ApiError("The service is temporarily unavailable.", 503, "unavailable"),
+    );
+    await expect(resolveUserName("other-id")).rejects.toBeInstanceOf(ApiError);
   });
 });

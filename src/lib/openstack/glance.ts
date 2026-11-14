@@ -1,7 +1,6 @@
 /**
  * glance.ts — thin typed client for the Glance (Image) v2 API.
  *
- * Only the methods needed by the create flow are implemented (YAGNI).
  * Glance v2 does not use per-service microversion headers — the API version
  * is encoded in the URL (/v2/images).
  */
@@ -128,111 +127,6 @@ export interface GlanceJsonPatchOp {
 export const GLANCE_JSON_PATCH_CONTENT_TYPE =
   "application/openstack-images-v2.1-json-patch";
 
-export interface GlanceImagesResponse {
-  images: GlanceImage[];
-  first?: string;
-  next?: string;
-  schema?: string;
-}
-
-// ---------------------------------------------------------------------------
-// Glance client functions
-// ---------------------------------------------------------------------------
-
-/**
- * List images with status=active (only bootable images are useful in the
- * create flow). Supports optional extra query params for filtering/pagination.
- */
-export async function listImages(
-  params?: Record<string, string>,
-): Promise<GlanceImagesResponse> {
-  const base = serviceBase("glance");
-  const query = new URLSearchParams({ status: "active", ...params }).toString();
-  return apiFetch(`${base}/images?${query}`);
-}
-
-/**
- * List images WITHOUT forcing `status=active`.
- *
- * The instance-detail Snapshots section needs images that may still be
- * `queued` / `saving` (a snapshot just taken is not yet active), so the
- * default `status=active` filter of `listImages` would hide them. Callers pass
- * `{ instance_uuid }` to scope to one instance and filter `image_type` client
- * side (Nova tags snapshots with `image_type=snapshot`).
- */
-export async function listImagesAny(
-  params?: Record<string, string>,
-): Promise<GlanceImagesResponse> {
-  const base = serviceBase("glance");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  return apiFetch(`${base}/images${query}`);
-}
-
-/**
- * Fetch a single image by ID.
- *
- * Glance v2 `GET /v2/images/{image_id}` returns the image object directly
- * (flat JSON, not wrapped in `{ image: ... }`). Used for submit-time
- * re-validation of image status in the create flow.
- */
-export async function getImage(id: string): Promise<GlanceImage> {
-  const base = serviceBase("glance");
-  return apiFetch(`${base}/images/${encodeURIComponent(id)}`);
-}
-
-/**
- * Delete an image. `DELETE /v2/images/{id}` → 204 No Content. Used by the
- * instance-detail Snapshots section to delete an instance snapshot image.
- *
- * A 403 here means the image is `protected` (Glance refuses to delete protected
- * images); the caller maps it to "This snapshot is protected and can't be
- * deleted." The UI also disables the delete control when `protected === true`,
- * so the 403 is the belt-and-braces backstop.
- */
-export async function deleteImage(id: string): Promise<void> {
-  const base = serviceBase("glance");
-  await apiFetch<void>(`${base}/images/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
-}
-
-/**
- * List ALL images visible to the project, following Glance's marker pagination
- * to exhaustion. Does NOT force `status=active` (the list shows every lifecycle
- * state — queued/saving/importing/deactivated/killed/pending_delete — so a
- * snapshot or import in flight is visible). Glance hides `deleted` images by
- * default; the list mapping drops any that slip through anyway.
- *
- * Pagination: Glance returns a page of `images` plus a `next` link when more
- * exist. We page with `?limit=&marker=` using the last image id as the marker
- * (the default sort is created_at desc, id) and stop when `next` is absent or a
- * short page comes back. A page cap bounds the loop so a pathological catalog
- * can never spin forever.
- */
-const IMAGE_PAGE_LIMIT = 100;
-const IMAGE_PAGE_CAP = 50; // ≤ 5000 images — generous for a project view
-
-export async function listAllImages(
-  params?: Record<string, string>,
-): Promise<GlanceImage[]> {
-  const all: GlanceImage[] = [];
-  let marker: string | undefined;
-  for (let page = 0; page < IMAGE_PAGE_CAP; page++) {
-    const query: Record<string, string> = {
-      limit: String(IMAGE_PAGE_LIMIT),
-      ...(marker ? { marker } : {}),
-      ...params,
-    };
-    const res = await listImagesAny(query);
-    const batch = res.images ?? [];
-    all.push(...batch);
-    if (!res.next || batch.length < IMAGE_PAGE_LIMIT) break;
-    marker = batch[batch.length - 1]?.id;
-    if (!marker) break;
-  }
-  return all;
-}
-
 /**
  * Per-tag character ceiling Glance enforces on `/tags`.
  *
@@ -249,20 +143,126 @@ export async function listAllImages(
  */
 export const GLANCE_TAG_MAX = 255;
 
+export interface GlanceImagesResponse {
+  images: GlanceImage[];
+  first?: string;
+  next?: string;
+  schema?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Glance client functions
+// ---------------------------------------------------------------------------
+
+/** Proxied `/images/{id}` URL, or a sub-route under it (`suffix` starts with `/`). */
+function imageUrl(id: string, suffix = ""): string {
+  return `${serviceBase("glance")}/images/${encodeURIComponent(id)}${suffix}`;
+}
+
 /**
- * PATCH an image with a JSON-Patch document (RFC 6902). Used by the list for
- * protect/unprotect:
- *   patchImage(id, [{ op: "replace", path: "/protected", value: true }])
+ * One page of `GET /v2/images` with `params` as the query string, without
+ * forcing `status=active`.
  *
- * Sends Glance's required media type (`application/openstack-images-v2.1-json-patch`);
- * the generic `application/json` is rejected with 415. Returns the updated image.
+ * The instance-detail Snapshots section needs images that may still be
+ * `queued` / `saving` (a snapshot just taken is not yet active), so a
+ * `status=active` filter would hide them. A read that needs every image goes
+ * through `listAllImages`, which pages to exhaustion.
+ */
+export async function listImagesAny(
+  params?: Record<string, string>,
+): Promise<GlanceImagesResponse> {
+  const base = serviceBase("glance");
+  const query = params ? `?${new URLSearchParams(params)}` : "";
+  return apiFetch(`${base}/images${query}`);
+}
+
+/**
+ * Fetch a single image by ID.
+ *
+ * Glance v2 `GET /v2/images/{image_id}` returns the image object directly
+ * (flat JSON, not wrapped in `{ image: ... }`).
+ */
+export async function getImage(id: string): Promise<GlanceImage> {
+  return apiFetch(imageUrl(id));
+}
+
+/**
+ * Delete an image. `DELETE /v2/images/{id}` → 204 No Content.
+ *
+ * A 403 here means the image is `protected` (Glance refuses to delete protected
+ * images). The UI also disables the delete control when `protected === true`,
+ * so the 403 is the belt-and-braces backstop.
+ */
+export async function deleteImage(id: string): Promise<void> {
+  await apiFetch<void>(imageUrl(id), { method: "DELETE" });
+}
+
+const IMAGE_PAGE_LIMIT = 100;
+/** Runaway backstop on the `listAllImages` marker loop, not a product limit:
+ *  at `IMAGE_PAGE_LIMIT` per page it bounds the read at 100,000 images, and
+ *  stops a server whose `next` link never ends from spinning the browser. */
+const IMAGE_PAGE_CAP = 1000;
+
+/**
+ * List ALL images visible to the project, following Glance's marker pagination
+ * to exhaustion. Does NOT force `status=active` (the list shows every lifecycle
+ * state — queued/saving/importing/deactivated/killed/pending_delete — so a
+ * snapshot or import in flight is visible); a caller that wants only bootable
+ * images passes `{ status: "active" }`. Glance hides `deleted` images by
+ * default; the list mapping drops any that slip through anyway.
+ *
+ * Pagination: Glance returns a page of `images` plus a `next` link when more
+ * exist. We page with `?limit=&marker=` using the last image id as the marker
+ * (the default sort is created_at desc, id) and end ONLY when `next` is absent
+ * or a page comes back empty. A short page with `next` is not the end: Glance
+ * clamps `limit` to its `api_limit_max`, which a deployment may set below
+ * `IMAGE_PAGE_LIMIT` (upstream: glance/api/v2/images.py; upstream source; not
+ * observed). Caller `limit` and `marker` are dropped, so the filters
+ * in `params` can never change the loop's own paging.
+ *
+ * Every other way out THROWS rather than returning a list that looks complete
+ * but is not: a page whose last image has no id, a marker that does not
+ * advance, or reaching `IMAGE_PAGE_CAP`.
+ */
+export async function listAllImages(
+  params?: Record<string, string>,
+): Promise<GlanceImage[]> {
+  const filters = Object.fromEntries(
+    Object.entries(params ?? {}).filter(([key]) => key !== "limit" && key !== "marker"),
+  );
+  const all: GlanceImage[] = [];
+  let marker: string | undefined;
+  for (let page = 0; page < IMAGE_PAGE_CAP; page++) {
+    const res = await listImagesAny({
+      ...filters,
+      limit: String(IMAGE_PAGE_LIMIT),
+      ...(marker ? { marker } : {}),
+    });
+    const batch = res.images ?? [];
+    all.push(...batch);
+    if (!res.next || batch.length === 0) return all;
+    const nextMarker = batch[batch.length - 1]?.id;
+    if (!nextMarker) {
+      throw new Error("Couldn’t list every image: a page ended without an image ID.");
+    }
+    // A marker that does not advance would re-request the same page.
+    if (nextMarker === marker) {
+      throw new Error("Couldn’t list every image: the next page repeated the previous one.");
+    }
+    marker = nextMarker;
+  }
+  throw new Error(`Couldn’t list every image: stopped after ${IMAGE_PAGE_CAP} pages.`);
+}
+
+/**
+ * PATCH an image with an RFC-6902 JSON-Patch document, sent with
+ * `GLANCE_JSON_PATCH_CONTENT_TYPE`. Returns the updated image.
  */
 export async function patchImage(
   id: string,
   ops: GlanceJsonPatchOp[],
 ): Promise<GlanceImage> {
-  const base = serviceBase("glance");
-  return apiFetch<GlanceImage>(`${base}/images/${encodeURIComponent(id)}`, {
+  return apiFetch<GlanceImage>(imageUrl(id), {
     method: "PATCH",
     headers: { "Content-Type": GLANCE_JSON_PATCH_CONTENT_TYPE },
     body: JSON.stringify(ops),
@@ -277,16 +277,20 @@ export async function setImageProtected(
   return patchImage(id, [{ op: "replace", path: "/protected", value }]);
 }
 
+/** `POST /v2/images/{id}/actions/{action}` → 204, no body. */
+async function postImageAction(
+  id: string,
+  action: "deactivate" | "reactivate",
+): Promise<void> {
+  await apiFetch<void>(imageUrl(id, `/actions/${action}`), { method: "POST" });
+}
+
 /**
  * Deactivate an image (admin-only): `POST /v2/images/{id}/actions/deactivate`
  * → 204. A deactivated image stays listed but is not bootable/downloadable.
  */
 export async function deactivateImage(id: string): Promise<void> {
-  const base = serviceBase("glance");
-  await apiFetch<void>(
-    `${base}/images/${encodeURIComponent(id)}/actions/deactivate`,
-    { method: "POST" },
-  );
+  await postImageAction(id, "deactivate");
 }
 
 /**
@@ -294,11 +298,7 @@ export async function deactivateImage(id: string): Promise<void> {
  * `POST /v2/images/{id}/actions/reactivate` → 204.
  */
 export async function reactivateImage(id: string): Promise<void> {
-  const base = serviceBase("glance");
-  await apiFetch<void>(
-    `${base}/images/${encodeURIComponent(id)}/actions/reactivate`,
-    { method: "POST" },
-  );
+  await postImageAction(id, "reactivate");
 }
 
 // ---------------------------------------------------------------------------
@@ -339,15 +339,6 @@ export async function getImportInfo(): Promise<GlanceImportInfo> {
  */
 export interface CreateImageBody {
   name: string;
-  /**
-   * Glance's own schema types both as `enum (null)` — Nova POPS them on both
-   * snapshot paths. They survive in practice because `nova/image/glance.py`'s
-   * force-activate branch re-sets `raw`/`bare` on a zero-size image, so a
-   * snapshot always comes back with them; the non-optional typing records that
-   * observed behaviour, not an API guarantee. On a BFV snapshot the pair is a
-   * Nova workaround artifact over a 0-byte manifest, never a fact about the
-   * snapshot — the Instance-Snapshots View deliberately suppresses it there.
-   */
   disk_format: string;
   container_format: string;
   visibility?: "public" | "private" | "shared" | "community";
@@ -392,8 +383,7 @@ export async function importImage(
   id: string,
   method: GlanceImportMethod,
 ): Promise<void> {
-  const base = serviceBase("glance");
-  await apiFetch<void>(`${base}/images/${encodeURIComponent(id)}/import`, {
+  await apiFetch<void>(imageUrl(id, "/import"), {
     method: "POST",
     body: JSON.stringify({ method }),
   });
@@ -432,6 +422,19 @@ export function imageDataUrl(id: string, leaf: "stage" | "file"): string {
     : `${base}${path}`;
 }
 
+/** `PUT` raw image bytes to one of the two data writes → 204. */
+async function putImageData(
+  id: string,
+  leaf: "stage" | "file",
+  file: Blob,
+): Promise<void> {
+  await apiFetch<void>(imageDataUrl(id, leaf), {
+    method: "PUT",
+    headers: { "Content-Type": GLANCE_OCTET_STREAM_CONTENT_TYPE },
+    body: file,
+  });
+}
+
 /**
  * Legacy direct data upload: `PUT /v2/images/{id}/file` with the File as the RAW
  * octet-stream body → 204. Honest no-resume: a dropped connection restarts the
@@ -439,11 +442,7 @@ export function imageDataUrl(id: string, leaf: "stage" | "file"): string {
  * `fetch`). Used when `glance-direct` is NOT an enabled import method.
  */
 export async function uploadImageFile(id: string, file: Blob): Promise<void> {
-  await apiFetch<void>(imageDataUrl(id, "file"), {
-    method: "PUT",
-    headers: { "Content-Type": GLANCE_OCTET_STREAM_CONTENT_TYPE },
-    body: file,
-  });
+  await putImageData(id, "file", file);
 }
 
 /**
@@ -453,11 +452,7 @@ export async function uploadImageFile(id: string, file: Blob): Promise<void> {
  * staged data into the image store. Same no-resume caveat as `uploadImageFile`.
  */
 export async function stageImageFile(id: string, file: Blob): Promise<void> {
-  await apiFetch<void>(imageDataUrl(id, "stage"), {
-    method: "PUT",
-    headers: { "Content-Type": GLANCE_OCTET_STREAM_CONTENT_TYPE },
-    body: file,
-  });
+  await putImageData(id, "stage", file);
 }
 
 // ---------------------------------------------------------------------------
@@ -506,6 +501,5 @@ export interface GlanceImageTasksResponse {
 export async function listImageTasks(
   id: string,
 ): Promise<GlanceImageTasksResponse> {
-  const base = serviceBase("glance");
-  return apiFetch(`${base}/images/${encodeURIComponent(id)}/tasks`);
+  return apiFetch(imageUrl(id, "/tasks"));
 }

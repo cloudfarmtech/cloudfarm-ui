@@ -49,6 +49,7 @@ import {
   bytesToGb,
 } from "./use-server-detail";
 import type { Subnet } from "@/lib/openstack/neutron";
+import { backingDiskLabels } from "@/lib/openstack/instance-snapshot";
 
 const DASH = "—";
 
@@ -750,6 +751,26 @@ describe("mapSnapshotRows — compound selection + representation", () => {
       [],
     );
     expect(row.status).toBe("backing-missing");
+  });
+
+  it("carries each backing disk's bootIndex from the bdm, so the disks label as Root Disk / Data Disk", () => {
+    // The data disk comes FIRST in the bdm: only boot_index says which is root.
+    const bdm = JSON.stringify([
+      { boot_index: -1, source_type: "snapshot", snapshot_id: "data", delete_on_termination: false },
+      { boot_index: 0, source_type: "snapshot", snapshot_id: "root", delete_on_termination: true },
+    ]);
+    const [row] = mapSnapshotRows(
+      [glanceImg({ id: "bfv", image_type: undefined, block_device_mapping: bdm })],
+      [
+        { id: "data", status: "available", size: 10 } as never,
+        { id: "root", status: "available", size: 20 } as never,
+      ],
+    );
+    expect(row.backing.map((b) => [b.id, b.bootIndex, b.deleteOnTermination])).toEqual([
+      ["data", -1, false],
+      ["root", 0, true],
+    ]);
+    expect(backingDiskLabels(row.backing)).toEqual(["Data Disk 1", "Root Disk"]);
   });
 
   it("maps an image-backed snapshot's size to GB, falls back to the id when unnamed, and derives 'available' from active", () => {

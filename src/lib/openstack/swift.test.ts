@@ -1,5 +1,5 @@
 /**
- * @vitest-environment node
+ * @vitest-environment jsdom
  */
 /**
  * swift.test.ts — unit tests for the object-storage transport.
@@ -37,15 +37,12 @@ vi.mock("@/lib/openstack/catalog", () => ({
 }));
 
 import { apiFetch, apiRequest, ApiError } from "@/lib/api";
+import { BUCKET_NOT_EMPTY } from "@/lib/openstack/s3/errors";
 import {
-  BUCKET_NOT_EMPTY,
   BULK_DELETE_LIMIT,
   PUBLIC_READ_ACL,
   bulkDeleteObjects,
-  createFolder,
-  deleteObject,
   listObjects,
-  objectPath,
   bucketMeta,
   bucketPath,
   createBucket,
@@ -148,12 +145,24 @@ describe("listBuckets", () => {
     expect(second.get("marker")).toBe("b-09999");
   });
 
-  it("stops at the page cap so a mocked endless listing cannot hang", async () => {
+  it("THROWS at the page cap rather than returning a short list that looks complete", async () => {
     const full = Array.from({ length: 10000 }, (_, i) => container(`b-${i}`));
     mockApiFetch.mockResolvedValue(full as never);
 
-    await listBuckets({ maxPages: 3 });
+    await expect(listBuckets({ maxPages: 3 })).rejects.toThrow(
+      "Couldn’t list every bucket: stopped after 3 pages.",
+    );
     expect(mockApiFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not throw when the last allowed page is also the last real page", async () => {
+    const full = Array.from({ length: 10000 }, (_, i) => container(`b-${i}`));
+    mockApiFetch
+      .mockResolvedValueOnce(full as never)
+      .mockResolvedValueOnce(full as never)
+      .mockResolvedValueOnce([container("z-tail")] as never);
+
+    await expect(listBuckets({ maxPages: 3 })).resolves.toHaveLength(20001);
   });
 });
 
@@ -394,6 +403,10 @@ describe("deleteBucket", () => {
 // has to name rather than retry. The mapping keys off the STATUS because RGW
 // serializes that same 409 three different ways.
 describe("formatBucketDeleteError", () => {
+  it("names the way out of a non-empty bucket", () => {
+    expect(BUCKET_NOT_EMPTY).toBe("The bucket still has objects in it. Delete them first.");
+  });
+
   it.each([
     ["Swift plain text", "Conflict"],
     ["S3 JSON", '{"Code":"BucketNotEmpty"}'],
@@ -431,8 +444,8 @@ describe("setBucketPublic", () => {
 /* --------------------------------- errors ---------------------------------- */
 
 describe("formatSwiftError", () => {
-  // Shape 1: the S3 JSON envelope. `parseOpenStackError` looks for a NESTED
-  // `{ key: { message } }`, so a flat string `Code` matches nothing there.
+  // Shape 1: the S3 JSON envelope. A flat string `Code` is a raw enum, so it
+  // is rendered through the S3 lane's sentence table.
   it("maps an S3-style JSON Code to a sentence", () => {
     const err = new ApiError("Request failed (409).", 409, "unknown", '{"Code":"BucketNotEmpty"}');
     expect(formatSwiftError(err)).toBe(BUCKET_NOT_EMPTY);
@@ -505,24 +518,6 @@ describe("formatSwiftError", () => {
 
 /* ================================ objects ================================= */
 
-describe("objectPath", () => {
-  // Per-SEGMENT encoding: the slashes in an object name are real path
-  // separators (that is what makes prefixes work), everything else is escaped.
-  it("keeps slashes as separators and escapes the rest", () => {
-    expect(objectPath("photos", "2026/08/my file.jpg")).toBe(
-      `${ACCOUNT}/photos/2026/08/my%20file.jpg`,
-    );
-  });
-
-  it("escapes characters that would otherwise start a query", () => {
-    expect(objectPath("photos", "a?b.txt")).toBe(`${ACCOUNT}/photos/a%3Fb.txt`);
-  });
-
-  it("encodes the bucket segment too", () => {
-    expect(objectPath("my bucket", "x.txt")).toBe(`${ACCOUNT}/my%20bucket/x.txt`);
-  });
-});
-
 describe("listObjects", () => {
   it("asks for a delimited listing — without it a huge bucket returns everything", async () => {
     mockApiFetch.mockResolvedValueOnce([] as never);
@@ -591,36 +586,6 @@ describe("listObjects", () => {
     await listObjects("photos", { marker: "f-2.txt" });
     const q = new URLSearchParams((mockApiFetch.mock.calls[0][0] as string).split("?")[1]);
     expect(q.get("marker")).toBe("f-2.txt");
-  });
-});
-
-describe("createFolder", () => {
-  it("PUTs a zero-byte object whose name ends in a slash", async () => {
-    await createFolder("photos", "2026/08");
-    const [url, init] = requestCall();
-    expect(url).toBe(`${ACCOUNT}/photos/2026/08/`);
-    expect(init.method).toBe("PUT");
-  });
-
-  it("does not double the trailing slash", async () => {
-    await createFolder("photos", "2026/08/");
-    expect(requestCall()[0]).toBe(`${ACCOUNT}/photos/2026/08/`);
-  });
-});
-
-describe("deleteObject", () => {
-  it("DELETEs the encoded object path", async () => {
-    await deleteObject("photos", "2026/a b.txt");
-    const [url, init] = requestCall();
-    expect(url).toBe(`${ACCOUNT}/photos/2026/a%20b.txt`);
-    expect(init.method).toBe("DELETE");
-  });
-
-  it("resolves on a 404 — already gone is the outcome the user wanted", async () => {
-    mockApiRequest.mockRejectedValueOnce(
-      new ApiError("Request failed (404).", 404, "unknown", "Not Found"),
-    );
-    await expect(deleteObject("photos", "gone.txt")).resolves.toBeUndefined();
   });
 });
 

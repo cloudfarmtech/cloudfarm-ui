@@ -94,11 +94,9 @@ describe("assignFloatingIp — success path", () => {
   it("always passes fixed_ip_address to createFloatingIp", async () => {
     await assignFloatingIp(SERVER_ID);
     expect(neutron.createFloatingIp).toHaveBeenCalledWith({
-      floatingip: {
-        floating_network_id: NETWORK_ID,
-        port_id: PORT_ID,
-        fixed_ip_address: FIXED_IP,
-      },
+      floating_network_id: NETWORK_ID,
+      port_id: PORT_ID,
+      fixed_ip_address: FIXED_IP,
     });
   });
 
@@ -106,9 +104,7 @@ describe("assignFloatingIp — success path", () => {
     const result = await assignFloatingIp(SERVER_ID, { externalNetworkId: "custom-ext-net" });
     expect(neutron.listNetworks).not.toHaveBeenCalled();
     expect(neutron.createFloatingIp).toHaveBeenCalledWith(
-      expect.objectContaining({
-        floatingip: expect.objectContaining({ floating_network_id: "custom-ext-net" }),
-      }),
+      expect.objectContaining({ floating_network_id: "custom-ext-net" }),
     );
     expect(result).toEqual({ ok: true, ip: FIP_ADDRESS });
   });
@@ -123,9 +119,7 @@ describe("assignFloatingIp — success path", () => {
     const result = await assignFloatingIp(SERVER_ID);
     expect(result).toEqual({ ok: true, ip: FIP_ADDRESS });
     expect(neutron.createFloatingIp).toHaveBeenCalledWith(
-      expect.objectContaining({
-        floatingip: expect.objectContaining({ port_id: PORT_ID }),
-      }),
+      expect.objectContaining({ port_id: PORT_ID }),
     );
   });
 });
@@ -249,9 +243,7 @@ describe("assignFloatingIp — multiple eligible ports", () => {
     const result = await assignFloatingIp(SERVER_ID, { portId: PORT_ID });
     expect(result.ok).toBe(true);
     expect(neutron.createFloatingIp).toHaveBeenCalledWith(
-      expect.objectContaining({
-        floatingip: expect.objectContaining({ port_id: PORT_ID }),
-      }),
+      expect.objectContaining({ port_id: PORT_ID }),
     );
   });
 

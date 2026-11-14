@@ -26,7 +26,8 @@
  * raw response types below, but never reaches user copy.
  *
  * Scope: the account (bucket) listing, bucket create / delete, and the object
- * browser's transport below.
+ * listing and bulk delete below. Object upload, folder create and single-object
+ * delete go through the S3 client (`s3/client.ts`).
  *
  * `setBucketPublic()` and the ACL half of `bucketMeta()` ship here TESTED BUT
  * UNWIRED. Public-or-private has one source, a per-bucket `HEAD`, which
@@ -47,9 +48,9 @@
  */
 
 import { apiFetch, apiRequest, ApiError } from "@/lib/api";
-import { handleSessionExpired } from "@/lib/session-expiry";
 import { serviceBase, swiftBase } from "@/lib/openstack/catalog";
 import { parseOpenStackError } from "@/lib/openstack/errors";
+import { BUCKET_NOT_EMPTY, parseS3Fault, s3CodeMessage } from "@/lib/openstack/s3/errors";
 
 /* ---------------------------------- types --------------------------------- */
 
@@ -136,16 +137,6 @@ export interface CreateBucketResult {
 export const PUBLIC_READ_ACL = ".r:*,.rlistings";
 
 /**
- * The one delete outcome with product-visible copy. Swift has no recursive
- * container delete, so a non-empty bucket is a real dead end the UI has to
- * name rather than retry.
- *
- * No copy template covers this sentence yet; it follows the house wording
- * (`docs/UI-CONVENTIONS.md`, "Copy, casing and terminology").
- */
-export const BUCKET_NOT_EMPTY = "Bucket is not empty.";
-
-/**
  * Percent-encode ONE path segment.
  *
  * `encodeURIComponent` is correct per segment but leaves `!'()*` alone; none of
@@ -166,100 +157,34 @@ export function bucketPath(name: string): string {
 /* --------------------------------- errors ---------------------------------- */
 
 /**
- * RGW's S3-style fault codes, mapped to sentences.
- *
- * This map exists because the S3 envelope often carries NO human message — the
- * JSON form is `{"Code": "BucketNotEmpty", "BucketName": …, "RequestId": …,
- * "HostId": …}`, and `Code` is a raw API enum, which user copy never shows
- * (`docs/UI-CONVENTIONS.md`, "Copy, casing and terminology"). So "surface the
- * backend message verbatim" has nothing to surface for that shape; a mapped
- * sentence is the only honest rendering. When the body DOES carry a `Message`,
- * that wins over this map — it is the service's own words.
- *
- * Deliberately SMALL — only codes the bucket verbs can produce. An unmapped
- * code degrades to the generic "Request failed (N)." rather than inventing a
- * sentence out of an enum nobody has seen on the wire.
- */
-const S3_CODE_MESSAGES: Record<string, string> = {
-  BucketNotEmpty: BUCKET_NOT_EMPTY,
-  NoSuchBucket: "That bucket no longer exists.",
-  InvalidBucketName: "That bucket name isn’t valid.",
-  AccessDenied: "You don’t have permission to do that.",
-};
-
-/** `{ code, message }` lifted out of an S3-style body, in either serialization. */
-interface S3Fault {
-  code?: string;
-  message?: string;
-}
-
-/**
- * Read an S3-style fault out of a response body.
- *
- * RGW picks the serialization by the handler the request lands in, not by the
- * logical operation, so BOTH forms must be understood:
- *   - JSON  `{"Code":"BucketNotEmpty","BucketName":…}`
- *   - XML   `<Error><Code>BucketNotEmpty</Code><Message>…</Message></Error>`
- *
- * Returns null when the body is neither (Swift's own plain text).
- */
-function parseS3Fault(body: string | undefined): S3Fault | null {
-  if (!body) return null;
-  const trimmed = body.trim();
-
-  if (trimmed.startsWith("{")) {
-    try {
-      const json: unknown = JSON.parse(trimmed);
-      if (json && typeof json === "object") {
-        const obj = json as Record<string, unknown>;
-        const code = typeof obj.Code === "string" ? obj.Code.trim() : undefined;
-        const message = typeof obj.Message === "string" ? obj.Message.trim() : undefined;
-        if (code || message) return { code, message };
-      }
-    } catch {
-      // Not JSON after all — fall through to the other shapes.
-    }
-    return null;
-  }
-
-  if (trimmed.includes("<Error")) {
-    const code = /<Code>([^<]*)<\/Code>/.exec(trimmed)?.[1]?.trim();
-    const message = /<Message>([^<]*)<\/Message>/.exec(trimmed)?.[1]?.trim();
-    if (code || message) return { code: code || undefined, message: message || undefined };
-  }
-
-  return null;
-}
-
-/**
  * The user-facing message for a failed object-storage call.
  *
  * Shape-agnostic by design — it tries every serialization on every call rather
  * than branching by operation, because the shape follows RGW's internal
- * handler and is not predictable from the verb. Order: S3 `Message` → S3 `Code`
- * → Swift plain text/HTML (delegated to `parseOpenStackError`, which already
- * strips tags, collapses whitespace and caps length) → the caller's fallback.
+ * handler and is not predictable from the verb. Order: S3 `Message` → the
+ * mapped sentence for an S3 `Code` (both read by the S3 lane's `parseS3Fault`,
+ * which understands the XML and the flat JSON form) → Swift plain text/HTML
+ * (delegated to `parseOpenStackError`, which strips tags, collapses whitespace
+ * and caps length) → the caller's fallback.
  *
- * Note the S3 shapes CANNOT go through `parseOpenStackError` alone: it looks
- * for a NESTED `{ key: { message } }` envelope, so a flat string-valued `Code`
- * matches nothing there and the only fact in the response is lost.
+ * The S3 shapes CANNOT go through `parseOpenStackError` alone: a flat
+ * string-valued `Code` matches no envelope there, and `Code` is a raw API enum
+ * that user copy never shows (`docs/UI-CONVENTIONS.md`, "Copy, casing and
+ * terminology"), so the sentence table is the only honest rendering of it.
  */
 export function formatSwiftError(err: unknown, fallback?: string): string {
   if (err instanceof ApiError) {
     const fault = parseS3Fault(err.body);
-    if (fault) {
-      // The service's own sentence beats our map.
-      if (fault.message) return fault.message;
-      if (fault.code) {
-        const mapped = S3_CODE_MESSAGES[fault.code];
-        if (mapped) return mapped;
-        // A code we have no sentence for: fall through rather than print the
-        // raw enum (`docs/UI-CONVENTIONS.md`, "Copy, casing and terminology").
-        return parseOpenStackError(
-          new ApiError(err.message, err.status, err.code),
-          fallback,
-        ).message;
-      }
+    // The service's own sentence beats our map.
+    if (fault?.message) return fault.message;
+    if (fault?.code) {
+      // A code we have no sentence for falls through WITHOUT the body, rather
+      // than print the raw enum (`docs/UI-CONVENTIONS.md`, "Copy, casing and
+      // terminology").
+      return (
+        s3CodeMessage(fault.code) ||
+        parseOpenStackError(new ApiError(err.message, err.status, err.code), fallback).message
+      );
     }
   }
   return parseOpenStackError(err, fallback).message;
@@ -267,8 +192,14 @@ export function formatSwiftError(err: unknown, fallback?: string): string {
 
 /* --------------------------------- reads ----------------------------------- */
 
-/** Swift's own hard ceiling on one listing page. */
-const LISTING_LIMIT = 10000;
+/**
+ * One page of a Swift JSON listing. An empty account, bucket or exhausted
+ * cursor answers 204 with no body, which `apiFetch` resolves as `undefined` —
+ * not an empty array — so it is normalised here once.
+ */
+async function swiftList<T>(url: string): Promise<T[]> {
+  return (await apiFetch<T[] | undefined>(url)) ?? [];
+}
 
 interface ListBucketsOptions {
   /** Test seam — caps how many pages are walked so a mocked endless listing
@@ -286,6 +217,9 @@ interface ListBucketsOptions {
  *
  * `?format=json` is required: without it Swift answers with a newline-separated
  * plain-text name list and none of the counts.
+ *
+ * The page cap is a runaway backstop: reaching it while pages are still full
+ * THROWS rather than returning a short list that looks complete.
  */
 export async function listBuckets(
   options: ListBucketsOptions = {},
@@ -296,20 +230,17 @@ export async function listBuckets(
   let marker: string | null = null;
 
   for (let page = 0; page < maxPages; page += 1) {
-    const query = new URLSearchParams({ format: "json", limit: String(LISTING_LIMIT) });
+    const query = new URLSearchParams({ format: "json", limit: String(OBJECT_LISTING_LIMIT) });
     if (marker) query.set("marker", marker);
 
-    const batch = await apiFetch<SwiftContainer[] | undefined>(`${base}?${query.toString()}`);
-    // An empty account answers 204 with no body, which `apiFetch` resolves as
-    // `undefined` — not an empty array.
-    if (!batch || batch.length === 0) break;
-
+    const batch = await swiftList<SwiftContainer>(`${base}?${query.toString()}`);
     all.push(...batch);
-    if (batch.length < LISTING_LIMIT) break;
+    // An empty or short page means the listing is exhausted.
+    if (batch.length < OBJECT_LISTING_LIMIT) return all;
     marker = batch[batch.length - 1].name;
   }
 
-  return all;
+  throw new Error(`Couldn’t list every bucket: stopped after ${maxPages} pages.`);
 }
 
 /**
@@ -411,8 +342,13 @@ export async function createBucket(
  * Every other status throws for `formatBucketDeleteError` to word.
  */
 export async function deleteBucket(name: string): Promise<void> {
+  await deleteResolvingNotFound(bucketPath(name));
+}
+
+/** `DELETE` a path; a 404 resolves, because what was asked for is already gone. */
+async function deleteResolvingNotFound(path: string): Promise<void> {
   try {
-    await apiRequest(bucketPath(name), { method: "DELETE" });
+    await apiRequest(path, { method: "DELETE" });
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return;
     throw err;
@@ -509,7 +445,7 @@ export async function getObjectStoreEndpoint(region: string | null): Promise<str
  *   bulk_delete .............. 1000 per request
  */
 
-/** Swift's hard ceiling on one object listing page. */
+/** Swift's hard ceiling on one listing page, account or bucket. */
 export const OBJECT_LISTING_LIMIT = 10000;
 /** `bulk_delete` refuses more than this many paths in one request. */
 export const BULK_DELETE_LIMIT = 1000;
@@ -547,16 +483,13 @@ export interface ObjectPage {
 }
 
 /**
- * Build an object path: `<account>/<bucket>/<object>`.
- *
- * The object name is encoded PER SEGMENT, so a name containing `/` keeps its
+ * An object name encoded PER SEGMENT, so a name containing `/` keeps its
  * slashes as real path separators (which is what makes prefixes work) while
  * every other character is escaped. `encodeSegment` on the whole name would
  * turn `a/b.txt` into one segment called `a%2Fb.txt` — a different object.
  */
-export function objectPath(bucket: string, name: string): string {
-  const encoded = name.split("/").map(encodeSegment).join("/");
-  return `${bucketPath(bucket)}/${encoded}`;
+function encodeObjectName(name: string): string {
+  return name.split("/").map(encodeSegment).join("/");
 }
 
 /**
@@ -583,13 +516,7 @@ export async function listObjects(
   if (options.prefix) query.set("prefix", options.prefix);
   if (options.marker) query.set("marker", options.marker);
 
-  const batch = await apiFetch<SwiftListingEntry[] | undefined>(
-    `${bucketPath(bucket)}?${query.toString()}`,
-  );
-
-  // An empty bucket or an exhausted cursor answers 204 with no body, which
-  // `apiFetch` resolves as undefined — not an empty array.
-  const entries = batch ?? [];
+  const entries = await swiftList<SwiftListingEntry>(`${bucketPath(bucket)}?${query.toString()}`);
 
   const folders: string[] = [];
   const objects: SwiftObject[] = [];
@@ -605,12 +532,8 @@ export async function listObjects(
   // A short page means the listing is exhausted. Otherwise the cursor is the
   // last NAME in the page — for a subdir that is the prefix itself.
   const last = entries[entries.length - 1];
-  const nextMarker =
-    entries.length < limit || !last
-      ? null
-      : isSubdir(last)
-        ? last.subdir
-        : last.name;
+  let nextMarker: string | null = null;
+  if (last && entries.length >= limit) nextMarker = isSubdir(last) ? last.subdir : last.name;
 
   return { folders, objects, nextMarker };
 }
@@ -643,32 +566,21 @@ export async function listAllObjectNames(
   const maxPages = options.maxPages ?? 1000;
   const names: string[] = [];
   let marker: string | null = null;
-  let exhausted = false;
 
   for (let page = 0; page < maxPages; page += 1) {
     const query = new URLSearchParams({ format: "json", limit: String(limit) });
     if (prefix) query.set("prefix", prefix);
     if (marker) query.set("marker", marker);
 
-    const batch = await apiFetch<SwiftObject[] | undefined>(
-      `${bucketPath(bucket)}?${query.toString()}`,
-    );
-    // 204 (no body) is an exhausted cursor or an empty prefix, not an error.
-    if (!batch || batch.length === 0) {
-      exhausted = true;
-      break;
-    }
-
+    const batch = await swiftList<SwiftObject>(`${bucketPath(bucket)}?${query.toString()}`);
     for (const entry of batch) names.push(entry.name);
-    if (batch.length < limit) {
-      exhausted = true;
-      break;
-    }
+    // An empty or short page means the listing is exhausted.
+    if (batch.length < limit || batch.length === 0) return names;
     marker = batch[batch.length - 1].name;
   }
 
-  // The cap is a runaway backstop, and running into it must FAIL rather than
-  // return a short list.
+  // Reaching here means the page cap ran out first. The cap is a runaway
+  // backstop, and running into it must FAIL rather than return a short list.
   //
   // This function's result is used twice over: the confirm prints its length as
   // "N objects will be deleted", and the delete then removes exactly those
@@ -677,102 +589,10 @@ export async function listAllObjectNames(
   // signal. Throwing is what makes it loud: `useDeleteExpansion` surfaces it as
   // `expansionFailed`, which holds the confirm shut, so an uncountable folder
   // cannot be deleted at all rather than being half-deleted.
-  if (!exhausted) {
-    throw new Error(
-      `Couldn’t count this folder: it holds too many objects to list ` +
-        `(stopped after ${maxPages} pages of ${limit}).`,
-    );
-  }
-
-  return names;
-}
-
-/**
- * Create a folder — a zero-byte object whose name ends in `/`.
- *
- * Swift has no directories. This marker is what makes an EMPTY folder visible
- * at all; a folder that contains something is implied by its objects' names and
- * needs no marker. That asymmetry is why an empty folder can vanish on its own
- * once its last object is deleted, unless the marker exists.
- */
-export async function createFolder(bucket: string, prefix: string): Promise<void> {
-  const name = prefix.endsWith("/") ? prefix : `${prefix}/`;
-  await apiRequest(objectPath(bucket, name), {
-    method: "PUT",
-    headers: { "Content-Type": "application/directory" },
-    body: "",
-  });
-}
-
-/**
- * Upload one object, reporting byte progress.
- *
- * `XMLHttpRequest`, not `fetch`: upload progress is the one thing `fetch` still
- * cannot report in browsers (`ReadableStream` request bodies are not broadly
- * available, and even then carry no progress events). This is the sole place in
- * the codebase that reaches past the shared transport, and only for the
- * progress events — the URL and the failure mapping are kept identical to
- * `apiRequest`. There is no auth header to keep identical any more: the
- * HttpOnly token cookie rides on this same-origin XHR the same way it rides on
- * `fetch` (`withCredentials` below), so there is nothing for this module to
- * read or set by hand.
- */
-export function uploadObject(
-  bucket: string,
-  name: string,
-  file: Blob,
-  options: { onProgress?: (loaded: number, total: number) => void; signal?: AbortSignal } = {},
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", objectPath(bucket, name), true);
-    xhr.withCredentials = true;
-
-    if (file.type) xhr.setRequestHeader("Content-Type", file.type);
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) options.onProgress?.(e.loaded, e.total);
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-        return;
-      }
-      // 401 must sign out exactly as the shared transport does, or one screen
-      // stays signed in while every other has signed out.
-      if (xhr.status === 401) handleSessionExpired();
-      reject(
-        new ApiError(
-          `Request failed (${xhr.status}).`,
-          xhr.status,
-          xhr.status === 401 || xhr.status === 403
-            ? "auth"
-            : xhr.status >= 500
-              ? "unavailable"
-              : "unknown",
-          xhr.responseText || undefined,
-        ),
-      );
-    };
-    xhr.onerror = () =>
-      reject(new ApiError("The service is temporarily unavailable.", 0, "unavailable"));
-    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
-
-    options.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
-    xhr.send(file);
-  });
-}
-
-/** Delete one object. A 404 resolves — the object is already gone, so the
- *  user's intent is satisfied. */
-export async function deleteObject(bucket: string, name: string): Promise<void> {
-  try {
-    await apiRequest(objectPath(bucket, name), { method: "DELETE" });
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return;
-    throw err;
-  }
+  throw new Error(
+    `Couldn’t count this folder: it holds too many objects to list ` +
+      `(stopped after ${maxPages} pages of ${limit}).`,
+  );
 }
 
 export interface BulkDeleteResult {
@@ -804,7 +624,7 @@ export async function bulkDeleteObjects(
   }
 
   const body = names
-    .map((n) => `/${encodeSegment(bucket)}/${n.split("/").map(encodeSegment).join("/")}`)
+    .map((n) => `/${encodeSegment(bucket)}/${encodeObjectName(n)}`)
     .join("\n");
 
   const res = await apiRequest(`${swiftBase()}?bulk-delete`, {

@@ -495,7 +495,7 @@ test.describe("Volumes list — action dialogs write to the API (mock)", () => {
     expect(ctx.actions[0].action).toBe("revert");
   });
 
-  test("Create transfer → POST os-volume-transfer, reveals one-time id + auth key", async ({
+  test("Create transfer → POST volume-transfers, reveals one-time id + auth key", async ({
     page,
   }) => {
     const ctx = await gotoVolumeList(page, { volumes: stableVolumes() });
@@ -1096,7 +1096,7 @@ test.describe("Volume detail — header, gating, subgroups (mock)", () => {
   test("Nova name-join miss does NOT flip Attachments to error", async ({
     page,
   }) => {
-    // Whole Nova /servers/detail read fails → every attachment name-join misses.
+    // Whole Nova /servers read fails → every attachment name-join misses.
     await gotoDetail(page, "boot-web-prod-01", { fail: { servers: true } });
     await expect(page.getByRole("heading", { name: "boot-web-prod-01" })).toBeVisible();
 

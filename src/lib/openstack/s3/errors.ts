@@ -33,6 +33,12 @@ export interface S3Fault {
 }
 
 /**
+ * A bucket delete refused because the bucket still holds objects. Swift and S3
+ * have no recursive bucket delete, so the sentence names the way out.
+ */
+export const BUCKET_NOT_EMPTY = "The bucket still has objects in it. Delete them first.";
+
+/**
  * Codes the object-storage verbs can actually produce, mapped to sentences.
  *
  * Deliberately SMALL. An unmapped code degrades to a generic sentence rather
@@ -41,7 +47,7 @@ export interface S3Fault {
 const S3_CODE_MESSAGES: Record<string, string> = {
   NoSuchBucket: "That bucket no longer exists.",
   NoSuchKey: "That object no longer exists.",
-  BucketNotEmpty: "The bucket still has objects in it.",
+  BucketNotEmpty: BUCKET_NOT_EMPTY,
   BucketAlreadyExists: "That name is taken by another project.",
   BucketAlreadyOwnedByYou: "You already have a bucket with that name.",
   InvalidBucketName: "That bucket name isn’t valid.",
@@ -55,8 +61,17 @@ const S3_CODE_MESSAGES: Record<string, string> = {
   InvalidPart: "One of the uploaded parts is missing or has changed.",
 };
 
+/** The mapped sentence for an S3 fault code, or `undefined` for a code with none. */
+export function s3CodeMessage(code: string | undefined): string | undefined {
+  return code && Object.hasOwn(S3_CODE_MESSAGES, code) ? S3_CODE_MESSAGES[code] : undefined;
+}
+
 /**
- * Read an S3 fault out of an XML body.
+ * Read an S3 fault out of a response body.
+ *
+ * The XML envelope is the S3 API's own. RGW's Swift handlers answer some faults
+ * with the same fields as flat JSON — `{"Code":"BucketNotEmpty","BucketName":…}`
+ * — so that form is read too.
  *
  * Uses `DOMParser` rather than a regex because an object key echoed back inside
  * `<Message>` can contain angle brackets. Returns `null` for a body that is not
@@ -67,6 +82,7 @@ const S3_CODE_MESSAGES: Record<string, string> = {
 export function parseS3Fault(body: string | undefined): S3Fault | null {
   if (!body) return null;
   const trimmed = body.trim();
+  if (trimmed.startsWith("{")) return parseJsonS3Fault(trimmed);
   if (!trimmed.startsWith("<")) return null;
 
   let doc: Document;
@@ -78,14 +94,31 @@ export function parseS3Fault(body: string | undefined): S3Fault | null {
   if (doc.querySelector("parsererror")) return null;
 
   const root = doc.documentElement;
-  if (!root || root.nodeName !== "Error") return null;
+  if (root.nodeName !== "Error") return null;
 
-  const text = (tag: string): string | undefined => {
-    const value = root.querySelector(tag)?.textContent?.trim();
-    return value ? value : undefined;
-  };
+  const text = (tag: string): string | undefined =>
+    root.querySelector(tag)?.textContent?.trim() || undefined;
 
   return { code: text("Code"), message: text("Message"), requestId: text("RequestId") };
+}
+
+/** The flat JSON form: string `Code` / `Message` / `RequestId`, or `null` when it carries neither code nor message. */
+function parseJsonS3Fault(body: string): S3Fault | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!json || typeof json !== "object") return null;
+  const obj = json as Record<string, unknown>;
+  const text = (key: string): string | undefined => {
+    const value = obj[key];
+    return typeof value === "string" ? value.trim() || undefined : undefined;
+  };
+  const code = text("Code");
+  const message = text("Message");
+  return code || message ? { code, message, requestId: text("RequestId") } : null;
 }
 
 /**
@@ -100,7 +133,8 @@ export function formatS3Error(status: number, body: string | undefined): string 
   const fault = parseS3Fault(body);
 
   if (fault?.message) return fault.message;
-  if (fault?.code && S3_CODE_MESSAGES[fault.code]) return S3_CODE_MESSAGES[fault.code];
+  const mapped = s3CodeMessage(fault?.code);
+  if (mapped) return mapped;
 
   if (status === 0) return "The object store is temporarily unavailable.";
   return `Request failed (${status}).`;
@@ -117,12 +151,9 @@ export function formatS3Error(status: number, body: string | undefined): string 
  * both wrong and confusing.
  */
 export function s3Error(status: number, body: string | undefined): ApiError {
-  return new ApiError(
-    formatS3Error(status, body),
-    status,
-    status === 0 ? "unavailable" : status === 400 ? "validation" : "unknown",
-    // The raw envelope is kept on `body`, as everywhere else, so a caller that
-    // wants the service's exact words can still reach them.
-    body,
-  );
+  const code: ApiError["code"] =
+    status === 0 ? "unavailable" : status === 400 ? "validation" : "unknown";
+  // The raw envelope is kept on `body`, as everywhere else, so a caller that
+  // wants the service's exact words can still reach them.
+  return new ApiError(formatS3Error(status, body), status, code, body);
 }

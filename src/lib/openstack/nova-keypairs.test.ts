@@ -11,12 +11,12 @@
  *  - importKeypair  POST /os-keypairs with body { keypair: { name, public_key,
  *      type } } — `public_key` IS present; MV 2.79.
  *  - deleteKeypair  DELETE /os-keypairs/{encodeURIComponent(name)}; MV 2.79.
- *  - novaErrorMessage / formatNovaError  VERBATIM Nova fault extraction across
+ *  - serviceErrorMessage / formatServiceError  VERBATIM Nova fault extraction across
  *      every envelope shape (badRequest | conflictingRequest | itemNotFound |
  *      forbidden | error), exact message + HTTP code, with graceful fallbacks.
  *
  * PARTIAL mock of @/lib/api (importOriginal): only `apiFetch` is replaced with a
- * spy — the REAL `ApiError` is kept so `novaErrorMessage`'s `instanceof ApiError`
+ * spy — the REAL `ApiError` is kept so `serviceErrorMessage`'s `instanceof ApiError`
  * branch works. `serviceBase` is stubbed to a fixed base for URL assertions.
  */
 
@@ -35,9 +35,8 @@ import {
   createKeypair,
   importKeypair,
   deleteKeypair,
-  novaErrorMessage,
-  formatNovaError,
 } from "./nova";
+import { formatServiceError, serviceErrorMessage } from "@/lib/openstack/errors";
 
 const mockApiFetch = vi.mocked(apiFetch);
 
@@ -153,17 +152,17 @@ describe("deleteKeypair — DELETE by URL-encoded name + MV 2.79", () => {
   });
 });
 
-/* ===================== novaErrorMessage (verbatim) ====================== */
+/* ===================== serviceErrorMessage (verbatim) ====================== */
 
 const apiErr = (status: number, body?: string, message = "Request failed") =>
   new ApiError(message, status, "unknown", body);
 
-describe("novaErrorMessage — verbatim fault extraction per envelope shape", () => {
+describe("serviceErrorMessage — verbatim fault extraction per envelope shape", () => {
   test("conflictingRequest 409 — 'already exists' verbatim + code", () => {
     const body = JSON.stringify({
       conflictingRequest: { message: "Key pair 'prod-deploy' already exists.", code: 409 },
     });
-    expect(novaErrorMessage(apiErr(409, body))).toEqual({
+    expect(serviceErrorMessage(apiErr(409, body))).toEqual({
       message: "Key pair 'prod-deploy' already exists.",
       code: 409,
     });
@@ -173,7 +172,7 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
     const body = JSON.stringify({
       badRequest: { message: "Keypair data is invalid: failed to parse public key.", code: 400 },
     });
-    expect(novaErrorMessage(apiErr(400, body))).toEqual({
+    expect(serviceErrorMessage(apiErr(400, body))).toEqual({
       message: "Keypair data is invalid: failed to parse public key.",
       code: 400,
     });
@@ -181,7 +180,7 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
 
   test("itemNotFound 404 — 'Keypair not found' verbatim + code", () => {
     const body = JSON.stringify({ itemNotFound: { message: "Keypair not found", code: 404 } });
-    expect(novaErrorMessage(apiErr(404, body))).toEqual({
+    expect(serviceErrorMessage(apiErr(404, body))).toEqual({
       message: "Keypair not found",
       code: 404,
     });
@@ -191,7 +190,7 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
     const body = JSON.stringify({
       forbidden: { message: "Policy doesn't allow os_compute_api:os-keypairs:create.", code: 403 },
     });
-    expect(novaErrorMessage(apiErr(403, body))).toEqual({
+    expect(serviceErrorMessage(apiErr(403, body))).toEqual({
       message: "Policy doesn't allow os_compute_api:os-keypairs:create.",
       code: 403,
     });
@@ -199,7 +198,7 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
 
   test("generic error envelope — message verbatim + code", () => {
     const body = JSON.stringify({ error: { message: "Unexpected API Error.", code: 500 } });
-    expect(novaErrorMessage(apiErr(500, body))).toEqual({
+    expect(serviceErrorMessage(apiErr(500, body))).toEqual({
       message: "Unexpected API Error.",
       code: 500,
     });
@@ -207,12 +206,12 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
 
   test("trims surrounding whitespace from the extracted message", () => {
     const body = JSON.stringify({ badRequest: { message: "  bad key  ", code: 400 } });
-    expect(novaErrorMessage(apiErr(400, body))).toEqual({ message: "bad key", code: 400 });
+    expect(serviceErrorMessage(apiErr(400, body))).toEqual({ message: "bad key", code: 400 });
   });
 
   test("falls back to the HTTP status when the fault carries no code", () => {
     const body = JSON.stringify({ badRequest: { message: "no code here" } });
-    expect(novaErrorMessage(apiErr(400, body))).toEqual({ message: "no code here", code: 400 });
+    expect(serviceErrorMessage(apiErr(400, body))).toEqual({ message: "no code here", code: 400 });
   });
 
   test("prefers badRequest over a generic error when both are present", () => {
@@ -220,11 +219,11 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
       badRequest: { message: "specific wins", code: 400 },
       error: { message: "generic loses", code: 500 },
     });
-    expect(novaErrorMessage(apiErr(400, body)).message).toBe("specific wins");
+    expect(serviceErrorMessage(apiErr(400, body)).message).toBe("specific wins");
   });
 
   test("falls back to the raw body when it is not JSON", () => {
-    expect(novaErrorMessage(apiErr(502, "  upstream connect error  "))).toEqual({
+    expect(serviceErrorMessage(apiErr(502, "  upstream connect error  "))).toEqual({
       message: "upstream connect error",
       code: 502,
     });
@@ -232,33 +231,35 @@ describe("novaErrorMessage — verbatim fault extraction per envelope shape", ()
 
   test("falls back to ApiError.message when the parsed body has no usable message", () => {
     const body = JSON.stringify({ badRequest: { message: "   " } });
-    expect(novaErrorMessage(apiErr(400, body, "Request failed (400)."))).toEqual({
+    expect(serviceErrorMessage(apiErr(400, body, "Request failed (400)."))).toEqual({
       message: "Request failed (400).",
       code: 400,
     });
   });
 
   test("falls back to ApiError.message when there is no body", () => {
-    expect(novaErrorMessage(apiErr(500, undefined, "Internal error"))).toEqual({
+    expect(serviceErrorMessage(apiErr(500, undefined, "Internal error"))).toEqual({
       message: "Internal error",
       code: 500,
     });
   });
 
   test("handles a plain Error (no code) and a non-error value", () => {
-    expect(novaErrorMessage(new Error("socket hang up"))).toEqual({ message: "socket hang up" });
-    expect(novaErrorMessage("just a string")).toEqual({ message: "just a string" });
+    expect(serviceErrorMessage(new Error("socket hang up"))).toEqual({ message: "socket hang up" });
+    expect(serviceErrorMessage("just a string")).toEqual({
+      message: "We couldn't complete that request. Please try again.",
+    });
   });
 });
 
-/* ======================== formatNovaError ============================== */
+/* ======================== formatServiceError ============================== */
 
-describe("formatNovaError — '<message> (HTTP <code>)' rendering", () => {
+describe("formatServiceError — '<message> (HTTP <code>)' rendering", () => {
   test("appends the HTTP code for a 409 conflict (verbatim message)", () => {
     const body = JSON.stringify({
       conflictingRequest: { message: "Key pair 'prod-deploy' already exists.", code: 409 },
     });
-    expect(formatNovaError(apiErr(409, body))).toBe(
+    expect(formatServiceError(apiErr(409, body))).toBe(
       "Key pair 'prod-deploy' already exists. (HTTP 409)",
     );
   });
@@ -267,17 +268,17 @@ describe("formatNovaError — '<message> (HTTP <code>)' rendering", () => {
     const body = JSON.stringify({
       badRequest: { message: "Keypair data is invalid: failed to parse public key.", code: 400 },
     });
-    expect(formatNovaError(apiErr(400, body))).toBe(
+    expect(formatServiceError(apiErr(400, body))).toBe(
       "Keypair data is invalid: failed to parse public key. (HTTP 400)",
     );
   });
 
   test("appends the HTTP code for a 404 not-found", () => {
     const body = JSON.stringify({ itemNotFound: { message: "Keypair not found", code: 404 } });
-    expect(formatNovaError(apiErr(404, body))).toBe("Keypair not found (HTTP 404)");
+    expect(formatServiceError(apiErr(404, body))).toBe("Keypair not found (HTTP 404)");
   });
 
   test("omits the suffix for a non-ApiError (no code available)", () => {
-    expect(formatNovaError(new Error("network down"))).toBe("network down");
+    expect(formatServiceError(new Error("network down"))).toBe("network down");
   });
 });

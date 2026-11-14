@@ -18,21 +18,10 @@ import {
   type QueryKey,
   type UseMutationResult,
 } from "@tanstack/react-query";
-import { useState } from "react";
 
-import { useOperationsStore, type Operation } from "./operations-store";
-import { settleOperation } from "./settle";
-
-type Resolvable<T, A extends unknown[]> = T | ((...args: A) => T);
-
-function resolve<T, A extends unknown[]>(
-  value: Resolvable<T, A>,
-  ...args: A
-): T {
-  return typeof value === "function"
-    ? (value as (...a: A) => T)(...args)
-    : value;
-}
+import type { Operation } from "./operations-store";
+import { resolve, type Resolvable } from "./settle";
+import { trackOperation } from "./track-operation";
 
 export interface TrackedMessages<TData, TVars> {
   /** Title while pending/processing — e.g. "Creating volume". */
@@ -78,64 +67,41 @@ export type UseTrackedMutationResult<TData, TVars> = UseMutationResult<
   TData,
   unknown,
   TVars
-> & {
-  /** Id of the most recently started operation (best-effort, single-op). */
-  operationId: string | undefined;
-};
+>;
 
 export function useTrackedMutation<TData, TVars>(
   opts: UseTrackedMutationOptions<TData, TVars>,
 ): UseTrackedMutationResult<TData, TVars> {
   const queryClient = useQueryClient();
-  const [operationId, setOperationId] = useState<string | undefined>(undefined);
 
   const mutation = useMutation<TData, unknown, TVars>({
     // Everything runs inside `mutationFn` so the operation id stays local to the
     // call — concurrent tracked mutations never clobber each other's id.
-    mutationFn: async (vars: TVars) => {
-      const store = useOperationsStore.getState();
+    mutationFn: async (vars) => {
+      const { pollUntilReady } = opts;
+      const { pending, success, error, failure, describe } = opts.messages;
 
-      const id = store.start({
-        title: resolve(opts.messages.pending, vars),
-        description: opts.messages.describe?.(vars),
-        resource: opts.resource ? resolve(opts.resource, vars) : undefined,
-      });
-      // Trade-off: setOperationId(id) schedules a state update in the calling component on every
-      // mutate(), which is not guaranteed to batch with TanStack's own "pending" dispatch (separated by
-      // await microtask boundary), risking an extra render pass per mutation. No current consumer reads operationId, so not user-visible.
-      setOperationId(id);
-
-      let successTitle: string | undefined;
-      const data = await settleOperation<TData>(store, id, {
-        run: async () => {
-          const d = await opts.mutationFn(vars);
-          successTitle = opts.messages.success ? resolve(opts.messages.success, d, vars) : undefined;
-          return d;
-        },
-        poll: opts.pollUntilReady ? (d) => opts.pollUntilReady!(d, vars) : undefined,
+      const { result } = trackOperation<TData>({
+        title: resolve(pending, vars),
+        description: describe?.(vars),
+        resource: resolve(opts.resource, vars),
+        run: () => opts.mutationFn(vars),
+        poll: pollUntilReady ? (d) => pollUntilReady(d, vars) : undefined,
         terminal: opts.terminal,
-        get successTitle() { return successTitle; },
-        errorMessage: opts.messages.error ? (err) => resolve(opts.messages.error!, err, vars) : undefined,
+        successTitle: success ? (d) => resolve(success, d, vars) : undefined,
+        errorMessage: error ? (err) => resolve(error, err, vars) : undefined,
         // A caller-supplied error-message override never carries the parsed fault
         // code — only the unoverridden path surfaces it.
         dropCodeOnOverride: true,
-        errorTitle: opts.messages.failure ? (err) => resolve(opts.messages.failure!, err, vars) : undefined,
+        errorTitle: failure ? (err) => resolve(failure, err, vars) : undefined,
         retry: opts.retry ? () => mutation.mutate(vars) : undefined,
         onSuccess: () => {
           for (const queryKey of opts.invalidateKeys ?? []) void queryClient.invalidateQueries({ queryKey });
         },
       });
-      return data;
+      return result;
     },
   });
 
-  // `operationId` tracks the id of the most recently started operation
-  // (best-effort, single-op). It is state rather than a ref read at return
-  // time because `react-hooks/refs` flags a render-time ref read as unsafe —
-  // even behind a getter or a helper that merely accepts the ref. State is a
-  // plain, compiler-safe value read: it is set synchronously at the start of
-  // `mutationFn`, before anything is awaited, so it reflects the "latest
-  // started operation" on every subsequent render, and a change to it
-  // schedules a re-render.
-  return Object.assign(mutation, { operationId });
+  return mutation;
 }

@@ -77,7 +77,6 @@ import { DetailHeader } from "@/components/patterns/DetailHeader";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/patterns/ConfirmDialog";
 import { opTitle, VERBS } from "@/lib/notifications";
-import { formatNovaError } from "@/lib/openstack/nova";
 import {
   Accordion,
   AccordionContent,
@@ -130,6 +129,7 @@ import {
   SNAPSHOTS_SKELETON_COLUMNS,
 } from "./server-detail-sections";
 import type { ColumnLike } from "@/lib/table-layout";
+import { formatServiceError } from "@/lib/openstack/errors";
 import styles from "../resource-detail.module.css";
 
 export { OverviewSection } from "./server-detail-sections";
@@ -676,7 +676,7 @@ export function ServerDetailScreen({
   // mint the one-time session URL and redirect that handle. Popup blockers
   // cancel a `window.open` fired from inside the mint's `.then()`.
   // A blocked tab and a mint failure both toast under the same title;
-  // a mint failure surfaces the backend fault verbatim (formatNovaError) — there
+  // a mint failure surfaces the backend fault verbatim (formatServiceError) — there
   // is no persistent state here to carry an inline error.
   const handleOpenVncConsole = React.useCallback(() => {
     // Clear any prior fallback link from an earlier blocked attempt.
@@ -703,7 +703,7 @@ export function ServerDetailScreen({
         );
       },
       (err) => {
-        toast.error("Could not open the console", formatNovaError(err), { duration: 0 });
+        toast.error("Could not open the console", formatServiceError(err), { duration: 0 });
       },
     );
   }, [paramActions]);

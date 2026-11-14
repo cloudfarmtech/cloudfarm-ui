@@ -28,7 +28,7 @@ import { useCallback, useState } from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/hooks/use-floating-ip-actions";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { useTrackedMutation, opTitle, VERBS } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 
@@ -75,7 +75,7 @@ export function useFipPortForwardingActions(
         await neutron.createFloatingIpPortForwarding(id, body);
         invalidate();
       } catch (err) {
-        setWriteError(neutronErrorMessage(err) || "The request failed.");
+        setWriteError(parseOpenStackError(err, "The request failed.").message);
         throw err;
       }
     },
@@ -89,7 +89,7 @@ export function useFipPortForwardingActions(
         await neutron.updateFloatingIpPortForwarding(id, pfId, body);
         invalidate();
       } catch (err) {
-        setWriteError(neutronErrorMessage(err) || "The request failed.");
+        setWriteError(parseOpenStackError(err, "The request failed.").message);
         throw err;
       }
     },

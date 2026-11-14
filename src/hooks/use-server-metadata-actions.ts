@@ -12,13 +12,14 @@
  *
  * NONE of these use the REPLACE-all `PUT /servers/{id}/metadata` (which would wipe
  * every other pair). Every mutation is a tracked Sonner toast (pending → success |
- * error, Nova fault surfaced VERBATIM via `formatNovaError`) and invalidates the
+ * error, Nova fault surfaced VERBATIM via `formatServiceError`) and invalidates the
  * server-detail query tree so `view.overview.metadata` reflects the change.
  */
 
 import * as nova from "@/lib/openstack/nova";
 import { propertyTitle, useTrackedMutation, VERBS } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 const TYPE = "servers";
 // Invalidated on each terminal success so the detail read refetches and the
@@ -57,7 +58,7 @@ export function useServerMetadataActions(
     messages: {
       pending: ({ key }) => propertyTitle("pending", { verb: VERBS.update, property: key, type: TYPE, name: serverName }),
       success: (_d, { key }) => propertyTitle("success", { verb: VERBS.update, property: key, type: TYPE, name: serverName }),
-      error: (err) => nova.formatNovaError(err),
+      error: (err) => formatServiceError(err),
       failure: (_e, { key }) => propertyTitle("error", { verb: VERBS.update, property: key, type: TYPE, name: serverName }),
     },
     resource: { type: TYPE, id: serverId, name: serverName },
@@ -70,7 +71,7 @@ export function useServerMetadataActions(
     messages: {
       pending: ({ key }) => propertyTitle("pending", { verb: VERBS.edit, property: key, type: TYPE, name: serverName }),
       success: (_d, { key }) => propertyTitle("success", { verb: VERBS.edit, property: key, type: TYPE, name: serverName }),
-      error: (err) => nova.formatNovaError(err),
+      error: (err) => formatServiceError(err),
       failure: (_e, { key }) => propertyTitle("error", { verb: VERBS.edit, property: key, type: TYPE, name: serverName }),
     },
     resource: { type: TYPE, id: serverId, name: serverName },
@@ -83,7 +84,7 @@ export function useServerMetadataActions(
     messages: {
       pending: (key) => propertyTitle("pending", { verb: VERBS.remove, property: key, type: TYPE, name: serverName }),
       success: (_d, key) => propertyTitle("success", { verb: VERBS.remove, property: key, type: TYPE, name: serverName }),
-      error: (err) => nova.formatNovaError(err),
+      error: (err) => formatServiceError(err),
       failure: (_e, key) => propertyTitle("error", { verb: VERBS.remove, property: key, type: TYPE, name: serverName }),
     },
     resource: { type: TYPE, id: serverId, name: serverName },

@@ -18,10 +18,9 @@
 import { apiFetch, ApiError } from "@/lib/api";
 import { coalesce } from "./coalesce";
 import { serviceBase } from "@/lib/openstack/catalog";
-import { parseOpenStackError } from "@/lib/openstack/errors";
 
 // ---------------------------------------------------------------------------
-// Microversion header (constant for this entire module)
+// Microversion headers
 // ---------------------------------------------------------------------------
 
 const NOVA_MV = { "X-OpenStack-Nova-API-Version": "2.79" } as const;
@@ -55,8 +54,31 @@ const NOVA_MV_REBUILD = { "X-OpenStack-Nova-API-Version": "2.93" } as const;
  */
 const NOVA_MV_RESCUE = { "X-OpenStack-Nova-API-Version": "2.87" } as const;
 
+/** Proxied Nova URL for `path` (which starts with `/`). */
+function novaUrl(path: string): string {
+  return `${serviceBase("nova")}${path}`;
+}
+
+/** `/servers/{id}`, or a sub-route under it (`suffix` starts with `/`). */
+function serverPath(id: string, suffix = ""): string {
+  return `/servers/${encodeURIComponent(id)}${suffix}`;
+}
+
+/**
+ * `apiFetch` against Nova at `headers` (default: the module microversion).
+ * `init` carries only the keys a call sets, so a GET sends `{ headers }` and
+ * nothing else.
+ */
+function novaFetch<T>(
+  path: string,
+  init: { method?: string; body?: string; decode?: "latin-1" } = {},
+  headers: Record<string, string> = NOVA_MV,
+): Promise<T> {
+  return apiFetch<T>(novaUrl(path), { ...init, headers });
+}
+
 // ---------------------------------------------------------------------------
-// Response type shapes (minimal — only fields the create flow uses)
+// Response type shapes
 // ---------------------------------------------------------------------------
 
 export interface Flavor {
@@ -161,7 +183,8 @@ export interface ServerGroup {
  * Input to `createServerGroup`. `rules` is OPTIONAL and the caller is
  * responsible for OMITTING it entirely unless the policy is `anti-affinity`
  * AND a concrete `max_server_per_host` is set — Nova 400s if `rules` (even
- * `{}`) is sent for any other policy. `createServerGroup` defends this too.
+ * `{}`) is sent for any other policy. `createServerGroup` drops a `rules`
+ * whose max is not a positive integer; it does not check the policy.
  */
 export interface CreateServerGroupInput {
   name: string;
@@ -353,6 +376,7 @@ export interface NovaQuotaSet {
 // ---------------------------------------------------------------------------
 // Nova client functions
 // ---------------------------------------------------------------------------
+
 /**
  * The project's compute quotas WITH usage — the `--compute` half of
  * `openstack quota list`, which is the only source this console takes quota
@@ -371,24 +395,17 @@ export interface NovaQuotaSet {
 export async function getQuotaSetDetail(
   projectId: string,
 ): Promise<{ quota_set: NovaQuotaSet }> {
-  const base = serviceBase("nova");
-  return apiFetch(
-    `${base}/os-quota-sets/${encodeURIComponent(projectId)}/detail`,
-    { headers: NOVA_MV },
-  );
+  return novaFetch(`/os-quota-sets/${encodeURIComponent(projectId)}/detail`);
 }
-
 
 /** List all available flavors (with extra specs). */
 export async function listFlavors(): Promise<{ flavors: Flavor[] }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/flavors/detail`, { headers: NOVA_MV });
+  return novaFetch("/flavors/detail");
 }
 
 /** List keypairs accessible to the current user. */
 export async function listKeypairs(): Promise<{ keypairs: Array<{ keypair: Keypair }> }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/os-keypairs`, { headers: NOVA_MV });
+  return novaFetch("/os-keypairs");
 }
 
 /**
@@ -401,8 +418,7 @@ export async function listKeypairs(): Promise<{ keypairs: Array<{ keypair: Keypa
  * about.
  */
 export async function getKeypair(name: string): Promise<{ keypair: Keypair }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/os-keypairs/${encodeURIComponent(name)}`, { headers: NOVA_MV });
+  return novaFetch(`/os-keypairs/${encodeURIComponent(name)}`);
 }
 
 /**
@@ -418,10 +434,8 @@ export async function createKeypair(input: {
   name: string;
   type: "ssh" | "x509";
 }): Promise<{ keypair: CreatedKeypair }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/os-keypairs`, {
+  return novaFetch("/os-keypairs", {
     method: "POST",
-    headers: NOVA_MV,
     body: JSON.stringify({ keypair: { name: input.name, type: input.type } }),
   });
 }
@@ -435,10 +449,8 @@ export async function importKeypair(input: {
   public_key: string;
   type: "ssh" | "x509";
 }): Promise<{ keypair: Keypair }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/os-keypairs`, {
+  return novaFetch("/os-keypairs", {
     method: "POST",
-    headers: NOVA_MV,
     body: JSON.stringify({
       keypair: { name: input.name, public_key: input.public_key, type: input.type },
     }),
@@ -451,57 +463,19 @@ export async function importKeypair(input: {
  * spaces and `_ - . @`, which would otherwise break the path.
  */
 export async function deleteKeypair(name: string): Promise<void> {
-  const base = serviceBase("nova");
-  await apiFetch<void>(`${base}/os-keypairs/${encodeURIComponent(name)}`, {
-    method: "DELETE",
-    headers: NOVA_MV,
-  });
-}
-
-/**
- * Extract Nova's fault message VERBATIM (plus the HTTP code) from a thrown
- * `ApiError`. Nova wraps faults as a single-key envelope keyed by the fault
- * class — `{ badRequest | conflictingRequest | itemNotFound | forbidden:
- * { message, code } }` — and some paths use the generic `{ error: { message,
- * code } }`. The exact wording is preserved so dialogs can surface it inline
- * (e.g. "Key pair 'x' already exists." + code 409). Falls back to the raw body,
- * then the generic ApiError message. Pure — exported for tests.
- */
-export function novaErrorMessage(err: unknown): { message: string; code?: number } {
-  // Envelope parsing is delegated to the canonical parser; this wrapper only
-  // preserves the extractor's contract: an ApiError always carries a code (the
-  // HTTP status when the body had none); a plain Error carries its message with
-  // no code; any other thrown value is stringified.
-  if (err instanceof ApiError) {
-    const fault = parseOpenStackError(err);
-    return { message: fault.message, code: fault.code ?? err.status };
-  }
-  if (err instanceof Error) return { message: err.message };
-  return { message: String(err) };
-}
-
-/**
- * Format `novaErrorMessage` for verbatim inline display, appending the HTTP code
- * the way the key-pair dialogs render it — e.g. "Key pair 'x' already exists.
- * (HTTP 409)". Nova's message text never includes the code, so we append it.
- */
-export function formatNovaError(err: unknown): string {
-  const { message, code } = novaErrorMessage(err);
-  return code ? `${message} (HTTP ${code})` : message;
+  await novaFetch<void>(`/os-keypairs/${encodeURIComponent(name)}`, { method: "DELETE" });
 }
 
 /** List availability zones (available ones only — filter client-side if needed). */
 export async function listAvailabilityZones(): Promise<{
   availabilityZoneInfo: AvailabilityZone[];
 }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/os-availability-zone`, { headers: NOVA_MV });
+  return novaFetch("/os-availability-zone");
 }
 
 /** List server groups for the current project. */
 export async function listServerGroups(): Promise<{ server_groups: ServerGroup[] }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/os-server-groups`, { headers: NOVA_MV });
+  return novaFetch("/os-server-groups");
 }
 
 /**
@@ -513,24 +487,18 @@ export async function listServerGroups(): Promise<{ server_groups: ServerGroup[]
  * other than `anti-affinity`, so the caller MUST already have omitted it for
  * non-anti-affinity policies (see `toCreatePayload`). This function NEVER emits
  * a `rules: {}`. Throws the parseable `ApiError` on failure so the Create dialog
- * can surface Nova's message inline via `formatNovaError`.
+ * can surface Nova's message inline via `formatServiceError`.
  */
 export async function createServerGroup(
   input: CreateServerGroupInput,
 ): Promise<{ server_group: ServerGroup }> {
-  const base = serviceBase("nova");
-  const server_group: {
-    name: string;
-    policy: string;
-    rules?: { max_server_per_host: number };
-  } = { name: input.name, policy: input.policy };
+  const server_group: CreateServerGroupInput = { name: input.name, policy: input.policy };
   const max = input.rules?.max_server_per_host;
   if (max != null && Number.isInteger(max) && max > 0) {
     server_group.rules = { max_server_per_host: max };
   }
-  return apiFetch(`${base}/os-server-groups`, {
+  return novaFetch("/os-server-groups", {
     method: "POST",
-    headers: NOVA_MV,
     body: JSON.stringify({ server_group }),
   });
 }
@@ -543,11 +511,7 @@ export async function createServerGroup(
  * deleting the group only drops the future-scheduling rule.
  */
 export async function deleteServerGroup(id: string): Promise<void> {
-  const base = serviceBase("nova");
-  await apiFetch<void>(`${base}/os-server-groups/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: NOVA_MV,
-  });
+  await novaFetch<void>(`/os-server-groups/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /**
@@ -560,32 +524,72 @@ export async function deleteServerGroup(id: string): Promise<void> {
 export async function createServer(
   body: CreateServerBody,
 ): Promise<CreateServerResponse | BatchCreateServerResponse> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers`, {
-    method: "POST",
-    headers: NOVA_MV,
-    body: JSON.stringify(body),
-  });
+  return novaFetch("/servers", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Runaway backstop on the `listServers` marker loop, not a product limit. Nova
+ *  cuts each page at `[api] max_limit`, 1000 by default (upstream:
+ *  nova/conf/api.py; upstream source; not observed), so at that size it bounds
+ *  one read at 100,000 servers. Reaching it throws rather than returning a
+ *  short list. */
+const SERVER_PAGE_CAP = 100;
+
+/** The `marker` query parameter of a `servers_links` href, if any. */
+function markerFromHref(href: string): string | undefined {
+  const q = href.indexOf("?");
+  if (q < 0) return undefined;
+  return new URLSearchParams(href.slice(q + 1)).get("marker") ?? undefined;
 }
 
 /**
- * List servers with detail (`GET /servers/detail`).
+ * Every server in the project, as `{ id, name }` (`GET /servers`), paged to
+ * exhaustion.
  *
- * Used for the cross-resource NAME JOIN on the Volumes screens: a Cinder volume
- * carries only `attachments[].server_id`, so the "Attached to" column resolves
- * the instance NAME by joining each attachment's server_id against this list.
- * Returns the minimal projection the join needs (id + name); the full Nova dict
- * is present on the wire but unused here. On a join miss the caller shows the raw
- * server_id (never a fabricated name).
+ * Used wherever another resource carries only a server id — the cross-resource
+ * NAME JOINS and the attach-volume and attach-port instance pickers — so id and
+ * name are all the callers need. The plain index returns `id`, `name` and
+ * `links` per server, a much lighter read than `/servers/detail`
+ * (https://docs.openstack.org/api-ref/compute/#list-servers).
+ * On a join miss the caller shows the raw server_id (never a fabricated name).
+ *
+ * Nova cuts every page at `[api] max_limit` and adds a `servers_links`
+ * rel=next while more exist
+ * (https://docs.openstack.org/api-guide/compute/paginated_collections.html).
+ * That href names Nova's own endpoint, not the proxy path, so it is never
+ * fetched: only its `marker` is read and the URL is rebuilt against
+ * `novaUrl`. The loop ends on an absent `next`, an empty page, or a `next`
+ * href without a marker. A marker that does not advance, or reaching
+ * `SERVER_PAGE_CAP`, throws rather than returning a short or duplicated list.
+ *
+ * Coalesced as one unit: concurrent callers share the whole multi-page read.
  */
 export async function listServers(): Promise<{
   servers: Array<Pick<Server, "id" | "name">>;
 }> {
-  const base = serviceBase("nova");
-  const url = `${base}/servers/detail`;
-  // Coalesced: five other list hooks call this inside their own queryFn to
-  // build an id->name map, so the Overview asked for it six times at once.
-  return coalesce(url, () => apiFetch(url, { headers: NOVA_MV }));
+  return coalesce(novaUrl("/servers"), async () => {
+    const servers: Array<Pick<Server, "id" | "name">> = [];
+    let marker: string | undefined;
+    for (let page = 0; page < SERVER_PAGE_CAP; page++) {
+      const path = marker ? `/servers?marker=${encodeURIComponent(marker)}` : "/servers";
+      const body = await novaFetch<{
+        servers?: Array<Pick<Server, "id" | "name">>;
+        servers_links?: { rel: string; href: string }[];
+      }>(path);
+      const batch = body.servers ?? [];
+      servers.push(...batch);
+
+      const next = body.servers_links?.find((l) => l.rel === "next");
+      if (!next || batch.length === 0) return { servers };
+      const nextMarker = markerFromHref(next.href);
+      if (!nextMarker) return { servers };
+      // A marker that does not advance would re-request the same page.
+      if (nextMarker === marker) {
+        throw new Error("Couldn’t list every server: the next page repeated the previous one.");
+      }
+      marker = nextMarker;
+    }
+    throw new Error(`Couldn’t list every server: stopped after ${SERVER_PAGE_CAP} pages.`);
+  });
 }
 
 /**
@@ -596,10 +600,7 @@ export async function listServers(): Promise<{
  * Used for polling during BUILD phase.
  */
 export async function getServer(id: string): Promise<{ server: Server }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}`, {
-    headers: NOVA_MV,
-  });
+  return novaFetch(serverPath(id));
 }
 
 // ---------------------------------------------------------------------------
@@ -613,7 +614,9 @@ export async function getServer(id: string): Promise<{ server: Server }> {
 // ---------------------------------------------------------------------------
 
 /**
- * POST a raw action body to `/servers/{id}/action`. Returns 202 (no body).
+ * POST a raw action body to `/servers/{id}/action` and return the parsed body.
+ * Almost every action answers 202 with no body (`T` defaults to void);
+ * `rescue` answers 200 with the one-time generated password.
  *
  * `headers` defaults to the module-wide `NOVA_MV` (2.79); callers that need a
  * higher microversion for ONE specific action (e.g. rebuild's 2.93) pass an
@@ -624,17 +627,11 @@ export async function serverAction<T = void>(
   body: unknown,
   headers: Record<string, string> = NOVA_MV,
 ): Promise<T> {
-  const base = serviceBase("nova");
-  // Generic, and RETURNS the parsed body. Almost every action answers 202 with
-  // no body and its caller ignores the value (`T` defaults to void, so those
-  // signatures are unchanged). `rescue` is the exception: it answers 200 with
-  // the one-time generated password, and dropping that response was how the
-  // password got lost.
-  return apiFetch<T>(`${base}/servers/${encodeURIComponent(id)}/action`, {
-    method: "POST",
+  return novaFetch<T>(
+    serverPath(id, "/action"),
+    { method: "POST", body: JSON.stringify(body) },
     headers,
-    body: JSON.stringify(body),
-  });
+  );
 }
 
 export const startServer = (id: string) => serverAction(id, { "os-start": null });
@@ -673,11 +670,9 @@ export interface RescueResult {
  * No `adminPass` is ever sent: Nova generates the rescue password and returns
  * it once, which is the only copy the operator gets.
  *
- * Sent at compute microversion 2.87 (per-call override, see `NOVA_MV_RESCUE`)
- * — the floor Nova requires to rescue a boot-from-volume server. 2.87 is a
- * superset of 2.79 for this body shape, so a plain image-backed rescue is
- * unaffected. `unrescueServer` does NOT need this override — ending rescue
- * mode has no BFV-specific microversion floor.
+ * Sent at compute microversion 2.87 (see `NOVA_MV_RESCUE`). `unrescueServer`
+ * does NOT need this override — ending rescue mode has no BFV-specific
+ * microversion floor.
  */
 export const rescueServer = (
   id: string,
@@ -692,10 +687,7 @@ export const rescueServer = (
 /**
  * Rebuild from an image (imageRef REQUIRED). Boot disk is recreated.
  *
- * Sent at compute microversion 2.93 (per-call override, see `NOVA_MV_REBUILD`)
- * — the floor Nova requires to rebuild a boot-from-volume server with a
- * DIFFERENT image (`os-reimage`). 2.93 is a superset of 2.79 for this body
- * shape, so a plain image-backed rebuild is unaffected.
+ * Sent at compute microversion 2.93 (see `NOVA_MV_REBUILD`).
  */
 export const rebuildServer = (
   id: string,
@@ -727,10 +719,8 @@ export async function getConsoleOutput(
   id: string,
   length = 50,
 ): Promise<{ output: string }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}/action`, {
+  return novaFetch(serverPath(id, "/action"), {
     method: "POST",
-    headers: NOVA_MV,
     body: JSON.stringify({ "os-getConsoleOutput": { length } }),
     // The guest boot log is plaintext, not guaranteed UTF-8 (getty SGR codes +
     // possibly non-UTF-8 bytes). Read it latin-1 (1:1, lossless) so the ESC
@@ -762,21 +752,15 @@ export interface RemoteConsole {
 export async function createRemoteConsole(
   id: string,
 ): Promise<{ remote_console: RemoteConsole }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}/remote-consoles`, {
+  return novaFetch(serverPath(id, "/remote-consoles"), {
     method: "POST",
-    headers: NOVA_MV,
     body: JSON.stringify({ remote_console: { protocol: "vnc", type: "novnc" } }),
   });
 }
 
 /** Delete the instance. DELETE returns 204; the row 404s once gone (poll). */
 export async function deleteServer(id: string): Promise<void> {
-  const base = serviceBase("nova");
-  await apiFetch<void>(`${base}/servers/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: NOVA_MV,
-  });
+  await novaFetch<void>(serverPath(id), { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------------------
@@ -788,12 +772,7 @@ export async function setServerTags(
   id: string,
   tags: string[],
 ): Promise<{ tags: string[] }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}/tags`, {
-    method: "PUT",
-    headers: NOVA_MV,
-    body: JSON.stringify({ tags }),
-  });
+  return novaFetch(serverPath(id, "/tags"), { method: "PUT", body: JSON.stringify({ tags }) });
 }
 
 /**
@@ -813,11 +792,7 @@ export async function setServerTags(
  * tags allow `/`, spaces, and unicode, which would otherwise break the path.
  */
 export async function addServerTag(id: string, tag: string): Promise<void> {
-  const base = serviceBase("nova");
-  await apiFetch<void>(
-    `${base}/servers/${encodeURIComponent(id)}/tags/${encodeURIComponent(tag)}`,
-    { method: "PUT", headers: NOVA_MV },
-  );
+  await novaFetch<void>(serverPath(id, `/tags/${encodeURIComponent(tag)}`), { method: "PUT" });
 }
 
 // ---------------------------------------------------------------------------
@@ -834,12 +809,7 @@ export async function updateServer(
   id: string,
   patch: { description: string },
 ): Promise<{ server: Server }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    headers: NOVA_MV,
-    body: JSON.stringify({ server: patch }),
-  });
+  return novaFetch(serverPath(id), { method: "PUT", body: JSON.stringify({ server: patch }) });
 }
 
 /*
@@ -862,10 +832,8 @@ export async function addServerMetadataItem(
   key: string,
   value: string,
 ): Promise<{ metadata: Record<string, string> }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}/metadata`, {
+  return novaFetch(serverPath(id, "/metadata"), {
     method: "POST",
-    headers: NOVA_MV,
     body: JSON.stringify({ metadata: { [key]: value } }),
   });
 }
@@ -883,15 +851,10 @@ export async function updateServerMetadataItem(
   key: string,
   value: string,
 ): Promise<{ meta: Record<string, string> }> {
-  const base = serviceBase("nova");
-  return apiFetch(
-    `${base}/servers/${encodeURIComponent(id)}/metadata/${encodeURIComponent(key)}`,
-    {
-      method: "PUT",
-      headers: NOVA_MV,
-      body: JSON.stringify({ meta: { [key]: value } }),
-    },
-  );
+  return novaFetch(serverPath(id, `/metadata/${encodeURIComponent(key)}`), {
+    method: "PUT",
+    body: JSON.stringify({ meta: { [key]: value } }),
+  });
 }
 
 /**
@@ -900,16 +863,12 @@ export async function updateServerMetadataItem(
  * state) and swallowed; every other fault propagates for verbatim surfacing.
  */
 export async function removeServerMetadataItem(id: string, key: string): Promise<void> {
-  const base = serviceBase("nova");
   try {
-    await apiFetch<void>(
-      `${base}/servers/${encodeURIComponent(id)}/metadata/${encodeURIComponent(key)}`,
-      { method: "DELETE", headers: NOVA_MV },
-    );
+    await novaFetch<void>(serverPath(id, `/metadata/${encodeURIComponent(key)}`), {
+      method: "DELETE",
+    });
   } catch (err) {
-    // Duck-type on `.status` (ApiError carries it) so the swallow works even
-    // where the test mock doesn't re-export the ApiError class.
-    if ((err as { status?: number } | null)?.status === 404) return;
+    if (err instanceof ApiError && err.status === 404) return;
     throw err;
   }
 }
@@ -929,10 +888,7 @@ export interface InterfaceAttachment {
 export async function listInterfaces(
   id: string,
 ): Promise<{ interfaceAttachments: InterfaceAttachment[] }> {
-  const base = serviceBase("nova");
-  return apiFetch(`${base}/servers/${encodeURIComponent(id)}/os-interface`, {
-    headers: NOVA_MV,
-  });
+  return novaFetch(serverPath(id, "/os-interface"));
 }
 
 export const attachInterface = (
@@ -943,21 +899,16 @@ export const attachInterface = (
     /** Request a specific fixed IP on the attached network/port (network mode). */
     fixed_ips?: Array<{ ip_address: string }>;
   },
-) => {
-  const base = serviceBase("nova");
-  return apiFetch<{ interfaceAttachment: InterfaceAttachment }>(
-    `${base}/servers/${encodeURIComponent(id)}/os-interface`,
-    { method: "POST", headers: NOVA_MV, body: JSON.stringify({ interfaceAttachment: body }) },
-  );
-};
+) =>
+  novaFetch<{ interfaceAttachment: InterfaceAttachment }>(serverPath(id, "/os-interface"), {
+    method: "POST",
+    body: JSON.stringify({ interfaceAttachment: body }),
+  });
 
-export const detachInterface = (id: string, portId: string) => {
-  const base = serviceBase("nova");
-  return apiFetch<void>(
-    `${base}/servers/${encodeURIComponent(id)}/os-interface/${encodeURIComponent(portId)}`,
-    { method: "DELETE", headers: NOVA_MV },
-  );
-};
+export const detachInterface = (id: string, portId: string) =>
+  novaFetch<void>(serverPath(id, `/os-interface/${encodeURIComponent(portId)}`), {
+    method: "DELETE",
+  });
 
 // ---------------------------------------------------------------------------
 // Volume attachments (Volumes section)
@@ -975,34 +926,24 @@ export interface ServerVolumeAttachment {
 export async function listVolumeAttachments(
   id: string,
 ): Promise<{ volumeAttachments: ServerVolumeAttachment[] }> {
-  const base = serviceBase("nova");
-  return apiFetch(
-    `${base}/servers/${encodeURIComponent(id)}/os-volume_attachments`,
-    { headers: NOVA_MV },
-  );
+  return novaFetch(serverPath(id, "/os-volume_attachments"));
 }
 
-export const attachVolume = (id: string, volumeId: string, device?: string) => {
-  const base = serviceBase("nova");
-  return apiFetch<{ volumeAttachment: ServerVolumeAttachment }>(
-    `${base}/servers/${encodeURIComponent(id)}/os-volume_attachments`,
+export const attachVolume = (id: string, volumeId: string, device?: string) =>
+  novaFetch<{ volumeAttachment: ServerVolumeAttachment }>(
+    serverPath(id, "/os-volume_attachments"),
     {
       method: "POST",
-      headers: NOVA_MV,
       body: JSON.stringify({
         volumeAttachment: { volumeId, ...(device ? { device } : {}) },
       }),
     },
   );
-};
 
-export const detachVolume = (id: string, volumeId: string) => {
-  const base = serviceBase("nova");
-  return apiFetch<void>(
-    `${base}/servers/${encodeURIComponent(id)}/os-volume_attachments/${encodeURIComponent(volumeId)}`,
-    { method: "DELETE", headers: NOVA_MV },
-  );
-};
+export const detachVolume = (id: string, volumeId: string) =>
+  novaFetch<void>(serverPath(id, `/os-volume_attachments/${encodeURIComponent(volumeId)}`), {
+    method: "DELETE",
+  });
 
 // ---------------------------------------------------------------------------
 // Instance actions log (Action Log section)
@@ -1020,9 +961,5 @@ export interface InstanceAction {
 export async function listInstanceActions(
   id: string,
 ): Promise<{ instanceActions: InstanceAction[] }> {
-  const base = serviceBase("nova");
-  return apiFetch(
-    `${base}/servers/${encodeURIComponent(id)}/os-instance-actions`,
-    { headers: NOVA_MV },
-  );
+  return novaFetch(serverPath(id, "/os-instance-actions"));
 }

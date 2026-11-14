@@ -13,7 +13,7 @@
  * unit-testable in isolation. The `<OperationToaster/>` subscriber derives the
  * sonner view from this store; consumers never touch sonner directly.
  *
- * Lifecycle: pending → processing → success | accepted | error.
+ * Lifecycle: pending → processing → success | accepted | warning | error.
  */
 
 import { create } from "zustand";
@@ -55,7 +55,7 @@ export interface Operation {
   /** Populated on status === "error" (the surfaced fault message). */
   error?: string;
   /**
-   * HTTP status / fault code behind an error, shown as a muted "(HTTP 409)"
+   * HTTP status / fault code behind an error, shown as an "(HTTP 409)"
    * suffix on the error toast. Set by `trackOperation` from the parsed
    * OpenStack fault; absent for a generic (bodyless) failure.
    */
@@ -70,7 +70,7 @@ export interface Operation {
    * one would be a progress bar that lies.
    */
   progress?: number;
-  /** Optional Retry action shown on an error toast. */
+  /** Optional action on the terminal toast: Retry, View details or a deep-link. */
   action?: { label: string; onClick: () => void };
   /** Date.now() at creation — app code, fine to use here. */
   createdAt: number;
@@ -112,116 +112,89 @@ function nextId(): string {
   return `op-${counter}`;
 }
 
+/** True while the operation has not reached a terminal status. */
+export function isInFlightStatus(
+  status: OperationStatus,
+): status is "pending" | "processing" {
+  return status === "pending" || status === "processing";
+}
+
 /** Immutably replace the matching op via `patch`; no-op if id is unknown. */
 function patchOp(
   operations: Operation[],
   id: string,
   patch: (op: Operation) => Operation,
 ): Operation[] {
-  let changed = false;
-  const next = operations.map((op) => {
-    if (op.id !== id) return op;
-    changed = true;
-    return patch(op);
-  });
-  return changed ? next : operations;
+  const index = operations.findIndex((op) => op.id === id);
+  if (index < 0) return operations;
+  const next = operations.slice();
+  next[index] = patch(operations[index]);
+  return next;
 }
 
-export const useOperationsStore = create<OperationsState>((set) => ({
-  operations: [],
-
-  start: (input) => {
-    const id = input.id ?? nextId();
-    const op: Operation = {
-      ...input,
-      id,
-      status: "pending",
-      createdAt: Date.now(),
-    };
-    set((s) => ({ operations: [...s.operations, op] }));
-    return id;
-  },
-
-  setProcessing: (id, patch) =>
-    set((s) => ({
-      operations: patchOp(s.operations, id, (op) => ({
-        ...op,
-        ...patch,
-        status: "processing",
-      })),
-    })),
-
-  setProgress: (id, progress, patch) =>
+export const useOperationsStore = create<OperationsState>((set) => {
+  /**
+   * Move one op to `status`, merging `patch` over it first. A terminal op is
+   * final: a late transition cannot turn an error toast back into a spinner
+   * or a reported success into a failure.
+   */
+  const transition = (
+    id: string,
+    status: OperationStatus,
+    patch?: Partial<Operation>,
+  ) =>
     set((s) => ({
       operations: patchOp(s.operations, id, (op) =>
-        // Progress only means anything while the operation is in flight. A
-        // terminal op ignores it, so a late chunk callback landing after the
-        // upload already failed cannot resurrect a rail on an error toast.
-        op.status === "pending" || op.status === "processing"
-          ? { ...op, ...patch, progress }
-          : op,
+        isInFlightStatus(op.status) ? { ...op, ...patch, status } : op,
       ),
-    })),
+    }));
 
-  succeed: (id, patch) =>
-    set((s) => ({
-      operations: patchOp(s.operations, id, (op) => ({
-        ...op,
-        ...patch,
-        status: "success",
+  return {
+    operations: [],
+
+    start: (input) => {
+      const id = input.id ?? nextId();
+      const op: Operation = {
+        ...input,
+        id,
+        status: "pending",
+        createdAt: Date.now(),
+      };
+      set((s) => ({ operations: [...s.operations, op] }));
+      return id;
+    },
+
+    setProcessing: (id, patch) => transition(id, "processing", patch),
+
+    setProgress: (id, progress, patch) =>
+      set((s) => ({
+        operations: patchOp(s.operations, id, (op) =>
+          // Progress only means anything while the operation is in flight. A
+          // terminal op ignores it, so a late chunk callback landing after the
+          // upload already failed cannot resurrect a rail on an error toast.
+          isInFlightStatus(op.status) ? { ...op, ...patch, progress } : op,
+        ),
       })),
-    })),
 
-  warn: (id, patch) =>
-    set((s) => ({
-      operations: patchOp(s.operations, id, (op) => ({
-        ...op,
-        ...patch,
-        status: "warning",
-      })),
-    })),
+    succeed: (id, patch) => transition(id, "success", patch),
 
-  accept: (id, patch) =>
-    set((s) => ({
-      operations: patchOp(s.operations, id, (op) => ({
-        ...op,
-        ...patch,
-        status: "accepted",
-      })),
-    })),
+    warn: (id, patch) => transition(id, "warning", patch),
 
-  fail: (id, message, patch) =>
-    set((s) => ({
-      operations: patchOp(s.operations, id, (op) => ({
-        ...op,
-        ...patch,
-        status: "error",
-        error: message,
-      })),
-    })),
+    accept: (id, patch) => transition(id, "accepted", patch),
 
-  remove: (id) =>
-    set((s) => {
-      const next = s.operations.filter((op) => op.id !== id);
-      return next.length === s.operations.length ? s : { operations: next };
-    }),
+    fail: (id, message, patch) =>
+      transition(id, "error", { ...patch, error: message }),
 
-  clear: () => set({ operations: [] }),
-}));
+    remove: (id) =>
+      set((s) => {
+        const next = s.operations.filter((op) => op.id !== id);
+        return next.length === s.operations.length ? s : { operations: next };
+      }),
 
-/** Count of operations still in flight (pending + processing only). */
-export function inFlightCount(operations: Operation[]): number {
-  return operations.reduce(
-    (n, op) =>
-      op.status === "pending" || op.status === "processing" ? n + 1 : n,
-    0,
-  );
-}
+    clear: () => set({ operations: [] }),
+  };
+});
 
 /** Subscribe to the live operation list. */
 export const useOperations = (): Operation[] =>
   useOperationsStore((s) => s.operations);
-
-/** Subscribe to the live in-flight count (pending + processing). */
-export const useInFlightCount = (): number =>
-  useOperationsStore((s) => inFlightCount(s.operations));

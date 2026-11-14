@@ -36,8 +36,8 @@ import {
   detachVolume,
   detachInterface,
   createRemoteConsole,
-  formatNovaError,
 } from "./nova";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 const mockApiFetch = vi.mocked(apiFetch);
 
@@ -350,7 +350,7 @@ describe("nova client endpoints", () => {
     }
 
     expect(caught).toBeInstanceOf(ApiError);
-    expect(formatNovaError(caught)).toBe(
+    expect(formatServiceError(caught)).toBe(
       "Instance 'srv-1' is not ready to jump to console. (HTTP 400)",
     );
   });

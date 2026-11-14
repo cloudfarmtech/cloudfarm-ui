@@ -29,19 +29,26 @@
  *   - Neutron GET /floatingips?port_id + GET /subnets?id → VIP subnet name +
  *     the bound floating IP (it binds to the LB's vip_port_id,
  *     never to a listener).
+ *   - Neutron GET /ports, GET /floatingips, GET /subnets (project-wide) → the
+ *     member → owning-instance resolution and the Add Member subnet-fallback
+ *     picker. Their own query (`fetchMemberSources`), off the load-balancer
+ *     poll: none of it moves with the load balancer's status, so it refreshes
+ *     every `MEMBER_SOURCES_REFRESH_MS`, when a member dialog opens
+ *     (`refreshMemberSources`) and after a member mutation. While a read has
+ *     failed it polls at the settled cadence until it recovers.
  *
  * Polling: refetches every 5s while the root provisioning_status is
  * PENDING_* (mirrors the list's PENDING_* poll + the failover async 202).
  */
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api";
 import * as octavia from "@/lib/openstack/octavia";
 import * as neutron from "@/lib/openstack/neutron";
 import { useScope } from "@/hooks/use-overview";
-import { qk } from "@/lib/query-keys";
+import { qk, STALE } from "@/lib/query-keys";
 import {
   assembleLoadBalancerDetailView,
   type DetailReads,
@@ -179,10 +186,18 @@ function fallbackStatusTree(lb: octavia.LoadBalancer): octavia.StatusTreeLoadBal
   };
 }
 
-/** Everything besides the primary `lb`, `statusTree` and `stats` reads —
- *  bundled as ONE query since none of it has a section of its own (this file's
- *  header doc). */
-type EnrichmentReads = Omit<DetailReads, "lb" | "statusTree" | "stats">;
+/** The project-wide Neutron reads behind member → instance resolution and the
+ *  Add Member subnet-fallback picker — read by `fetchMemberSources`. */
+type MemberSourceReads = Pick<DetailReads, "ports" | "allFloatingIps" | "subnets">;
+
+/** The reads, plus whether any of them went unanswered — what keeps the query
+ *  polling until they recover (`memberSourcesRefetch`). */
+type MemberSources = MemberSourceReads & { readFailed: boolean };
+
+/** Everything besides the primary `lb`, `statusTree` and `stats` reads and the
+ *  member sources — bundled as ONE query since none of it has a section of its
+ *  own (this file's header doc). */
+type EnrichmentReads = Omit<DetailReads, "lb" | "statusTree" | "stats" | keyof MemberSourceReads>;
 
 /** The reads, plus whether any of the ones the TREE answers from went
  *  unanswered. It rides with the data rather than rejecting the query, because
@@ -198,16 +213,7 @@ export async function fetchEnrichment(
   lb: octavia.LoadBalancer,
 ): Promise<EnrichmentResult> {
   const log: TreeReadLog = { failed: false };
-  const [
-    listenersRes,
-    poolsRes,
-    fipRes,
-    subnetRes,
-    networkRes,
-    portsRes,
-    allFipRes,
-    allSubnetsRes,
-  ] =
+  const [listenersRes, poolsRes, fipRes, subnetRes, networkRes] =
     await Promise.allSettled([
       octavia.listListeners(id),
       octavia.listPools(id),
@@ -223,15 +229,6 @@ export async function fetchEnrichment(
       lb.vip_network_id
         ? neutron.listNetworks({ id: lb.vip_network_id })
         : Promise.resolve({ networks: [] as neutron.Network[] }),
-      // Enrichment reads for pool-member → owning-instance resolution
-      // (resolveMemberInstanceId) — a rejected read just degrades every
-      // member on the page to the plain-text (unresolved) fallback.
-      neutron.listPorts(),
-      neutron.listFloatingIps(),
-      // Every project-visible subnet — feeds the Add Member Subnet fallback
-      // picker's options. A rejected read just leaves the picker empty; the
-      // member create still proceeds via the primary derivation.
-      neutron.listSubnets(),
     ]);
 
   // The flat listener read is BOTH: a rejection degrades every listener's
@@ -266,6 +263,48 @@ export async function fetchEnrichment(
       networkRes.status === "fulfilled"
         ? (networkRes.value.networks[0]?.name?.trim() ?? null)
         : null,
+  };
+}
+
+/** How long one member-sources read serves the detail screen. */
+export const MEMBER_SOURCES_STALE_MS = STALE.medium;
+
+/** The member sources' slow refresh while every read answered — long enough
+ *  to keep three project-wide reads off the load-balancer poll, short enough
+ *  that a member whose instance appeared meanwhile resolves without a reload. */
+export const MEMBER_SOURCES_REFRESH_MS = STALE.long;
+
+/**
+ * The member sources' poll: the settled load-balancer cadence while a read
+ * failed (or the query itself rejected), so a failed read recovers on its own;
+ * otherwise the slow `MEMBER_SOURCES_REFRESH_MS`. Pure and exported for unit
+ * tests.
+ */
+export function memberSourcesRefetch(q: {
+  state: { status: string; data?: { readFailed: boolean } };
+}): number {
+  return q.state.status === "error" || q.state.data?.readFailed
+    ? POLL_SETTLED_MS
+    : MEMBER_SOURCES_REFRESH_MS;
+}
+
+/**
+ * The project-wide Neutron reads behind member resolution, each settled on its
+ * own. None of them is a tree read, so none can set `treeReadFailed`: a
+ * rejected ports or floating-IP read degrades every member to the plain-text
+ * (unresolved) fallback of `resolveMemberInstanceId`, and a rejected subnet read
+ * leaves the Add Member Subnet fallback picker empty while the member create
+ * still proceeds via the primary derivation. `readFailed` reports that any of
+ * them did. Exported for its test.
+ */
+export async function fetchMemberSources(): Promise<MemberSources> {
+  const [portsRes, allFipRes, allSubnetsRes] = await Promise.allSettled([
+    neutron.listPorts(),
+    neutron.listFloatingIps(),
+    neutron.listSubnets(),
+  ]);
+  return {
+    readFailed: [portsRes, allFipRes, allSubnetsRes].some((r) => r.status === "rejected"),
     ports: portsRes.status === "fulfilled" ? (portsRes.value.ports ?? []) : [],
     allFloatingIps: allFipRes.status === "fulfilled" ? (allFipRes.value.floatingips ?? []) : [],
     subnets: allSubnetsRes.status === "fulfilled" ? (allSubnetsRes.value.subnets ?? []) : [],
@@ -289,6 +328,9 @@ export interface UseLoadBalancerDetailResult {
     listeners: () => void;
     stats: () => void;
   };
+  /** Re-read the project-wide member sources — called when the Add/Edit Member
+   *  dialog opens, so its subnet derivation sees an instance created since. */
+  refreshMemberSources: () => void;
 }
 
 /** Derive a sub-read's SectionState from its own query — mirrors the pattern
@@ -385,7 +427,9 @@ export function listenersSectionState(args: {
  * only the read that failed. The enrichment reads (listeners/pools/members/
  * health-monitors/l7/VIP name) stay bundled in their own query — none of them
  * has a section of its own, and a rejected piece that only degrades the
- * attribute it carries is still swallowed.
+ * attribute it carries is still swallowed. The project-wide member sources
+ * (ports, floating IPs, subnets) are a further query on a slow refresh of its
+ * own, faster only while one of its reads has failed.
  *
  * The Listeners section's state is the one exception, and it is not a section
  * of its own for the enrichment: the section RENDERS what both reads produce,
@@ -458,6 +502,22 @@ export function useLoadBalancerDetail(id: string): UseLoadBalancerDetailResult {
     queryFn: () => fetchEnrichment(id, lb!),
   });
 
+  // Not tied to this load balancer: the reads are project-wide, so every detail
+  // page in the project shares one entry. Gated on the primary read like the
+  // enrichment, so a missing load balancer never issues them.
+  const memberSourcesQuery = useQuery({
+    queryKey: qk.lbMemberSources.scoped(projectId, region),
+    enabled: enabled && lbQuery.isSuccess && lb != null,
+    staleTime: MEMBER_SOURCES_STALE_MS,
+    refetchInterval: memberSourcesRefetch,
+    queryFn: fetchMemberSources,
+  });
+
+  const refetchMemberSources = memberSourcesQuery.refetch;
+  const refreshMemberSources = useCallback(() => {
+    void refetchMemberSources();
+  }, [refetchMemberSources]);
+
   const view = useMemo(() => {
     if (!lb) return null;
     const reads: DetailReads = {
@@ -473,12 +533,12 @@ export function useLoadBalancerDetail(id: string): UseLoadBalancerDetailResult {
       floatingIp: enrichmentQuery.data?.floatingIp ?? null,
       vipSubnetName: enrichmentQuery.data?.vipSubnetName ?? null,
       vipNetworkName: enrichmentQuery.data?.vipNetworkName ?? null,
-      ports: enrichmentQuery.data?.ports ?? [],
-      allFloatingIps: enrichmentQuery.data?.allFloatingIps ?? [],
-      subnets: enrichmentQuery.data?.subnets ?? [],
+      ports: memberSourcesQuery.data?.ports ?? [],
+      allFloatingIps: memberSourcesQuery.data?.allFloatingIps ?? [],
+      subnets: memberSourcesQuery.data?.subnets ?? [],
     };
     return assembleLoadBalancerDetailView(reads);
-  }, [lb, statusQuery.data, statsQuery.data, enrichmentQuery.data]);
+  }, [lb, statusQuery.data, statsQuery.data, enrichmentQuery.data, memberSourcesQuery.data]);
 
   const isNotFound = lbQuery.isSuccess && lbQuery.data?.notFound === true;
   const pageState: PageState = !enabled
@@ -491,7 +551,12 @@ export function useLoadBalancerDetail(id: string): UseLoadBalancerDetailResult {
           ? "error"
           : "ready";
 
-  const enrichmentHasData = enrichmentQuery.data !== undefined;
+  // The tree draws members from both the enrichment and the member sources, so
+  // the section waits for the member sources too, rather than drawing members
+  // unresolved and re-drawing them a moment later.
+  const enrichmentHasData =
+    enrichmentQuery.data !== undefined &&
+    (memberSourcesQuery.data !== undefined || memberSourcesQuery.isError);
   const enrichmentTreeFailed = enrichmentQuery.data?.treeReadFailed === true;
   const enrichmentExpected = enabled && lb != null;
   const sectionStates = useMemo<SectionStateMap>(
@@ -524,13 +589,16 @@ export function useLoadBalancerDetail(id: string): UseLoadBalancerDetailResult {
       void statusQuery.refetch();
       void statsQuery.refetch();
       void enrichmentQuery.refetch();
+      void memberSourcesQuery.refetch();
     },
     retry: {
       listeners: () => {
         void statusQuery.refetch();
         void enrichmentQuery.refetch();
+        void memberSourcesQuery.refetch();
       },
       stats: () => void statsQuery.refetch(),
     },
+    refreshMemberSources,
   };
 }

@@ -6,7 +6,7 @@
  * catalog read. Object level: a container listing that emulates Swift's
  * `prefix`/`delimiter`/`marker`/`limit` semantics (including the 204-no-body
  * cursor exhaustion), the container `HEAD` the browser's totals and not-found
- * hang on, object `PUT`, and `?bulk-delete`.
+ * hang on, and `?bulk-delete`. Object `PUT` (upload) goes to the S3 lane.
  *
  * The screen reads DIRECT from Ceph RGW over the Swift API through the
  * OpenStack proxy (`/api/openstack/<region>/swift/v1/AUTH_<project>` +
@@ -104,7 +104,6 @@ export interface BucketsMockCtx {
     catalog: number;
     objectList: number;
     head: number;
-    upload: number;
     bulkDelete: number;
   };
   /** Names passed to PUT, in order — proves what the UI actually sent. */
@@ -332,7 +331,7 @@ export async function installBucketsMock(
     buckets: init.buckets ?? defaultBuckets(),
     contents: init.contents ?? {},
     objects: init.objects ?? {},
-    calls: { list: 0, create: 0, delete: 0, catalog: 0, objectList: 0, head: 0, upload: 0, bulkDelete: 0 },
+    calls: { list: 0, create: 0, delete: 0, catalog: 0, objectList: 0, head: 0, bulkDelete: 0 },
     created: [],
     deleted: [],
     uploaded: [],
@@ -499,36 +498,6 @@ export async function installBucketsMock(
           "Number Not Found": notFound,
           Errors: errors,
         });
-      }
-
-      if (bucket && objectName != null) {
-        if (method === "PUT") {
-          ctx.calls.upload += 1;
-          ctx.uploaded.push(objectName);
-          if (delayMs) await sleep(delayMs);
-          if (fail.uploadStatus != null || fail.failUploadNames?.includes(objectName)) {
-            return route.fulfill({
-              status: fail.uploadStatus ?? 403,
-              contentType: "application/json",
-              body: JSON.stringify({ Code: "AccessDenied", Key: objectName }),
-            });
-          }
-          const store = objectsIn(bucket);
-          const existing = store.findIndex((o) => o.name === objectName);
-          const record: MockObject = {
-            name: objectName,
-            bytes: Number(req.headers()["content-length"] ?? 0),
-            last_modified: "2026-08-07T09:00:00Z",
-          };
-          if (existing >= 0) store[existing] = record;
-          else store.push(record);
-          return route.fulfill({ status: 201, body: "" });
-        }
-
-        if (method === "DELETE") {
-          ctx.objects[bucket] = objectsIn(bucket).filter((o) => o.name !== objectName);
-          return route.fulfill({ status: 204, body: "" });
-        }
       }
 
       // Container listing — the object browser's read.

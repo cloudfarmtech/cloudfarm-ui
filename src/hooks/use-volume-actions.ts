@@ -44,6 +44,7 @@ import {
   type VolumeActionKey,
   type VolumeFacts,
 } from "@/app/[type]/_components/volume-actions";
+import { fetchServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 
 /**
@@ -756,11 +757,12 @@ export function useVolumeActionRouter(
  */
 export function useActionDialogOptions(): DialogLiveOptions {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const STALE = 5 * 60_000;
 
   const servers = useQuery({
     queryKey: qk.volumeActionOpts("servers", projectId, region),
-    queryFn: () => nova.listServers(),
+    queryFn: () => fetchServerDirectory(queryClient, { projectId, region }),
     enabled: projectId != null,
     staleTime: STALE,
   });

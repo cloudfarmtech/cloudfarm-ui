@@ -26,7 +26,7 @@
  * unit-testable without zustand / sonner / React.
  */
 
-import { settleOperation, type TerminalGood } from "./settle";
+import { resolve, settleOperation, type Resolvable, type SettleConfig, type TerminalGood } from "./settle";
 import { useOperationsStore, type Operation, type OperationsState } from "./operations-store";
 
 /** The slice of the store `trackOperation` drives (injectable for tests). */
@@ -34,12 +34,6 @@ export type TrackStore = Pick<
   OperationsState,
   "start" | "setProcessing" | "setProgress" | "succeed" | "accept" | "warn" | "fail"
 >;
-
-type Resolvable<T, A> = T | ((arg: A) => T);
-
-function resolve<T, A>(value: Resolvable<T, A> | undefined, arg: A): T | undefined {
-  return typeof value === "function" ? (value as (a: A) => T)(arg) : value;
-}
 
 export interface TrackOperationConfig<T> {
   /** Headline while pending/processing — e.g. "Creating volume data-01". */
@@ -70,17 +64,17 @@ export interface TrackOperationConfig<T> {
    * default `"success"`. A function of the run data can pick `"warning"` for a
    * partial whose only surviving record is the toast itself.
    */
-  terminal?: Resolvable<TerminalGood, T>;
+  terminal?: Resolvable<TerminalGood, [T]>;
   /** Title on the terminal good outcome. Defaults to the pending title. */
-  successTitle?: Resolvable<string, T>;
+  successTitle?: Resolvable<string, [T]>;
   /** Optional description on the success toast. */
-  successDescription?: Resolvable<string | undefined, T>;
+  successDescription?: Resolvable<string | undefined, [T]>;
   /**
    * Optional action on the success toast (e.g. a deep-link to the created
    * resource). Resolved with the run data, so the real created id is available
    * — set in the SAME terminal succeed (no fragile second patch needed).
    */
-  successAction?: Resolvable<Operation["action"] | undefined, T>;
+  successAction?: Resolvable<Operation["action"] | undefined, [T]>;
   /** Override the surfaced error message. Defaults to the extracted fault. */
   errorMessage?: string | ((err: unknown) => string);
   /**
@@ -131,8 +125,9 @@ export function trackOperation<T>(
     resource: config.resource,
   });
 
-  let resolved: { successTitle?: string; successDescription?: string; successAction?: Operation["action"] } = {};
+  let resolved: Pick<SettleConfig<T>, "successTitle" | "successDescription" | "successAction"> = {};
   const result = settleOperation(store, id, {
+    ...config,
     run: async () => {
       const data = await config.run((percent) => store.setProgress(id, percent));
       resolved = {
@@ -142,18 +137,9 @@ export function trackOperation<T>(
       };
       return data;
     },
-    poll: config.poll ? (data) => config.poll!(data) : undefined,
-    terminal: config.terminal,
     get successTitle() { return resolved.successTitle; },
     get successDescription() { return resolved.successDescription; },
     get successAction() { return resolved.successAction; },
-    errorMessage: config.errorMessage,
-    dropCodeOnOverride: config.dropCodeOnOverride,
-    errorTitle: config.errorTitle,
-    retry: config.retry,
-    onAccepted: config.onAccepted,
-    onSuccess: config.onSuccess,
-    onError: config.onError,
   });
 
   return { id, result };

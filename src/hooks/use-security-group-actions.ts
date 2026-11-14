@@ -23,7 +23,7 @@ import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api";
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/lib/openstack/neutron-errors";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { toast } from "@/components/ui/toast";
 import {
   trackOperation,
@@ -102,7 +102,7 @@ export function useSecurityGroupCreate(): UseSecurityGroupCreateResult {
         }),
         errorTitle: opTitle("error", { verb: VERBS.create, type: "security-groups", name }),
         // Frame the VERBATIM Neutron fault in the standard create-error voice.
-        errorMessage: (err) => createErrorBody("security-groups", neutronErrorMessage(err) ?? undefined),
+        errorMessage: (err) => createErrorBody("security-groups", parseOpenStackError(err, "").message),
         dropCodeOnOverride: true,
         onSuccess: () => {
           void queryClient.invalidateQueries({ queryKey: qk.securityGroups.lists });
@@ -154,7 +154,7 @@ export function useSecurityGroupEdit() {
       pending: (v) => opTitle("pending", { verb: VERBS.edit, type: "security-groups", name: v.displayName }),
       success: (_d, v) => opTitle("success", { verb: VERBS.edit, type: "security-groups", name: v.name.trim() || v.displayName }),
       failure: (_e, v) => opTitle("error", { verb: VERBS.edit, type: "security-groups", name: v.displayName }),
-      error: (err) => neutronErrorMessage(err) ?? "The security group could not be updated.",
+      error: (err) => parseOpenStackError(err, "The security group could not be updated.").message,
     },
     resource: (v) => ({ type: "security-groups", id: v.id, name: v.displayName }),
     invalidateKeys: INVALIDATE,
@@ -178,14 +178,14 @@ export interface SecurityGroupDeleteResult {
  * Pure — exported for unit tests.
  */
 export function failedDetail(err: unknown): string {
-  const msg = neutronErrorMessage(err);
+  const msg = parseOpenStackError(err, "").message;
   if (err instanceof ApiError) {
     if (err.status === 409) {
-      return msg ?? "failed — still in use by a port";
+      return msg || "failed — still in use by a port";
     }
     return `failed — ${err.status}${msg ? ` ${msg}` : ""}`;
   }
-  return `failed — ${msg ?? "request failed"}`;
+  return `failed — ${msg || "request failed"}`;
 }
 
 async function deleteOne(r: SecurityGroupRow): Promise<SecurityGroupDeleteResult> {

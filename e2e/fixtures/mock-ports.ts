@@ -28,7 +28,8 @@
  *     PUT    /ports/{id}/tags          → { tags }        (edit tags)
  *     DELETE /ports/{id}               → 204 | 409 PortInUse
  *   NOVA (direct, proxy `/api/openstack/<region>/nova/v2.1`)
- *     GET    /servers/{id}                       → { server }  (name joins)
+ *     GET    /servers                            → { servers } (list name join + Attach picker)
+ *     GET    /servers/{id}                       → { server }  (detail name join)
  *     DELETE /servers/{id}/os-interface/{portId} → 202/204     (detach)
  */
 import type { Page, Route } from "@playwright/test";
@@ -540,9 +541,10 @@ export async function installPortsMock(page: Page, init: PortsMockInit = {}): Pr
     const path = url.pathname;
 
     if (path.includes("/nova/")) {
-      // Instance picker (Attach dialog) — listServers() = GET /servers/detail.
-      // MUST precede the /servers/{id} match ("detail" would match {id}).
-      if (method === "GET" && /\/servers\/detail$/.test(path)) {
+      // The server directory — the list's instance names and the Attach
+      // dialog's instance picker, both `listServers()` = GET /servers.
+      // Checked before the /servers/{id} matches below.
+      if (method === "GET" && /\/servers$/.test(path)) {
         return json(route, { servers: ctx.servers });
       }
       // Attach an existing port to an instance — POST /servers/{id}/os-interface.

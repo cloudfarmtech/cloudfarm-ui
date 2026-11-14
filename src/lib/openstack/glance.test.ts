@@ -21,7 +21,6 @@ vi.mock("@/lib/openstack/catalog", () => ({
 
 import { apiFetch } from "@/lib/api";
 import {
-  listImages,
   listImagesAny,
   getImage,
   deleteImage,
@@ -36,13 +35,6 @@ describe("glance client endpoints", () => {
   beforeEach(() => {
     mockApiFetch.mockReset();
     mockApiFetch.mockResolvedValue(undefined);
-  });
-
-  test("listImages forces status=active in the query", async () => {
-    await listImages();
-    const url = mockApiFetch.mock.calls[0][0] as string;
-    expect(url).toContain("/api/openstack/RegionOne/glance/v2/images?");
-    expect(url).toContain("status=active");
   });
 
   test("listImagesAny does NOT force status=active (sees queued/saving snapshots)", async () => {

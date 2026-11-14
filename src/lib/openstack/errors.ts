@@ -3,8 +3,8 @@
  *
  * Every OpenStack service words its error envelope differently; this module is
  * the single place that understands all of them, so a caller never re-implements
- * body parsing (`novaErrorMessage` and `cinderErrorMessage` are thin wrappers
- * over this).
+ * body parsing. `parseOpenStackError` gives the message (and code) for a toast;
+ * `formatServiceError` is the one inline rendering, "Message (HTTP N)".
  *
  * Envelopes handled (confirmed against source/api-ref):
  *  - Nova / Cinder / Trove — single-key-by-fault-class:
@@ -20,6 +20,8 @@
  *      bodies).
  *  - Barbican (Pecan) — FLAT `{ code, title, description }`; the message lives
  *      in `description` and nothing is nested.
+ *  - This console's own API routes — FLAT `{ error: "<sentence>" }`.
+ *  - Glance (and the image-upload proxy) — FLAT `{ message: "<sentence>" }`.
  *  - Glance / Swift / anything else — HTML or plain text, degraded to trimmed,
  *      tag-stripped, length-capped text.
  *
@@ -77,30 +79,28 @@ function decodeEntities(text: string): string {
 /** A numeric reference → its character, or the reference untouched when it is
  *  out of range or a C0 control that would corrupt the one-line message. */
 function codePoint(n: number, original: string): string {
-  if (!Number.isFinite(n) || n < 0x20 || n > 0x10ffff) return original;
-  try {
-    return String.fromCodePoint(n);
-  } catch {
-    return original;
-  }
+  return n >= 0x20 && n <= 0x10ffff ? String.fromCodePoint(n) : original;
 }
 
 /** Strip HTML tags, decode character references, collapse whitespace, trim, and
  *  cap length. Decoding runs AFTER tag-stripping, so a `&lt;script&gt;` in the
  *  fault text becomes inert literal text rather than a tag this then strips. */
 function stripToText(raw: string): string {
-  const text = decodeEntities(
+  return decodeEntities(
     raw
       // Drop non-content blocks first so their text (e.g. a `<title>413</title>`
       // on a Glance/webob error page) doesn't leak into the message.
       .replace(/<(head|script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<[^>]*>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim(),
+      .replace(/<[^>]*>/g, " "),
   )
     .replace(/\s+/g, " ")
-    .trim();
-  return text.length > MAX_LEN ? text.slice(0, MAX_LEN) : text;
+    .trim()
+    .slice(0, MAX_LEN);
+}
+
+/** A string value trimmed, or "" for anything that is not a string. */
+function trimmed(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
 }
 
 /** Parse a raw response body into a fault, or null if nothing usable is found. */
@@ -113,92 +113,96 @@ function parseBody(body: string, status: number): OpenStackFault | null {
     return text ? { message: text, code: status } : null;
   }
 
-  if (json && typeof json === "object") {
-    const obj = json as Record<string, unknown>;
+  // Valid JSON but no usable envelope: return null so the caller falls back
+  // to the ApiError's own message — never dump the raw JSON onto a toast.
+  if (!json || typeof json !== "object") return null;
+  const obj = json as Record<string, unknown>;
 
-    // Octavia (WSME): top-level `faultstring` string + string `faultcode`.
-    if (typeof obj.faultstring === "string" && obj.faultstring.trim()) {
-      const faultClass = typeof obj.faultcode === "string" ? obj.faultcode : undefined;
-      return { message: obj.faultstring.trim(), code: status, faultClass };
-    }
+  // Octavia (WSME): top-level `faultstring` string + string `faultcode`.
+  const faultstring = trimmed(obj.faultstring);
+  if (faultstring) {
+    const faultClass = typeof obj.faultcode === "string" ? obj.faultcode : undefined;
+    return { message: faultstring, code: status, faultClass };
+  }
 
-    // Magnum (Pecan/WSME REST framework): top-level `errors` array, one entry
-    // per fault. Prefer `detail` (the fuller, field-specific message); fall
-    // back to `title`. `code` is a string fault class ("client"/"server"),
-    // never a numeric HTTP code, so `status` (else the HTTP status) is used
-    // for the outward `code`.
-    if (Array.isArray(obj.errors) && obj.errors.length > 0) {
-      const first = obj.errors[0] as {
-        title?: unknown;
-        detail?: unknown;
-        status?: unknown;
-        code?: unknown;
-      };
-      const title = typeof first.title === "string" ? first.title.trim() : "";
-      const detail = typeof first.detail === "string" ? first.detail.trim() : "";
-      const text = detail || title;
-      if (text) {
-        const code = typeof first.status === "number" ? first.status : status;
-        const faultClass = typeof first.code === "string" ? first.code : undefined;
-        return { message: text, code, faultClass, detail: detail || undefined };
-      }
-    }
-
-    // Single-key-by-fault-class: Nova/Cinder/Trove/Keystone/Neutron all nest
-    // `{ <key>: { message, code, type?, detail?, title? } }`.
-    for (const [key, value] of Object.entries(obj)) {
-      if (!value || typeof value !== "object") continue;
-      const inner = value as {
-        message?: unknown;
-        detail?: unknown;
-        code?: unknown;
-        type?: unknown;
-        title?: unknown;
-      };
-      const message = typeof inner.message === "string" ? inner.message.trim() : "";
-      const detail = typeof inner.detail === "string" ? inner.detail.trim() : "";
-      // `detail` is a Neutron-specific fallback; for every other envelope the
-      // human message lives in `message`, so a stray `{ x: { detail } }` must NOT
-      // be mistaken for a fault (it falls back to the ApiError's own message).
-      const text = key === "NeutronError" ? message || detail : message;
-      if (!text) continue;
-
-      // Neutron surfaces the exception class in `type`; everyone else uses the
-      // envelope key (Keystone's `title` is friendlier when present).
-      const faultClass =
-        key === "NeutronError" && typeof inner.type === "string"
-          ? inner.type
-          : typeof inner.title === "string"
-            ? inner.title
-            : key;
-      const code = typeof inner.code === "number" ? inner.code : status;
+  // Magnum (Pecan/WSME REST framework): top-level `errors` array, one entry
+  // per fault. Prefer `detail` (the fuller, field-specific message); fall
+  // back to `title`. `code` is a string fault class ("client"/"server"),
+  // never a numeric HTTP code, so `status` (else the HTTP status) is used
+  // for the outward `code`.
+  // An entry that is not an object (`null`, a bare string) is not this
+  // envelope; the remaining branches get their turn.
+  const first: unknown = Array.isArray(obj.errors) ? obj.errors[0] : undefined;
+  if (first && typeof first === "object") {
+    const entry = first as Record<string, unknown>;
+    const title = trimmed(entry.title);
+    const detail = trimmed(entry.detail);
+    const text = detail || title;
+    if (text) {
+      const code = typeof entry.status === "number" ? entry.status : status;
+      const faultClass = typeof entry.code === "string" ? entry.code : undefined;
       return { message: text, code, faultClass, detail: detail || undefined };
     }
-
-    // Barbican (Pecan/`barbican.api.controllers`) — a FLAT envelope, the only
-    // one in the corpus that nests nothing:
-    //   { "code": 404, "title": "Not Found", "description": "Secret not found." }
-    // The human sentence is in `description`, not `message`, so every branch
-    // above misses it and the caller would fall back to ApiError's own
-    // "Request failed (404)." — losing the verbatim fault the mutation-failure
-    // rule requires.
-    //
-    // Deliberately LAST, immediately before the give-up: it is gated on a
-    // top-level string `description`, which no other envelope here carries, and
-    // running it after the nested-key loop means an envelope that any other
-    // service could produce still wins. Keystone's own 401
-    // (`{ error: { code, title, message } }`) is NOT this shape and is already
-    // matched by the nested loop above.
-    if (typeof obj.description === "string" && obj.description.trim()) {
-      const code = typeof obj.code === "number" ? obj.code : status;
-      const faultClass = typeof obj.title === "string" ? obj.title : undefined;
-      return { message: obj.description.trim(), code, faultClass };
-    }
-
-    // Valid JSON but no usable envelope: return null so the caller falls back
-    // to the ApiError's own message — never dump the raw JSON onto a toast.
-    return null;
   }
+
+  // This console's own API routes answer `{ error: "<sentence>" }` — the
+  // skyline proxy, the sign-in exchange and the feedback route. The object
+  // form `{ error: { message } }` is matched below.
+  const flatError = trimmed(obj.error);
+  if (flatError) return { message: flatError, code: status };
+
+  // Single-key-by-fault-class: Nova/Cinder/Trove/Keystone/Neutron all nest
+  // `{ <key>: { message, code, type?, detail?, title? } }`.
+  for (const [key, value] of Object.entries(obj)) {
+    if (!value || typeof value !== "object") continue;
+    const inner = value as Record<string, unknown>;
+    const isNeutron = key === "NeutronError";
+    const message = trimmed(inner.message);
+    const detail = trimmed(inner.detail);
+    // `detail` is a Neutron-specific fallback; for every other envelope the
+    // human message lives in `message`, so a stray `{ x: { detail } }` must NOT
+    // be mistaken for a fault (it falls back to the ApiError's own message).
+    const text = isNeutron ? message || detail : message;
+    if (!text) continue;
+
+    // Neutron surfaces the exception class in `type`; everyone else uses the
+    // envelope key (Keystone's `title` is friendlier when present).
+    const faultClass =
+      isNeutron && typeof inner.type === "string"
+        ? inner.type
+        : typeof inner.title === "string"
+          ? inner.title
+          : key;
+    const code = typeof inner.code === "number" ? inner.code : status;
+    return { message: text, code, faultClass, detail: detail || undefined };
+  }
+
+  // Barbican (Pecan/`barbican.api.controllers`) — a FLAT envelope, the only
+  // one in the corpus that nests nothing:
+  //   { "code": 404, "title": "Not Found", "description": "Secret not found." }
+  // The human sentence is in `description`, not `message`, so every branch
+  // above misses it and the caller would fall back to ApiError's own
+  // "Request failed (404)." — losing the verbatim fault the mutation-failure
+  // rule requires.
+  //
+  // Deliberately LAST, immediately before the give-up: it is gated on a
+  // top-level string `description`, which no other envelope here carries, and
+  // running it after the nested-key loop means an envelope that any other
+  // service could produce still wins. Keystone's own 401
+  // (`{ error: { code, title, message } }`) is NOT this shape and is already
+  // matched by the nested loop above.
+  const description = trimmed(obj.description);
+  if (description) {
+    const code = typeof obj.code === "number" ? obj.code : status;
+    const faultClass = typeof obj.title === "string" ? obj.title : undefined;
+    return { message: description, code, faultClass };
+  }
+
+  // Glance's JSON envelope is FLAT — `{ "message": "Image is protected." }` —
+  // and so is the image-upload proxy's. LAST of all, so any envelope that
+  // nests its message, or carries a Barbican `description`, wins first.
+  const flatMessage = trimmed(obj.message);
+  if (flatMessage) return { message: flatMessage, code: status };
 
   return null;
 }
@@ -210,26 +214,48 @@ function parseBody(body: string, status: number): OpenStackFault | null {
  * → the caller `fallback` → a generic default.
  */
 export function parseOpenStackError(err: unknown, fallback?: string): OpenStackFault {
-  const fallbackMessage = fallback ?? DEFAULT_MESSAGE;
-
-  if (err instanceof ApiError) {
-    if (err.body) {
-      const fault = parseBody(err.body, err.status);
-      if (fault) return fault;
-    }
-    const message = err.message?.trim();
-    if (message) return { message };
-    return { message: fallbackMessage };
+  if (err instanceof ApiError && err.body) {
+    const fault = parseBody(err.body, err.status);
+    if (fault) return fault;
   }
-
-  if (err instanceof Error && err.message.trim()) {
-    return { message: err.message.trim() };
-  }
-
-  return { message: fallbackMessage };
+  const message = err instanceof Error ? err.message.trim() : "";
+  return { message: message || (fallback ?? DEFAULT_MESSAGE) };
 }
 
-/** Render a fault for inline/verbatim display: "Message (HTTP 400)". */
-export function formatFault(fault: OpenStackFault): string {
-  return fault.code != null ? `${fault.message} (HTTP ${fault.code})` : fault.message;
+/** The sentence `apiFetch` gives an `ApiError` whose body is unread; it already names the status. */
+const GENERIC_REQUEST_FAILED = /^Request failed \(\d+\)\.$/;
+
+/**
+ * Render a fault for inline display: "Message (HTTP 400)". The code is left off
+ * when it is absent or 0 (a network failure has no HTTP status), when the
+ * message is the generic "Request failed (N).", and when the message already
+ * opens with the code — a webob HTML page reads "409 Conflict …".
+ */
+export function formatFault(fault: { message: string; code?: number }): string {
+  const { message, code } = fault;
+  if (!code || GENERIC_REQUEST_FAILED.test(message) || message.startsWith(`${code} `)) return message;
+  return `${message} (HTTP ${code})`;
+}
+
+/**
+ * The message-plus-code contract for inline display: `parseOpenStackError`'s
+ * fault, where an `ApiError` always carries a code (the HTTP status when the
+ * body has none) and a plain `Error` carries none.
+ */
+export function serviceErrorMessage(
+  err: unknown,
+  fallback?: string,
+): { message: string; code?: number } {
+  const { message, code } = parseOpenStackError(err, fallback);
+  const status = code ?? (err instanceof ApiError ? err.status : undefined);
+  return status === undefined ? { message } : { message, code: status };
+}
+
+/**
+ * THE inline rendering of a thrown error: the service's own message with its
+ * code, e.g. "Snapshot has dependent volumes. (HTTP 400)". See `formatFault`
+ * for when the code is left off.
+ */
+export function formatServiceError(err: unknown, fallback?: string): string {
+  return formatFault(serviceErrorMessage(err, fallback));
 }

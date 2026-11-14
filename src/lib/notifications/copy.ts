@@ -159,12 +159,6 @@ export function isDeletionVerb(verb: Verb): boolean {
 }
 
 /**
- * Resource-type display labels — the SINGULAR, Title-Case label, never the API
- * slug and never OpenStack jargon. Keyed by the resource slug and
- * by the internal `resource.type` aliases the action code already passes
- * ("server", "instance", "volume", …) so callers can hand either through.
- */
-/**
  * TOP-LEVEL resources — the console's own collections, each with a list route
  * of its own. Membership here is what makes a confirm title Title Case: a
  * top-level confirm reads "Delete Network", a sub-resource confirm reads
@@ -232,8 +226,6 @@ const TOP_LEVEL_TYPE_LABELS: Record<string, string> = {
  */
 const SUB_TYPE_LABELS: Record<string, string> = {
   "volume-transfers": "Transfer",
-  subnet: "Subnet",
-  interface: "Interface",
   /**
    * Casing follows the SLOT the dialog occupies, not the tier of the noun it
    * names. A volume, an instance
@@ -244,16 +236,15 @@ const SUB_TYPE_LABELS: Record<string, string> = {
    * (an instance's attached volume / snapshot; a volume's own snapshot /
    * backup row) is a distinct SLOT, and it reads sentence case there.
    *
-   * These are genuinely new, lowercase keys — never a same-string case
+   * Slot keys are genuinely new, lowercase keys — never a same-string case
    * variant of an existing top-level key, and never the literal Title-Case
    * label (e.g. `"Snapshot"`) passed to exploit this map's case-sensitive
-   * lookup. A key here names a real, specific slot — it just isn't the
-   * slug/alias the noun's OWN top-level screen uses.
+   * lookup. A key names a real, specific slot — it just isn't the
+   * slug/alias the noun's OWN top-level screen uses. A slot key whose
+   * Title-Cased form is already its label (`instance-snapshot`,
+   * `volume-snapshot`, `volume-backup`) needs no entry here.
    */
   "attached-volume": "Volume",
-  "instance-snapshot": "Instance Snapshot",
-  "volume-snapshot": "Volume Snapshot",
-  "volume-backup": "Volume Backup",
   // A Trove backup, NOT a volume backup — keeps the bare noun.
   "database-backup": "Backup",
   // An instance's attached floating IP is the same slot as `attached-volume`:
@@ -267,11 +258,6 @@ const TYPE_LABELS: Record<string, string> = {
   ...SUB_TYPE_LABELS,
 };
 
-/**
- * Resolve a resource key (slug or internal alias) to its display label. An
- * unknown key is Title-Cased verbatim so a new resource still reads sanely
- * before it gets an explicit entry.
- */
 /**
  * Words that keep their canonical casing wherever a resource type is spelled
  * out — so a caller passing `floating-ips` or `l7 policy` still reads as
@@ -293,6 +279,16 @@ const ACRONYM_WORDS: Record<string, string> = {
   s3: "S3",
 };
 
+/** The canonical-cased words of `ACRONYM_WORDS`, for mid-sentence lowercasing. */
+const ACRONYM_FORMS = new Set(Object.values(ACRONYM_WORDS));
+
+/**
+ * Resolve a resource key to its display label — the SINGULAR, Title-Case
+ * label, never the API slug and never OpenStack jargon. Keys are resource
+ * slugs and the internal `resource.type` aliases the action code passes
+ * ("server", "instance", "volume", …). An unknown key is Title-Cased verbatim
+ * so a new resource still reads sanely before it gets an explicit entry.
+ */
 export function typeLabel(key: string): string {
   const hit = TYPE_LABELS[key];
   if (hit) return hit;
@@ -304,15 +300,13 @@ export function typeLabel(key: string): string {
   return key
     .split(splitOn)
     .filter(Boolean)
-    .map((w) => ACRONYM_WORDS[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1))
+    .map((w) => ACRONYM_WORDS[w.toLowerCase()] ?? capitalizeBase(w))
     .join(" ");
 }
 
-/** Pluralise a singular display label. Irregulars get an explicit entry. */
-const PLURAL_OVERRIDES: Record<string, string> = {};
-
+/** Pluralise a singular display label. Every current label takes a plain `s`. */
 export function pluralize(label: string): string {
-  return PLURAL_OVERRIDES[label] ?? `${label}s`;
+  return `${label}s`;
 }
 
 /** The verb word for a state (the only slot that changes between states). */
@@ -362,10 +356,36 @@ const NAME_MAX = 255;
  * ending in an emoji is never cut mid-surrogate-pair.
  */
 function clipName(name?: string): string | undefined {
-  if (!name) return name;
+  // A UTF-16 length within the cap means the code-point count is too.
+  if (!name || name.length <= NAME_MAX) return name;
   const chars = Array.from(name);
   if (chars.length <= NAME_MAX) return name;
   return `${chars.slice(0, NAME_MAX).join("")}…`;
+}
+
+/** A name in the curly quotes a state report wears, or nothing when there is none. */
+function quotedName(name?: string): string | undefined {
+  return name ? `“${clipName(name)}”` : undefined;
+}
+
+/** The `<connector> <TargetType> <TargetName>` clause, or nothing without a connector and target. */
+function targetClause(
+  parts: Pick<OpTitleParts, "connector" | "targetType" | "targetName">,
+): string | undefined {
+  return parts.connector && (parts.targetName || parts.targetType)
+    ? join(
+        parts.connector,
+        parts.targetType ? typeLabel(parts.targetType) : undefined,
+        clipName(parts.targetName),
+      )
+    : undefined;
+}
+
+/** "X of N" when only some of a batch succeeded, else "N". */
+function bulkScope(count: number, succeeded?: number): string {
+  return succeeded != null && succeeded > 0 && succeeded < count
+    ? `${succeeded} of ${count}`
+    : String(count);
 }
 
 export interface OpTitleParts {
@@ -400,15 +420,7 @@ export interface OpTitleParts {
 export function opTitle(state: OpState, parts: OpTitleParts): string {
   const head = join(verbWord(parts.verb, state), typeLabel(parts.type), clipName(parts.name));
 
-  const target =
-    parts.connector && (parts.targetName || parts.targetType)
-      ? join(
-          parts.connector,
-          parts.targetType ? typeLabel(parts.targetType) : undefined,
-          clipName(parts.targetName),
-        )
-      : undefined;
-
+  const target = targetClause(parts);
   if (target) return join(head, target);
 
   // A pending title whose value is still resolving trails an ellipsis.
@@ -463,15 +475,10 @@ export interface BulkTitleParts {
  */
 export function bulkTitle(state: OpState, parts: BulkTitleParts): string {
   const plural = pluralize(typeLabel(parts.type));
-  if (
-    state === "success" &&
-    parts.succeeded != null &&
-    parts.succeeded > 0 &&
-    parts.succeeded < parts.count
-  ) {
-    return join(verbWord(parts.verb, state), `${parts.succeeded} of ${parts.count}`, plural);
-  }
-  return join(verbWord(parts.verb, state), String(parts.count), plural);
+  // Only a success can be partial; pending and error always name the whole batch.
+  const scope =
+    state === "success" ? bulkScope(parts.count, parts.succeeded) : String(parts.count);
+  return join(verbWord(parts.verb, state), scope, plural);
 }
 
 /**
@@ -481,35 +488,33 @@ export function bulkTitle(state: OpState, parts: BulkTitleParts): string {
  * / plural. Pair it with `nothingDeletableReason(type)` for the description.
  */
 export function nothingDeletableTitle(count: number, type: string): string {
-  const label = (count === 1 ? typeLabel(type) : pluralize(typeLabel(type))).toLowerCase();
+  const label = lowerKeepingAcronyms(count === 1 ? typeLabel(type) : pluralize(typeLabel(type)));
   return `Couldn’t delete ${count} ${label}`;
 }
 
-/**
- * ACCEPTED-OPERATION titles — the second documented exception to the verb-first
- * grammar at the top of this file (`nothingDeletableTitle` is the first).
- *
- * Most OpenStack writes return 202 while the resource is still transitioning
- * (`PENDING_CREATE`, `CREATE_IN_PROGRESS`, `PENDING_UPDATE`, `deleting`). Such an
- * operation ends at ACCEPTANCE: the terminal toast
- * cannot honestly claim "Created" / "Resized" / "Deleted", so it reports what the
- * backend actually confirmed — that the request was taken — and the resource
- * table's own status column carries the rest.
- *
- * The subject leads instead of the verb, and the name is quoted, because the
- * sentence is a STATE report rather than an action report. The type noun keeps
- * the Title-Case label `bulkTitle`/`opTitle` use, so a toast reads the same
- * whichever family it lands in.
- *
- *   single   → `Load Balancer “web-lb” is being created`
- *   property → `Control plane on Kubernetes Cluster “prod” is being resized`
- *   bulk     → `5 Snapshots are being deleted`
- *   partial  → `3 of 5 Snapshots are being deleted`
- *
- * Operations we DO poll to a confirmed state before reporting (volume attach /
- * detach / extend / delete, instance power actions) keep the ordinary past-tense
- * `opTitle("success", …)`: tense follows confirmation.
- */
+// ACCEPTED-OPERATION titles — the second documented exception to the verb-first
+// grammar at the top of this file (`nothingDeletableTitle` is the first).
+//
+// Most OpenStack writes return 202 while the resource is still transitioning
+// (`PENDING_CREATE`, `CREATE_IN_PROGRESS`, `PENDING_UPDATE`, `deleting`). Such an
+// operation ends at ACCEPTANCE: the terminal toast
+// cannot honestly claim "Created" / "Resized" / "Deleted", so it reports what the
+// backend actually confirmed — that the request was taken — and the resource
+// table's own status column carries the rest.
+//
+// The subject leads instead of the verb, and the name is quoted, because the
+// sentence is a STATE report rather than an action report. The type noun keeps
+// the Title-Case label `bulkTitle`/`opTitle` use, so a toast reads the same
+// whichever family it lands in.
+//
+//   single   → `Load Balancer “web-lb” is being created`
+//   property → `Control plane on Kubernetes Cluster “prod” is being resized`
+//   bulk     → `5 Snapshots are being deleted`
+//   partial  → `3 of 5 Snapshots are being deleted`
+//
+// Operations we DO poll to a confirmed state before reporting (volume attach /
+// detach / extend / delete, instance power actions) keep the ordinary past-tense
+// `opTitle("success", …)`: tense follows confirmation.
 
 /**
  * The passive participle for "is being <…>". `Verb.past` already carries the
@@ -528,18 +533,8 @@ export type StateReportParts = Omit<OpTitleParts, "verb" | "awaitingName">;
  *   `<Type> “<Name>” is being <participle> [<connector> <TargetType> <TargetName>]`
  */
 export function stateReportTitle(verb: Verb, parts: StateReportParts): string {
-  const subject = join(typeLabel(parts.type), parts.name ? `“${clipName(parts.name)}”` : undefined);
-
-  const target =
-    parts.connector && (parts.targetName || parts.targetType)
-      ? join(
-          parts.connector,
-          parts.targetType ? typeLabel(parts.targetType) : undefined,
-          clipName(parts.targetName),
-        )
-      : undefined;
-
-  return join(subject, "is being", participle(verb), target);
+  const subject = join(typeLabel(parts.type), quotedName(parts.name));
+  return join(subject, "is being", participle(verb), targetClause(parts));
 }
 
 /**
@@ -555,7 +550,7 @@ export function propertyStateReportTitle(
     parts.property,
     "on",
     typeLabel(parts.type),
-    parts.name ? `“${clipName(parts.name)}”` : undefined,
+    quotedName(parts.name),
     "is being",
     participle(verb),
   );
@@ -571,11 +566,7 @@ export function bulkStateReportTitle(
   parts: Omit<BulkTitleParts, "verb">,
 ): string {
   const plural = pluralize(typeLabel(parts.type));
-  const scope =
-    parts.succeeded != null && parts.succeeded > 0 && parts.succeeded < parts.count
-      ? `${parts.succeeded} of ${parts.count}`
-      : String(parts.count);
-  return join(scope, plural, "are being", participle(verb));
+  return join(bulkScope(parts.count, parts.succeeded), plural, "are being", participle(verb));
 }
 
 /** Delete shorthand for {@link stateReportTitle}. */
@@ -632,7 +623,7 @@ export function createErrorBody(type: string, fault?: string, verb: Verb = VERBS
     : `We couldn’t ${verb.base} the ${label}. Please try again.`;
 }
 
-/** Capitalise the first character of a verb's base (multi-word bases keep the rest lower). */
+/** Capitalise the first character only — a multi-word verb base keeps the rest lower. */
 function capitalizeBase(base: string): string {
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
@@ -697,10 +688,20 @@ function titleCaseWords(s: string): string {
       // AP style — a short preposition stays lowercase everywhere but the
       // title's opening word ("Fail over Load Balancer", not "Fail Over …").
       if (i > 0 && AP_LOWERCASE_PREPOSITIONS.has(lower)) return lower;
-      return w.charAt(0).toUpperCase() + w.slice(1);
+      return capitalizeBase(w);
     })
     .join(" ");
 }
+
+/** The longest bulk confirm label before it falls back to "<Verb> <count>". */
+const CONFIRM_LABEL_MAX = 24;
+
+/**
+ * Words a dismiss button already owns. A commit button that would render one of
+ * them alone always carries its resource too, so a confirm can never show two
+ * buttons reading "Cancel".
+ */
+const DISMISS_WORDS = /^(cancel|close|dismiss|back|stop)$/i;
 
 /**
  * Confirm-button label. Single → "<Verb>". Bulk → "<Verb> <count> <plural type>"
@@ -711,20 +712,11 @@ function titleCaseWords(s: string): string {
  * list and counted confirm label). `type` is optional: a caller that has no
  * resource type in hand gets the terser "Delete 2".
  */
-const CONFIRM_LABEL_MAX = 24;
-
-/**
- * Words a dismiss button already owns. A commit button that would render one of
- * them alone always carries its resource too, so a confirm can never show two
- * buttons reading "Cancel".
- */
-const DISMISS_WORDS = /^(cancel|close|dismiss|back|stop)$/i;
-
 export function confirmVerbLabel(verb: Verb, count = 1, type?: string): string {
   const cap = capitalizeBase(verb.base);
   if (count <= 1) {
     if (!DISMISS_WORDS.test(cap) || !type) return cap;
-    return `${cap} ${typeLabel(type).toLowerCase()}`;
+    return `${cap} ${lowerKeepingAcronyms(typeLabel(type))}`;
   }
   if (!type) return `${cap} ${count}`;
   const full = `${cap} ${count} ${lowerKeepingAcronyms(pluralize(typeLabel(type)))}`;
@@ -738,7 +730,7 @@ export function confirmVerbLabel(verb: Verb, count = 1, type?: string): string {
 export function lowerKeepingAcronyms(label: string): string {
   return label
     .split(" ")
-    .map((w) => (Object.values(ACRONYM_WORDS).includes(w) ? w : w.toLowerCase()))
+    .map((w) => (ACRONYM_FORMS.has(w) ? w : w.toLowerCase()))
     .join(" ");
 }
 

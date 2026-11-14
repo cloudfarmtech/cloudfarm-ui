@@ -28,6 +28,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api";
 import * as nova from "@/lib/openstack/nova";
 import { VERBS, opTitle, bulkTitle, type Verb, type OpState } from "@/lib/notifications";
+import { invalidateServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 import { runPool } from "@/lib/run-pool";
 import {
@@ -317,6 +318,7 @@ export function useBulkServerActions(): (
       if (results.some((r) => r.outcome === "done")) {
         // Partial key — invalidates every project/region-scoped list variant.
         void queryClient.invalidateQueries({ queryKey: qk.vms.lists });
+        if (key === "delete") void invalidateServerDirectory(queryClient);
       }
       return results;
     },

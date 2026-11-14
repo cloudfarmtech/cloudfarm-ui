@@ -134,12 +134,33 @@
   color: var(--text-muted);
 }
 
+/* A Combobox option row's background, read off the ARIA state the row already
+   publishes, so hovering is a stylesheet matter rather than a re-render of the
+   whole list. The selected Info tint outranks both washes, and a disabled row
+   takes neither. */
+.cf-combobox-option {
+  background-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.cf-combobox-option[data-cf-active="true"]:not([aria-disabled="true"], [aria-selected="true"]) {
+  background-color: var(--color-surface-muted);
+}
+@media (hover: hover) {
+  .cf-combobox-option:hover:not([aria-disabled="true"], [aria-selected="true"]) {
+    background-color: var(--color-surface-muted);
+  }
+}
+.cf-combobox-option[aria-selected="true"] {
+  background-color: var(--color-info-tint);
+}
+
 /* Reduced motion keeps every STATE and drops only the travel between them:
    the hover border, the focus ring and the invalid red all still land, they
    just land at once. */
 @media (prefers-reduced-motion: reduce) {
   .cf-field,
-  .cf-field-affordance {
+  .cf-field-affordance,
+  .cf-combobox-option {
     transition: none;
   }
 }

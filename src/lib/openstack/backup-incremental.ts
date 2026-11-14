@@ -1,7 +1,6 @@
 /**
- * backup-incremental.ts — the SINGLE source of truth for the incremental-backup
- * gate, shared by every create-backup surface so the rule can
- * never drift into a second (wrong) copy:
+ * backup-incremental.ts — the incremental-backup gate, shared by every
+ * create-backup surface:
  *   - the Backups-list Create dialog data layer (`use-backups.ts` builds the
  *     per-volume `hasFull` / `fullBackupSize` maps from these primitives);
  *   - the Backups-list Create dialog gate (`CreateBackupDialog`);
@@ -32,9 +31,8 @@ export interface BackupBaseInfo {
   hasBase: boolean;
   /**
    * SIZE (GiB) of the latest `available` backup (max `created_at`, ANY
-   * incrementalness). Undefined only when `hasBase` is false — whenever a base
-   * exists this is always set (the same loop records both), so the strict
-   * `canIncremental` size check is real on every path that computes a base here.
+   * incrementalness). `incrementalBase` sets it whenever `hasBase` is true; a
+   * hand-built value may leave it unset, and the gate then fails open on size.
    */
   baseSize?: number;
 }
@@ -42,8 +40,7 @@ export interface BackupBaseInfo {
 /**
  * Compute the incremental base from a volume's backups: the newest `available`
  * backup by `created_at` (NaN timestamps sort last; ties resolve to the later
- * array element — matches the original `use-backups` loop byte-for-byte so its
- * pinned `hasFull` / `fullBackupSize` outputs never shift).
+ * array element).
  */
 export function incrementalBase(backups: readonly BackupLike[]): BackupBaseInfo {
   let hasBase = false;
@@ -63,21 +60,11 @@ export function incrementalBase(backups: readonly BackupLike[]): BackupBaseInfo 
 }
 
 /**
- * True when an incremental would be rejected because the volume has grown past
- * its base. Fails OPEN when a base exists but its size is unknown (never a NEW
- * block beyond "no base at all") — the base-existence-only behavior for callers
- * that carry base existence but not size.
- */
-export function incrementalSizeMismatch(base: BackupBaseInfo, volumeSize: number): boolean {
-  return base.hasBase && base.baseSize !== undefined && base.baseSize !== volumeSize;
-}
-
-/**
  * The gate: an incremental backup is allowed only when the volume has ≥1
  * `available` base backup AND has not grown past it. No base → blocked (a full
  * must be taken first), which is also the safe default when base facts are
- * unavailable ({ hasBase: false }).
+ * unavailable ({ hasBase: false }). A base of unknown size fails open.
  */
 export function canIncremental(base: BackupBaseInfo, volumeSize: number): boolean {
-  return base.hasBase && !incrementalSizeMismatch(base, volumeSize);
+  return base.hasBase && (base.baseSize === undefined || base.baseSize === volumeSize);
 }

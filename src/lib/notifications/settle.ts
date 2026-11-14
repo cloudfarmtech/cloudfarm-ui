@@ -14,6 +14,14 @@ import { parseOpenStackError } from "@/lib/openstack/errors";
 import type { Operation } from "./operations-store";
 import type { TrackStore } from "./track-operation";
 
+/** A value, or a function of the given arguments that produces it. */
+export type Resolvable<T, A extends unknown[]> = T | ((...args: A) => T);
+
+/** Call `value` with `args` when it is a function; otherwise return it as is. */
+export function resolve<T, A extends unknown[]>(value: Resolvable<T, A>, ...args: A): T {
+  return typeof value === "function" ? (value as (...a: A) => T)(...args) : value;
+}
+
 /** A string, or a function of the thrown error, resolving to a message. */
 export type ErrorOverride = string | ((err: unknown) => string);
 
@@ -33,7 +41,7 @@ export function extractOperationFault(
   override?: ErrorOverride,
 ): { message: string; code?: number } {
   const fault = parseOpenStackError(err);
-  const message = override !== undefined ? (typeof override === "function" ? override(err) : override) : fault.message;
+  const message = override === undefined ? fault.message : resolve(override, err);
   return fault.code !== undefined ? { message, code: fault.code } : { message };
 }
 
@@ -121,9 +129,23 @@ export interface SettleConfig<T> {
    * Side effect after a terminal GOOD outcome — success or accepted alike (an
    * accepted operation still needs its list invalidated, so the table the toast
    * points the operator at shows the new row and its transitional status).
+   * Runs after the terminal is recorded, so a throw here rejects the call but
+   * leaves the reported outcome as it is.
    */
   onSuccess?: (data: T) => void;
   onError?: (err: unknown) => void;
+}
+
+/** Move operation `id` to the terminal good outcome `terminal`, applying `patch`. */
+export function settleGood(
+  store: TrackStore,
+  id: string,
+  terminal: TerminalGood,
+  patch: Partial<Operation> | undefined,
+): void {
+  if (terminal === "accepted") store.accept(id, patch);
+  else if (terminal === "warning") store.warn(id, patch);
+  else store.succeed(id, patch);
 }
 
 /**
@@ -136,18 +158,17 @@ export async function settleOperation<T>(
   id: string,
   config: SettleConfig<T>,
 ): Promise<T> {
+  let data: T;
   try {
-    const data = await config.run();
+    data = await config.run();
 
-    if (config.onAccepted) {
-      try {
-        config.onAccepted(data);
-      } catch {
-        // Swallowed on purpose: the run already succeeded. A failed list
-        // refresh must never turn an accepted create into a reported failure —
-        // the terminal `onSuccess` refresh, and the list's own poll, still
-        // catch up.
-      }
+    try {
+      config.onAccepted?.(data);
+    } catch {
+      // Swallowed on purpose: the run already succeeded. A failed list
+      // refresh must never turn an accepted create into a reported failure —
+      // the terminal `onSuccess` refresh, and the list's own poll, still
+      // catch up.
     }
 
     if (config.poll) {
@@ -160,19 +181,18 @@ export async function settleOperation<T>(
       description: config.successDescription,
       action: config.successAction,
     });
-    const terminal: TerminalGood =
-      typeof config.terminal === "function" ? config.terminal(data) : (config.terminal ?? "success");
-    if (terminal === "accepted") store.accept(id, patch);
-    else if (terminal === "warning") store.warn(id, patch);
-    else store.succeed(id, patch);
-    config.onSuccess?.(data);
-    return data;
+    settleGood(store, id, resolve(config.terminal ?? "success", data), patch);
   } catch (err) {
     const { message, code } = extractOperationFault(err, config.errorMessage);
     const effectiveCode = config.dropCodeOnOverride && config.errorMessage !== undefined ? undefined : code;
-    const title = typeof config.errorTitle === "function" ? config.errorTitle(err) : config.errorTitle;
+    const title = config.errorTitle === undefined ? undefined : resolve(config.errorTitle, err);
     store.fail(id, message, buildErrorPatch({ title, code: effectiveCode, retry: config.retry }));
     config.onError?.(err);
     throw err;
   }
+
+  // Outside the try: the operation has already settled good, so a throwing
+  // callback rejects the caller's promise but never re-reports it as failed.
+  config.onSuccess?.(data);
+  return data;
 }

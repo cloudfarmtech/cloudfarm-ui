@@ -7,7 +7,7 @@ import type * as cinder from "@/lib/openstack/cinder";
 import {
   type BackingSnapshot,
   type CompoundStatusKey,
-  parseBackingBdm,
+  buildBackingSnapshots,
   deriveCompoundStatus,
   backingSizeGiB,
   backingLabel,
@@ -203,28 +203,7 @@ export function buildInstanceSnapshotRows(
       ? images.filter((img) => img.owner === projectId)
       : images;
   return scoped.map((img) => {
-    const backing: BackingSnapshot[] = parseBackingBdm(
-      img.block_device_mapping,
-    ).map((entry) => {
-      const id = entry.snapshot_id;
-      const s = index.get(id);
-      // `boot_index` and `delete_on_termination` come from the bdm ENTRY, not
-      // from Cinder — they survive even when the snapshot itself is missing.
-      const fromBdm = {
-        bootIndex: entry.boot_index,
-        deleteOnTermination: entry.delete_on_termination,
-      };
-      if (!s) return { id, missing: true, ...fromBdm };
-      return {
-        id,
-        status: s.status,
-        size: s.size,
-        volume_id: s.volume_id,
-        name: s.name,
-        created_at: s.created_at,
-        ...fromBdm,
-      };
-    });
+    const backing = buildBackingSnapshots(img.block_device_mapping, index);
     // Image-backed via `instance_uuid`, boot-from-volume via image → backing
     // Cinder snapshot → source volume → attached server (`volumeServerIds`).
     // Nova never writes `instance_uuid` on the BFV path, so `img.instance_uuid`

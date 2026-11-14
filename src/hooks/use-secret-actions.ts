@@ -33,9 +33,10 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { deleteSecret, formatBarbicanError } from "@/lib/openstack/barbican";
+import { deleteSecret } from "@/lib/openstack/barbican";
 import { runConfirmedBulkDelete } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 /** The identity a delete needs: the id to call with, and the label to name it
  *  by in the toast. They differ for a nameless secret, which is why this is a
@@ -68,7 +69,7 @@ export function useSecretActions(): UseSecretActionsResult {
         deleteOne: (t) => deleteSecret(t.id),
         // Verbatim Barbican message, e.g. "Secret not found." — the flat
         // `{code,title,description}` envelope, parsed by `errors.ts`.
-        fault: formatBarbicanError,
+        fault: formatServiceError,
         plural: "secrets",
         describe: (n) => (n === 1 ? "Removing the secret…" : `Removing ${n} secrets…`),
         invalidate,

@@ -7,7 +7,7 @@
  * Cinder is MOCKED (no real network). `trackOperation` is replaced with a
  * capture so the create/restore body shaping can be exercised without the real
  * poll/toast machinery, while the operations store stays REAL so the delete
- * fan-out's outcome classification can be read off the store state. `formatCinderError`
+ * fan-out's outcome classification can be read off the store state. `formatServiceError`
  * stays REAL so the verbatim-fault surfacing is genuinely exercised. Mirrors
  * `use-snapshot-actions.test.ts`.
  */
@@ -22,7 +22,7 @@ import { ApiError } from "@/lib/api";
 vi.mock("@/lib/openstack/cinder", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/openstack/cinder")>();
   return {
-    ...actual, // keep the REAL formatCinderError / cinderErrorMessage
+    ...actual, // keep the REAL client helpers
     createBackup: vi.fn(async () => ({ backup: { id: "new-bk" } })),
     getBackup: vi.fn(),
     getVolume: vi.fn(),
@@ -58,7 +58,7 @@ const mockRestoreBackup = vi.mocked(cinder.restoreBackup);
 const mockDeleteBackup = vi.mocked(cinder.deleteBackup);
 const mockTrack = vi.mocked(trackOperation);
 
-/** The dependent-backups Cinder 400 — surfaced VERBATIM by formatCinderError. */
+/** The dependent-backups Cinder 400 — surfaced VERBATIM by formatServiceError. */
 const dependentBackups400 = () =>
   new ApiError("bad request", 400, "validation", JSON.stringify({
     badRequest: { message: "Invalid backup: Incremental backups exist for this backup.", code: 400 },

@@ -24,7 +24,6 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as trove from "@/lib/openstack/trove";
-import { parseOpenStackError } from "@/lib/openstack/errors";
 import { useScope } from "@/hooks/use-overview";
 import { qk } from "@/lib/query-keys";
 import { trackOperation, opTitle, VERBS } from "@/lib/notifications";
@@ -151,8 +150,8 @@ export function useCreateDatabaseConfigurationLauncher(): UseCreateDatabaseConfi
         },
         successTitle: opTitle("success", { verb: VERBS.create, type: "database-configurations", name }),
         errorTitle: opTitle("error", { verb: VERBS.create, type: "database-configurations", name }),
-        // Trove's own fault, verbatim — it names the offending field on a 422.
-        errorMessage: (err) => parseOpenStackError(err).message,
+        // The default error message is Trove's own fault, verbatim — it names
+        // the offending field on a 422.
         onSuccess: (data) => {
           // Prefix match — the full key is scoped by project/region, and the
           // create dialog has no reason to know the current scope tuple.

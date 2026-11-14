@@ -34,7 +34,7 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { apiFetch, ApiError } from "@/lib/api";
 import { useScope } from "@/hooks/use-overview";
@@ -57,9 +57,8 @@ import type {
 } from "@/app/[type]/[id]/_components/server-detail-view";
 import { formatDateTime, formatSize } from "@/lib/format";
 import {
-  type BackingSnapshot,
+  buildBackingSnapshots,
   isInstanceSnapshotImage,
-  parseBackingSnapshotIds,
   deriveCompoundStatus,
   backingSizeGiB,
 } from "@/lib/openstack/instance-snapshot";
@@ -881,20 +880,7 @@ export function mapSnapshotRows(
 ): ServerSnapshotRow[] {
   const index = new Map(cinderSnapshots.map((s) => [s.id, s]));
   return images.filter(isInstanceSnapshotImage).map((img) => {
-    const backing: BackingSnapshot[] = parseBackingSnapshotIds(
-      img.block_device_mapping,
-    ).map((id) => {
-      const s = index.get(id);
-      if (!s) return { id, missing: true };
-      return {
-        id,
-        status: s.status,
-        size: s.size,
-        volume_id: s.volume_id,
-        name: s.name,
-        created_at: s.created_at,
-      };
-    });
+    const backing = buildBackingSnapshots(img.block_device_mapping, index);
     return {
       name: img.name?.trim() || img.id,
       imageId: img.id,
@@ -1239,28 +1225,54 @@ export function useServerActionLog(id: string): SectionResult<ActionLogRow> {
 
 /* ----------------------------- actor name lookup -------------------------- */
 
+/** One actor's settled answer: its name, or `null` when it is unavailable. */
+interface ActorName {
+  id: string;
+  name: string | null;
+}
+
+/** id → name over every actor whose name resolved. Module-level so
+ *  `useQueries` keeps the combined object stable while no result changes. */
+function combineActorNames(
+  results: ReadonlyArray<{ data?: ActorName }>,
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const r of results) {
+    if (r.data?.name) map[r.data.id] = r.data.name;
+  }
+  return map;
+}
+
 /**
  * Best-effort Keystone user-id → username resolution for the Action Log actor
- * column. Layered ON TOP of the (independent) action-log query: it is its own
- * query so a 403/failure here never affects whether the log renders. Resolves
- * to a (possibly empty) id→name map; consumers fall back to the raw id.
+ * column. Layered ON TOP of the (independent) action-log query: its reads are
+ * their own queries, so a 403/failure here never affects whether the log
+ * renders. Resolves to a (possibly empty) id→name map; ids without a name are
+ * absent, and consumers fall back to the raw id.
  *
- * `ids` should be the actor ids present in the already-loaded log; the hook is
- * disabled until there is at least one id, and the query function dedupes and
- * tolerates per-id/listing failures (see keystone.resolveUserNames).
+ * One query per user id (`qk.userName`), so an actor already named — on this
+ * instance or another — is never read again while its entry is fresh, and a
+ * new action by a known actor costs no request. A 403 or 404 settles as
+ * "unavailable" and is cached like a name, so a forbidden actor is not asked
+ * for again; the current session user costs no request at all (see
+ * `keystone.resolveUserName`).
  */
 export function useActorNames(ids: string[]): Record<string, string> {
   const { projectId, region } = useScope();
   const unique = Array.from(new Set(ids.filter(Boolean))).sort();
-  const enabled = projectId != null && unique.length > 0;
+  const enabled = projectId != null;
 
-  const query = useQuery({
-    queryKey: qk.userNames(projectId, region, unique.join(",")),
-    enabled,
-    // Names rarely change; cache across the session to avoid re-listing users.
-    staleTime: STALE.long,
-    queryFn: () => keystone.resolveUserNames(unique),
+  return useQueries({
+    queries: unique.map((id) => ({
+      queryKey: qk.userName(region, id),
+      enabled,
+      // Names rarely change; cache across the session.
+      staleTime: STALE.long,
+      queryFn: async (): Promise<ActorName> => ({
+        id,
+        name: await keystone.resolveUserName(id),
+      }),
+    })),
+    combine: combineActorNames,
   });
-
-  return query.data ?? {};
 }

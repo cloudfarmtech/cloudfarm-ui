@@ -78,10 +78,11 @@ export function useBucketActions(): UseBucketActionsResult {
         // HTTP status rather than the body text.
         errorMessage: (err) => formatBucketDeleteError(err),
         // Without this the toaster appends "(HTTP 409)" to a sentence that
-        // already says the same thing plainly — "Bucket is not empty. (HTTP
-        // 409)". The pass-through cases lose nothing that matters: an RGW
-        // message is used verbatim, and the bodyless fallback is
-        // "Request failed (N).", which already embeds the status.
+        // already says the same thing plainly — "The bucket still has objects
+        // in it. Delete them first. (HTTP 409)". The pass-through cases lose
+        // nothing that matters: an RGW message is used verbatim, and the
+        // bodyless fallback is "Request failed (N).", which already embeds
+        // the status.
         dropCodeOnOverride: true,
         onSuccess: invalidate,
       });

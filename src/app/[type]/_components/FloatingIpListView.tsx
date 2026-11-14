@@ -43,10 +43,8 @@ import {
   useQosPolicyPicker,
   useAssociableTargets,
 } from "@/hooks/use-floating-ips";
-import {
-  useFloatingIpActions,
-  neutronErrorMessage,
-} from "@/hooks/use-floating-ip-actions";
+import { useFloatingIpActions } from "@/hooks/use-floating-ip-actions";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { useSessionSnapshot } from "@/hooks/use-session-snapshot";
 
 import { ResourceListClient } from "./ResourceListClient";
@@ -213,7 +211,7 @@ export function FloatingIpListView() {
       errorTitle: opTitle("error", { verb: VERBS.allocate, type: "floating-ips" }),
       // Frame the VERBATIM Neutron fault in the create-error voice
       // (docs/UI-CONVENTIONS.md, "Notifications").
-      errorMessage: (err) => createErrorBody("floating-ips", neutronErrorMessage(err) ?? undefined),
+      errorMessage: (err) => createErrorBody("floating-ips", parseOpenStackError(err, "").message),
       dropCodeOnOverride: true,
     });
     await result.catch(() => {
@@ -241,7 +239,7 @@ export function FloatingIpListView() {
     } catch (err) {
       // Surface the Neutron 400/404 VERBATIM in the dialog's inline error region;
       // keep the dialog open so the operator can retry. Never swallowed.
-      setAssociateError(neutronErrorMessage(err));
+      setAssociateError(parseOpenStackError(err, "The floating IP could not be associated.").message);
     }
   }
 
@@ -253,7 +251,7 @@ export function FloatingIpListView() {
         `${fip.ip} is now free and reserved for your project.`,
       );
     } catch (err) {
-      toast.error(opTitle("error", { verb: VERBS.disassociate, type: "floating-ips", name: fip.ip }), neutronErrorMessage(err));
+      toast.error(opTitle("error", { verb: VERBS.disassociate, type: "floating-ips", name: fip.ip }), parseOpenStackError(err, "").message);
     }
   }
 
@@ -264,7 +262,7 @@ export function FloatingIpListView() {
       await onEdit(target.id, values);
       toast.success(opTitle("success", { verb: VERBS.edit, type: "floating-ips", name: target.ip }), `${target.ip} saved.`);
     } catch (err) {
-      toast.error(opTitle("error", { verb: VERBS.edit, type: "floating-ips", name: target.ip }), neutronErrorMessage(err));
+      toast.error(opTitle("error", { verb: VERBS.edit, type: "floating-ips", name: target.ip }), parseOpenStackError(err, "").message);
     }
   }
 

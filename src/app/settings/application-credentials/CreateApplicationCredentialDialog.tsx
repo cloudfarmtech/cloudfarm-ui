@@ -22,8 +22,8 @@ import { KpGlyph, KP_PATH, SettingsSectionGlyph } from "@/components/icons";
 
 import { useApplicationCredentialActions } from "@/hooks/use-application-credentials";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
-import { formatKeystoneError } from "@/lib/openstack/keystone";
 import { getSession } from "@/lib/auth";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 import styles from "./application-credentials.module.css";
 
@@ -115,7 +115,7 @@ function CreateApplicationCredentialDialogBody({
     } catch (err) {
       // Verbatim Keystone error inline (e.g. a role the user lacks, or a name
       // collision). The form does NOT advance.
-      setError(formatKeystoneError(err));
+      setError(formatServiceError(err));
     } finally {
       setSubmitting(false);
     }

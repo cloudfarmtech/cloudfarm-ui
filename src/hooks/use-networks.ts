@@ -51,7 +51,7 @@ export function toNetworkRow(n: neutron.Network): NetworkRow {
     subnetCount: (n.subnets ?? []).length,
     shared: n.shared,
     external: n["router:external"],
-    networkType: n["provider:network_type"] ?? n.provider_network_type,
+    networkType: n["provider:network_type"],
     mtu: n.mtu,
     portSecurity: n.port_security_enabled,
     availabilityZones: n.availability_zones,

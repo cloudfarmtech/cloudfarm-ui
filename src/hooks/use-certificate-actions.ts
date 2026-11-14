@@ -53,12 +53,12 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   deleteSecret,
-  formatBarbicanError,
   getContainer,
   retireSigningRequest,
 } from "@/lib/openstack/barbican";
 import { runConfirmedBulkDelete } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 /** One failed delete in a (possibly bulk) fan-out. */
 /** The identity a delete needs: the id to call with, the label to name it by
@@ -176,7 +176,7 @@ export function useCertificateActions(): UseCertificateActionsResult {
         deleteOne,
         // Verbatim Barbican message — the flat `{code,title,description}`
         // envelope, parsed by `errors.ts`.
-        fault: formatBarbicanError,
+        fault: formatServiceError,
         plural: "certificates",
         // A lone pending request is named for what it is — the same noun
         // `use-certificate-csr.ts` already toasts under, so generating,

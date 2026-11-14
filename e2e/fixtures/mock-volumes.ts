@@ -26,11 +26,11 @@
  *     GET    /cinder/v3/backups/detail[?volume_id=]           backups
  *     POST   /cinder/v3/backups                               create backup
  *     GET    /cinder/v3/types                                 volume types
- *     POST   /cinder/v3/os-volume-transfer                    create transfer (secret)
+ *     POST   /cinder/v3/volume-transfers                      create transfer (secret)
  *     GET    /cinder/v3/volume-transfers/detail               Pending-transfer read
  *     DELETE /cinder/v3/volume-transfers/{id}                 Cancel transfer
  *   NOVA (2.x)
- *     GET    /nova/v2.1/servers/detail                        attachment NAME JOIN + attach picker
+ *     GET    /nova/v2.1/servers                               attachment NAME JOIN + attach picker
  *     POST   /nova/v2.1/servers/{id}/os-volume_attachments    attach (cross-service)
  *     DELETE /nova/v2.1/servers/{id}/os-volume_attachments/{volId}  detach
  *     GET    /nova/v2.1/os-availability-zone                  AZ picker
@@ -721,8 +721,8 @@ export async function installVolumesMock(
       if (method === "GET" && /\/types$/.test(path)) {
         return json(route, { volume_types: VOLUME_TYPES });
       }
-      // POST /os-volume-transfer
-      if (method === "POST" && /\/os-volume-transfer$/.test(path)) {
+      // POST /volume-transfers — create (mv 3.55+)
+      if (method === "POST" && /\/volume-transfers$/.test(path)) {
         let body: Record<string, unknown> | null = null;
         try { body = req.postDataJSON() as Record<string, unknown>; } catch { /* ignore */ }
         const t = (body?.transfer ?? {}) as Record<string, unknown>;
@@ -762,7 +762,7 @@ export async function installVolumesMock(
 
     /* -------------------------------- NOVA -------------------------------- */
     if (path.includes("/nova/")) {
-      if (method === "GET" && /\/servers\/detail$/.test(path)) {
+      if (method === "GET" && /\/servers$/.test(path)) {
         ctx.calls.serversGet += 1;
         if (ctx.fail.servers) return json(route, { detail: "boom" }, 500);
         return json(route, { servers: ctx.servers });

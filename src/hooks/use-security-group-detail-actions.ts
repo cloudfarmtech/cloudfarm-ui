@@ -27,7 +27,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/lib/openstack/neutron-errors";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import {
   useTrackedMutation,
   trackBulkOperation,
@@ -189,7 +189,7 @@ async function postOneRule(
     await neutron.createSecurityGroupRule(body);
     return { label, ok: true, detail: "created (201)" };
   } catch (error) {
-    return { label, ok: false, detail: neutronErrorMessage(error) ?? "rejected", error };
+    return { label, ok: false, detail: parseOpenStackError(error, "rejected").message, error };
   }
 }
 
@@ -262,7 +262,7 @@ export function useSecurityGroupDetailActions(
             }
             return {
               status: "error",
-              message: neutronErrorMessage(it.error) ?? ADD_RULE_FALLBACK,
+              message: parseOpenStackError(it.error, ADD_RULE_FALLBACK).message,
               title: opTitle("error", { verb: VERBS.add, type: "Rule" }),
             };
           }
@@ -301,7 +301,7 @@ export function useSecurityGroupDetailActions(
       if (failed.length < results.length) return { status: "partial" };
       return {
         status: "error",
-        message: neutronErrorMessage(failed[0].error) ?? ADD_RULE_FALLBACK,
+        message: parseOpenStackError(failed[0].error, ADD_RULE_FALLBACK).message,
       };
     },
     [groupId, groupName, queryClient],
@@ -314,7 +314,7 @@ export function useSecurityGroupDetailActions(
       pending: () => opTitle("pending", { verb: VERBS.delete, type: "Rule" }),
       success: () => opTitle("success", { verb: VERBS.delete, type: "Rule" }),
       failure: () => opTitle("error", { verb: VERBS.delete, type: "Rule" }),
-      error: (err) => neutronErrorMessage(err) ?? "The rule could not be deleted.",
+      error: (err) => parseOpenStackError(err, "The rule could not be deleted.").message,
     },
     resource: { type: "security-groups", id: groupId, name: groupName },
     invalidateKeys: INVALIDATE,

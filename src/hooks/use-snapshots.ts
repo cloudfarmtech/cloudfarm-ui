@@ -33,10 +33,9 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import * as cinder from "@/lib/openstack/cinder";
-import { listServers } from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
 import {
   isSnapProgress,
@@ -45,6 +44,11 @@ import {
 } from "@/app/[type]/_components/snapshot-config";
 import { formatDateTime } from "@/lib/format";
 import { qk } from "@/lib/query-keys";
+import {
+  fetchServerDirectory,
+  serverNameMap,
+  type ServerDirectoryScope,
+} from "@/lib/server-directory";
 import { transitionRefetch } from "@/lib/transition-refetch";
 
 /* -------------------------------- constants ------------------------------- */
@@ -117,7 +121,7 @@ export function toSnapshotRow(
 /**
  * Map an `available`/`in-use` Cinder volume → a Create-snapshot picker option.
  * For an in-use volume, `attached` is the attached server's NAME (resolved from
- * the Nova `listServers` id→name map); on a miss it falls back to the raw
+ * the shared server directory); on a miss it falls back to the raw
  * `server_id` — never a fabricated name. Rendered as e.g. "In use · web-prod-01".
  */
 function toCandidate(v: cinder.Volume, serverNames: Map<string, string>): VolumeCandidate {
@@ -139,7 +143,10 @@ interface SnapshotReads {
   volumes: VolumeCandidate[];
 }
 
-async function fetchSnapshotReads(): Promise<SnapshotReads> {
+async function fetchSnapshotReads(
+  client: QueryClient,
+  scope: ServerDirectoryScope,
+): Promise<SnapshotReads> {
   // Snapshots are the authoritative read — if it throws, the whole query errors
   // (the list shows its error state). The volume name-join + candidate set are
   // best-effort: a failure there degrades honestly (raw id / empty picker), it
@@ -147,19 +154,15 @@ async function fetchSnapshotReads(): Promise<SnapshotReads> {
   const [snapsRes, volsRes, srvRes] = await Promise.allSettled([
     cinder.listSnapshots(),
     cinder.listVolumes(),
-    listServers(),
+    fetchServerDirectory(client, scope),
   ]);
 
   if (snapsRes.status === "rejected") throw snapsRes.reason;
 
   // Server id→name map for the picker's "In use · <server>" — best-effort, like
   // the volume name-join: a failed/absent server read degrades to the raw id.
-  const serverNames = new Map<string, string>();
-  if (srvRes.status === "fulfilled") {
-    for (const s of srvRes.value.servers ?? []) {
-      if (s.id) serverNames.set(s.id, s.name?.trim() || s.id);
-    }
-  }
+  const serverNames =
+    srvRes.status === "fulfilled" ? serverNameMap(srvRes.value) : new Map<string, string>();
 
   const volNames = new Map<string, string>();
   const candidates: VolumeCandidate[] = [];
@@ -204,10 +207,11 @@ export function anySnapshotTransitioning(rows: SnapshotRow[] | undefined): boole
  */
 export function useSnapshotList(autoRefreshMs: number | null = null): UseSnapshotListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: qk.snapshots.list(projectId, region),
-    queryFn: fetchSnapshotReads,
+    queryFn: () => fetchSnapshotReads(queryClient, { projectId, region }),
     enabled: projectId != null,
     refetchOnMount: "always",
     refetchInterval: transitionRefetch(

@@ -19,7 +19,13 @@ import { ApiError } from "@/lib/api";
 import * as octavia from "@/lib/openstack/octavia";
 import * as neutron from "@/lib/openstack/neutron";
 
-import { fetchEnrichment } from "./use-load-balancer-detail";
+import {
+  MEMBER_SOURCES_REFRESH_MS,
+  POLL_SETTLED_MS,
+  fetchEnrichment,
+  fetchMemberSources,
+  memberSourcesRefetch,
+} from "./use-load-balancer-detail";
 
 vi.mock("@/lib/openstack/octavia", () => ({
   listListeners: vi.fn(),
@@ -118,16 +124,77 @@ describe("fetchEnrichment — treeReadFailed", () => {
   });
 
   it("stays false for a Neutron read — those degrade an attribute, never a claim", async () => {
-    // The VIP names, the ports and the floating IPs resolve a member's owning
-    // instance and the Overview's labels. Losing them costs a link, not an
-    // answer about what the load balancer contains.
-    vi.mocked(neutron.listPorts).mockRejectedValue(outage());
+    // The VIP names and the bound floating IP are the Overview's labels.
+    // Losing them costs a link, not an answer about what the load balancer
+    // contains.
     vi.mocked(neutron.listSubnets).mockRejectedValue(outage());
     vi.mocked(neutron.listNetworks).mockRejectedValue(outage());
     vi.mocked(neutron.listFloatingIps).mockRejectedValue(outage());
     const out = await fetchEnrichment("lb-1", LB);
     expect(out.treeReadFailed).toBe(false);
-    expect(out.ports).toEqual([]);
     expect(out.vipSubnetName).toBeNull();
+    expect(out.floatingIp).toBeNull();
+  });
+
+  it("issues only VIP-scoped Neutron reads — the project-wide ones are the member sources", async () => {
+    await fetchEnrichment("lb-1", LB);
+    expect(neutron.listPorts).not.toHaveBeenCalled();
+    expect(neutron.listFloatingIps).toHaveBeenCalledTimes(1);
+    expect(neutron.listFloatingIps).toHaveBeenCalledWith({ port_id: "port-1" });
+    expect(neutron.listSubnets).toHaveBeenCalledTimes(1);
+    expect(neutron.listSubnets).toHaveBeenCalledWith({ id: "subnet-1" });
+  });
+});
+
+describe("fetchMemberSources", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    allGreen();
+  });
+
+  it("reads ports, floating IPs and subnets project-wide, unfiltered", async () => {
+    vi.mocked(neutron.listPorts).mockResolvedValue({ ports: [{ id: "p1" } as neutron.Port] });
+    const out = await fetchMemberSources();
+    expect(neutron.listPorts).toHaveBeenCalledWith();
+    expect(neutron.listFloatingIps).toHaveBeenCalledWith();
+    expect(neutron.listSubnets).toHaveBeenCalledWith();
+    expect(out.ports.map((p) => p.id)).toEqual(["p1"]);
+  });
+
+  it("degrades each rejected read to an empty list, as the members' fallback expects", async () => {
+    vi.mocked(neutron.listPorts).mockRejectedValue(outage());
+    vi.mocked(neutron.listFloatingIps).mockRejectedValue(outage());
+    vi.mocked(neutron.listSubnets).mockRejectedValue(outage());
+    await expect(fetchMemberSources()).resolves.toEqual({
+      readFailed: true,
+      ports: [],
+      allFloatingIps: [],
+      subnets: [],
+    });
+  });
+
+  it("reports readFailed for any one rejected read, and not when all answer", async () => {
+    expect((await fetchMemberSources()).readFailed).toBe(false);
+    vi.mocked(neutron.listSubnets).mockRejectedValue(outage());
+    const out = await fetchMemberSources();
+    expect(out.readFailed).toBe(true);
+    expect(out.ports).toEqual([]);
+  });
+});
+
+describe("memberSourcesRefetch", () => {
+  it("refreshes slowly while every read answered", () => {
+    expect(memberSourcesRefetch({ state: { status: "success", data: { readFailed: false } } })).toBe(
+      MEMBER_SOURCES_REFRESH_MS,
+    );
+    expect(memberSourcesRefetch({ state: { status: "pending" } })).toBe(MEMBER_SOURCES_REFRESH_MS);
+    expect(MEMBER_SOURCES_REFRESH_MS).toBeGreaterThan(POLL_SETTLED_MS);
+  });
+
+  it("polls at the settled cadence while a read failed or the query errored", () => {
+    expect(memberSourcesRefetch({ state: { status: "success", data: { readFailed: true } } })).toBe(
+      POLL_SETTLED_MS,
+    );
+    expect(memberSourcesRefetch({ state: { status: "error" } })).toBe(POLL_SETTLED_MS);
   });
 });

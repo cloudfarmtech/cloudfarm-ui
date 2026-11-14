@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   useOperationsStore,
-  inFlightCount,
+  isInFlightStatus,
 } from "./operations-store";
 
 const store = useOperationsStore;
@@ -64,6 +64,27 @@ describe("operations store — state machine", () => {
     expect(op.action).toBe(retry);
   });
 
+  it("a terminal operation is final: later transitions leave it untouched", () => {
+    const ok = store.getState().start({ title: "Creating volume" });
+    store.getState().succeed(ok, { title: "Created Volume data-01" });
+    store.getState().fail(ok, "late failure");
+    store.getState().setProcessing(ok);
+    expect(store.getState().operations[0]).toMatchObject({
+      status: "success",
+      title: "Created Volume data-01",
+    });
+    expect(store.getState().operations[0].error).toBeUndefined();
+
+    const bad = store.getState().start({ title: "Deleting volume" });
+    store.getState().fail(bad, "Volume is busy.");
+    store.getState().succeed(bad, { title: "Deleted Volume data-01" });
+    expect(store.getState().operations[1]).toMatchObject({
+      status: "error",
+      error: "Volume is busy.",
+      title: "Deleting volume",
+    });
+  });
+
   it("mutating actions on an unknown id are no-ops", () => {
     expect(() => store.getState().setProcessing("nope")).not.toThrow();
     expect(() => store.getState().succeed("nope")).not.toThrow();
@@ -89,8 +110,11 @@ describe("operations store — state machine", () => {
   });
 });
 
-describe("inFlightCount selector", () => {
-  it("counts only pending + processing", () => {
+const inFlight = () =>
+  store.getState().operations.filter((op) => isInFlightStatus(op.status)).length;
+
+describe("isInFlightStatus", () => {
+  it("is true for pending + processing only", () => {
     const a = store.getState().start({ title: "A" }); // pending
     const b = store.getState().start({ title: "B" });
     store.getState().setProcessing(b); // processing
@@ -99,10 +123,10 @@ describe("inFlightCount selector", () => {
     const d = store.getState().start({ title: "D" });
     store.getState().fail(d, "x"); // error
 
-    expect(inFlightCount(store.getState().operations)).toBe(2);
+    expect(inFlight()).toBe(2);
 
     store.getState().succeed(a);
-    expect(inFlightCount(store.getState().operations)).toBe(1);
+    expect(inFlight()).toBe(1);
   });
 });
 
@@ -140,10 +164,10 @@ describe("operations store — accepted terminal", () => {
 
   it("an accepted operation is no longer in flight", () => {
     const id = store.getState().start({ title: "Resizing Kubernetes Cluster prod" });
-    expect(inFlightCount(store.getState().operations)).toBe(1);
+    expect(inFlight()).toBe(1);
 
     store.getState().accept(id);
-    expect(inFlightCount(store.getState().operations)).toBe(0);
+    expect(inFlight()).toBe(0);
   });
 
   it("accept() leaves an unknown id alone", () => {

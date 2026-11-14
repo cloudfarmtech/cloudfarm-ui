@@ -286,8 +286,8 @@ test.describe("Key Manager — delete", () => {
 
   test("a delete failure surfaces Barbican's verbatim fault", async ({ page }) => {
     // Barbican's envelope is FLAT — `{code, title, description}` — and nothing else in this
-    // product uses that shape. The toast carries the service's own words, not a generic
-    // "Request failed (404).".
+    // product uses that shape. The toast carries the service's own words and code, not a
+    // generic "Request failed (404).".
     await gotoList(page, {
       deleteFails: {
         [SECRET_IDS.tls]: {
@@ -303,7 +303,7 @@ test.describe("Key Manager — delete", () => {
     await dlg.getByLabel(`Type ${SEC.tls} to confirm`).fill(SEC.tls);
     await dlg.getByRole("button", { name: "Delete", exact: true }).click();
 
-    await expect(errorToast(page).filter({ hasText: "Secret not found." })).toBeVisible();
+    await expect(errorToast(page).filter({ hasText: "Secret not found. (HTTP 404)" })).toBeVisible();
   });
 
   test("bulk delete → DELETE typed once → both rows gone", async ({ page }) => {

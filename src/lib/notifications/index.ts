@@ -1,9 +1,15 @@
 /**
  * notifications — public surface of the global operation-notification system.
  *
- * Two layers:
- *  - `useTrackedMutation` — the ergonomic 90%-case hook over TanStack mutations.
- *  - The Zustand store actions/selectors — the low-level escape hatch.
+ * Layers, top down:
+ *  - Runners — `trackOperation`, `trackBulkOperation`, `runBulkDelete` /
+ *    `runConfirmedBulkDelete`, and `useTrackedMutation` over TanStack mutations.
+ *  - `settleOperation` — the shared run-to-terminal sequence the runners and
+ *    the optimistic hooks drive.
+ *  - The Zustand store (`useOperationsStore`) — the low-level escape hatch.
+ *
+ * Alongside them, `pollUntilReady` is the shared polling loop, and `copy`
+ * holds the verbs and title builders for every toast and dialog.
  *
  * Presentation is owned by `<OperationToaster/>` + the branded `<Toaster/>`;
  * consumers never import sonner directly.
@@ -19,8 +25,6 @@ export {
 export {
   useOperationsStore,
   useOperations,
-  useInFlightCount,
-  inFlightCount,
   type Operation,
   type OperationStatus,
   type OperationsState,

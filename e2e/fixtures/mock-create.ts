@@ -869,7 +869,9 @@ export async function installCreateMock(
   });
 
   // POST /servers — create. Registered LAST → checked FIRST for this path.
+  // Any other method (a GET /servers list read) is not a create.
   await page.route("**/nova/v2.1/servers", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
     ctx.calls.create.push(route.request().url());
     if (ctx.fail.create) return fulfillJson(route, {}, 403);
 

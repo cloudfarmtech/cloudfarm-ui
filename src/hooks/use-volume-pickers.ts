@@ -30,7 +30,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useScope } from "@/hooks/use-overview";
 import * as cinder from "@/lib/openstack/cinder";
 import type { Volume } from "@/lib/openstack/cinder";
-import { listImages, type GlanceImage } from "@/lib/openstack/glance";
+import { listAllImages, type GlanceImage } from "@/lib/openstack/glance";
 import { listAvailabilityZones } from "@/lib/openstack/nova";
 import type { PickerState } from "@/app/[type]/new/_components/create-stubs";
 import { qk } from "@/lib/query-keys";
@@ -113,12 +113,12 @@ export function useVolumeImagePicker(): PickerOptions {
   const { projectId, region } = useScope();
   const query = useQuery({
     queryKey: qk.volumePicker.sub("images", projectId, region),
-    queryFn: () => listImages(),
+    queryFn: () => listAllImages({ status: "active" }),
     enabled: projectId != null,
     staleTime: STALE,
   });
   return useMemo(() => {
-    const images = (query.data?.images ?? []).filter(
+    const images = (query.data ?? []).filter(
       (img: GlanceImage) => img.status === "active" && img.disk_format !== "iso",
     );
     const options: PickerOption[] = images.map((img) =>

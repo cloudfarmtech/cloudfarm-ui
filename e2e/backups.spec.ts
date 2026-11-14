@@ -586,10 +586,10 @@ test.describe("Backups — restore to existing volume (mock)", () => {
     await dlg.getByRole("checkbox", { name: /permanently overwrites backup-store/ }).click();
     await dlg.getByRole("button", { name: "Overwrite & restore" }).click();
 
-    // The Cinder fault is surfaced VERBATIM (formatCinderError appends "(HTTP 400)").
+    // The Cinder fault is surfaced VERBATIM with its code, exactly once.
     const err = anyToast(page, "error").filter({ hasText: RESTORE_400_MESSAGE });
     await expect(err).toBeVisible({ timeout: 15_000 });
-    await expect(err).toContainText("(HTTP 400)");
+    await expect(err.locator("[data-description]")).toHaveText(`${RESTORE_400_MESSAGE} (HTTP 400)`);
     expect(ctx.restores).toHaveLength(1);
     expect(ctx.restores[0].id).toBe(BK_IDS[BK.storeFull]);
   });

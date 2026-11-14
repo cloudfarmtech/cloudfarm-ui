@@ -24,7 +24,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api";
 import * as neutron from "@/lib/openstack/neutron";
-import { neutronErrorMessage } from "@/lib/openstack/neutron-errors";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import {
   trackBulkOperation,
   opTitle,
@@ -49,11 +49,11 @@ export interface PortDeleteResult {
 /**
  * Map a thrown Neutron error onto the `failed` outcome detail, surfacing
  * Neutron's OWN message verbatim (e.g. a 409 on a bound port). Pure — exported
- * for the logic tests. `neutronErrorMessage` is preferred (parses the
- * `NeutronError` envelope); only a body with no message falls back to a status.
+ * for the logic tests. The canonical parser reads the `NeutronError` envelope;
+ * only a throw with no message falls back to a status.
  */
 export function failedDetail(err: unknown): string {
-  const msg = neutronErrorMessage(err);
+  const msg = parseOpenStackError(err, "").message;
   if (msg) return msg;
   if (err instanceof ApiError) return `Request failed (${err.status}).`;
   return "The port could not be deleted.";

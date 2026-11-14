@@ -7,7 +7,7 @@
  * on an ASSOCIATION-DERIVED status (free FIP is always DOWN;
  * associate → ACTIVE + server-assigned router_id; disassociate clears
  * port_id + fixed_ip_address + router_id together → DOWN). Direct-Neutron data
- * layer via the OpenStack proxy + Nova `/servers/detail` for the instance-name
+ * layer via the OpenStack proxy + Nova `/servers` for the instance-name
  * join (see fixtures/mock-floating-ips.ts).
  *
  * Coverage map:

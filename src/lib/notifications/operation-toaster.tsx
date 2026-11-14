@@ -11,7 +11,7 @@
  * change updates the toast in place (loading → success/error) instead of
  * stacking a new one:
  *
- *   new / pending / processing → toast.loading  (never auto-dismisses)
+ *   pending / processing       → toast.loading  (never auto-dismisses)
  *   success | accepted         → toast.success  (auto-dismisses ~4.5s)
  *   warning                    → toast.warning  (persists; carries View details)
  *   error                      → toast.error    (persists; optional Retry)
@@ -22,29 +22,31 @@
  * toast looks, so routing every accepted operation here keeps one look across
  * the whole state-report family.
  *
- * Terminal cleanup closes the loop: a success/error toast's onAutoClose/onDismiss
- * calls `operations.remove(id)`, which drops the op and triggers the dismiss
- * reconcile above (idempotent).
+ * Terminal cleanup closes the loop: a terminal toast's onAutoClose/onDismiss,
+ * and a click on its action, call `operations.remove(id)`, which drops the op
+ * and triggers the dismiss reconcile above (idempotent).
  */
 
 import * as React from "react";
 
 import { toast } from "@/components/ui/sonner";
+import { formatFault } from "@/lib/openstack/errors";
 import {
+  isInFlightStatus,
   useOperations,
   useOperationsStore,
   type Operation,
+  type OperationStatus,
 } from "./operations-store";
 
 const SUCCESS_DURATION_MS = 4_500;
 
 /**
  * Content signature for an operation's toast view. The subscriber re-emits only
- * when this changes — so a status transition (pending → success) re-emits, AND
- * an already-terminal op that GAINS a late action/description (e.g. a create
- * flow attaches its deep-link once the new id is known) also re-emits, while an
- * op whose visible content is unchanged is skipped (no duplicate toast). Keyed
- * on the fields `pushToast` actually renders.
+ * when this changes — so a status transition (pending → success) or an
+ * in-flight content change (a new description, a progress tick) re-emits, while
+ * an op whose visible content is unchanged is skipped (no duplicate toast).
+ * Keyed on the fields `pushToast` actually renders.
  */
 function toastSignature(op: Operation): string {
   return [
@@ -78,89 +80,75 @@ function progressAttrs(op: Operation) {
   };
 }
 
-/** Error description = the fault message + a muted "(HTTP N)" code suffix. */
+/** Error description = the fault message + an "(HTTP N)" code suffix. */
 function errorDescription(op: Operation): string | undefined {
-  if (!op.error) return undefined;
-  return op.errorCode != null ? `${op.error} (HTTP ${op.errorCode})` : op.error;
+  return op.error ? formatFault({ message: op.error, code: op.errorCode }) : undefined;
 }
 
+type TerminalStatus = Exclude<OperationStatus, "pending" | "processing">;
+
+/**
+ * Sonner method and timer per terminal status. Typed over every terminal
+ * status, so a status added to `OperationStatus` fails to TYPECHECK here
+ * instead of silently pushing no toast (the subscriber writes the signature
+ * into `seen` before calling `pushToast`, so an unhandled status never retries).
+ */
+const TERMINAL_TOAST: Record<
+  TerminalStatus,
+  { kind: "success" | "warning" | "error"; duration: number }
+> = {
+  success: { kind: "success", duration: SUCCESS_DURATION_MS },
+  accepted: { kind: "success", duration: SUCCESS_DURATION_MS },
+  // A partial persists when the toast is the only route to its per-item
+  // report. Auto-dismissing here loses the report's only entry point along
+  // with the name of the file that never arrived.
+  warning: { kind: "warning", duration: Infinity },
+  error: { kind: "error", duration: Infinity },
+};
+
 function pushToast(op: Operation, remove: (id: string) => void): void {
-  const description = op.status === "error" ? errorDescription(op) : op.description;
-
-  switch (op.status) {
-    case "pending":
-    case "processing":
-      // Loading toasts never auto-dismiss while the operation is in flight.
-      toast.loading(op.title, {
-        id: op.id,
-        description: op.description,
-        duration: Infinity,
-        ...progressAttrs(op),
-      });
-      return;
-
-    case "success":
-    case "accepted":
-      toast.success(op.title, {
-        id: op.id,
-        description,
-        duration: SUCCESS_DURATION_MS,
-        // A success toast may carry a follow-up deep-link (e.g. a create flow's
-        // "Review rules"); forward it the same way the error branch forwards Retry.
-        action: op.action
-          ? { label: op.action.label, onClick: op.action.onClick }
-          : undefined,
-        onAutoClose: () => remove(op.id),
-        onDismiss: () => remove(op.id),
-      });
-      return;
-
-    case "warning":
-      // A partial persists when the toast is the only route to its
-      // per-item report. Auto-dismissing here loses the report's only entry
-      // point along with the name of the file that never arrived.
-      toast.warning(op.title, {
-        id: op.id,
-        description,
-        duration: Infinity,
-        action: op.action
-          ? { label: op.action.label, onClick: op.action.onClick }
-          : undefined,
-        onDismiss: () => remove(op.id),
-        onAutoClose: () => remove(op.id),
-      });
-      return;
-
-    case "error":
-      toast.error(op.title, {
-        id: op.id,
-        description,
-        duration: Infinity, // persists until dismissed
-        action: op.action
-          ? { label: op.action.label, onClick: op.action.onClick }
-          : undefined,
-        onDismiss: () => remove(op.id),
-        onAutoClose: () => remove(op.id),
-      });
-      return;
-
-    default: {
-      // Exhaustiveness guard: a status added to `OperationStatus` without a
-      // branch here must fail to TYPECHECK, not silently push no toast. Without
-      // this, `OperationToaster` still writes the signature into `seen` (below)
-      // before calling `pushToast`, so the unhandled status would never retry.
-      const _exhaustive: never = op.status;
-      return _exhaustive;
-    }
+  if (isInFlightStatus(op.status)) {
+    // Loading toasts never auto-dismiss while the operation is in flight.
+    toast.loading(op.title, {
+      id: op.id,
+      description: op.description,
+      duration: Infinity,
+      ...progressAttrs(op),
+    });
+    return;
   }
+
+  const { kind, duration } = TERMINAL_TOAST[op.status];
+  // Capture only the id: sonner keeps dismissed toasts in its history, and a
+  // closure over `op` would keep the whole operation alive with them.
+  const { id, action } = op;
+  const drop = () => remove(id);
+  toast[kind](op.title, {
+    id,
+    description: op.status === "error" ? errorDescription(op) : op.description,
+    duration,
+    // A success toast may carry a follow-up deep-link (e.g. a create flow's
+    // "Review rules"), a warning its "View details", an error its Retry.
+    // Sonner closes the toast after an action click without calling
+    // `onDismiss`, so the action drops the op itself.
+    action: action && {
+      label: action.label,
+      onClick: () => {
+        action.onClick();
+        drop();
+      },
+    },
+    onAutoClose: drop,
+    onDismiss: drop,
+  });
 }
 
 /** Subscriber component — renders nothing; drives sonner from the store. */
 export function OperationToaster(): null {
   const operations = useOperations();
   // operationId → last toast signature rendered, so we re-emit on any real
-  // change to the rendered content (status transition OR a late action /
-  // description upgrade) and skip ops whose visible content is unchanged.
+  // change to the rendered content and skip ops whose visible content is
+  // unchanged.
   const seen = React.useRef<Map<string, string>>(new Map());
 
   React.useEffect(() => {
@@ -176,7 +164,7 @@ export function OperationToaster(): null {
 
     // Dismiss toasts whose operation has left the store.
     const live = new Set(operations.map((op) => op.id));
-    for (const id of [...seen.current.keys()]) {
+    for (const id of seen.current.keys()) {
       if (!live.has(id)) {
         seen.current.delete(id);
         toast.dismiss(id);

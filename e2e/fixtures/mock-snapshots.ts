@@ -29,7 +29,7 @@ const REGION = "eu1";
 
 /**
  * The Cinder dependent-volumes 400 message — surfaced VERBATIM by the delete
- * flow (formatCinderError appends "(HTTP 400)"). Exported so the spec asserts the
+ * flow (formatServiceError appends "(HTTP 400)"). Exported so the spec asserts the
  * exact wording without duplicating the literal.
  */
 export const DEPENDENT_400_MESSAGE =
@@ -352,14 +352,14 @@ export async function installSnapshotsMock(
     const url = new URL(req.url());
     const path = url.pathname;
 
-    // GET .../nova/.../servers/detail — the Create-picker's best-effort
+    // GET .../nova/.../servers — the Create-picker's best-effort
     // attached-SERVER-NAME join (`listServers()` in use-snapshots.ts, direct to
     // Nova, independent of the Cinder reads below). No fixture scenario asserts
     // a resolved server name today (the picker labels by VOLUME name), so an
     // empty list is a faithful, side-effect-free stand-in — this only needs to
     // succeed instead of 404ing (which otherwise logs a console error on every
     // list read and makes "no console errors" specs flaky/false-negative).
-    if (path.includes("/nova/") && method === "GET" && /\/servers\/detail$/.test(path)) {
+    if (path.includes("/nova/") && method === "GET" && /\/servers$/.test(path)) {
       return json(route, { servers: [] });
     }
 

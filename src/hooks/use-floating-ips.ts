@@ -15,8 +15,9 @@
  *       (router_id → router name)
  *   - neutron GET /v2.0/qos/policies                      → ONE-SHOT id→name map
  *       (qos_policy_id → policy name; best-effort, only with the qos-fip ext)
- *   - nova    GET /servers/detail                         → ONE-SHOT id→name map
- *       (port device_id → instance name + the /servers/{id} link)
+ *   - nova    GET /servers                                → ONE-SHOT id→name map
+ *       (port device_id → instance name + the /servers/{id} link), read through
+ *       the shared server directory
  *   - neutron GET /v2.0/ports                             → FALLBACK only, used to
  *       resolve port_id → device_id/fixed_ips when the cloud lacks the
  *       `fip-port-details` extension (preferred when present, no ports read then).
@@ -30,10 +31,9 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import { listServers } from "@/lib/openstack/nova";
 import { getSession } from "@/lib/auth";
 import { useScope } from "@/hooks/use-overview";
 import { formatDateTime } from "@/lib/format";
@@ -50,6 +50,7 @@ import {
   isComputeOwner,
   type TakenFixedIpsByPort,
 } from "@/app/[type]/_components/_lib/fip-logic";
+import { fetchServerDirectory } from "@/lib/server-directory";
 import { qk, STALE } from "@/lib/query-keys";
 import { autoRefetch } from "@/lib/transition-refetch";
 
@@ -177,6 +178,7 @@ export function useFloatingIpList(
   autoRefreshMs: number | null = null,
 ): UseFloatingIpListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const forwardingsKnown = useInlinedPortForwardingCapability();
 
   const query = useQuery({
@@ -191,7 +193,7 @@ export function useFloatingIpList(
           neutron.listExternalNetworks().catch(() => ({ networks: [] })),
           neutron.listRouters().catch(() => ({ routers: [] })),
           neutron.listQosPolicies().catch(() => ({ policies: [] })),
-          listServers().catch(() => ({ servers: [] })),
+          fetchServerDirectory(queryClient, { projectId, region }).catch(() => ({ servers: [] })),
           neutron.listPorts().catch(() => ({ ports: [] })),
         ]);
 
@@ -427,13 +429,14 @@ export function useAssociableTargets(
   isError: boolean;
 } {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: qk.floatingIps.associable(projectId, region),
     enabled: enabled && projectId != null,
     staleTime: STALE.short,
     queryFn: async () => {
       const [serversRes, portsRes] = await Promise.all([
-        listServers().catch(() => ({ servers: [] })),
+        fetchServerDirectory(queryClient, { projectId, region }).catch(() => ({ servers: [] })),
         neutron.listPorts().catch(() => ({ ports: [] })),
       ]);
       return { servers: serversRes.servers, ports: portsRes.ports };

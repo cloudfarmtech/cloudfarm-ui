@@ -9,9 +9,10 @@
  *      present? (session-cached, `staleTime: Infinity`; mirrors
  *      `useQosFipCapability`). Defaults OFF until confirmed and while the probe
  *      is in flight — so the field stays hidden rather than flashing.
- *   2. `GET /v2.0/availability_zones?resource=network&state=available` — the AZ
- *      names, fetched ONLY once the extension is confirmed present (dependent,
- *      `enabled`-gated; mirrors `useQosPolicyPicker`).
+ *   2. `GET /v2.0/availability_zones`, filtered client-side to available network
+ *      AZs (`listNetworkAvailabilityZones`) — the AZ names, fetched ONLY once
+ *      the extension is confirmed present (dependent, `enabled`-gated; mirrors
+ *      `useQosPolicyPicker`).
  *
  * Both queries are gated on the dialog being `open`, so nothing fetches until
  * the operator opens Create Network.

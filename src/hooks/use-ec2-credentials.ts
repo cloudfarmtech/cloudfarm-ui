@@ -26,7 +26,7 @@
  * runs per-`access` DELETEs and reports ALL outcomes (single, bulk-all-success,
  * bulk-all-fail, bulk-partial) through the tracked Sonner operations store —
  * mirroring the key-pairs `removeKeypairs` pattern. Keystone faults surface
- * VERBATIM (CONTRIBUTING.md, "Required states") via parseOpenStackError/formatFault.
+ * VERBATIM (CONTRIBUTING.md, "Required states") via formatServiceError.
  */
 
 import { useCallback, useMemo } from "react";
@@ -38,7 +38,7 @@ import {
   deleteEc2Credential,
   type Ec2Credential,
 } from "@/lib/openstack/keystone";
-import { formatFault, parseOpenStackError } from "@/lib/openstack/errors";
+import { formatServiceError } from "@/lib/openstack/errors";
 import {
   opTitle,
   bulkTitle,
@@ -81,7 +81,7 @@ async function fanOutDelete(userId: string, accesses: string[]): Promise<Ec2Dele
       return { access, error: null as string | null };
     } catch (err) {
       // Verbatim Keystone message, e.g. "Could not find credential: … (HTTP 404)".
-      return { access, error: formatFault(parseOpenStackError(err)) };
+      return { access, error: formatServiceError(err) };
     }
   });
 

@@ -34,7 +34,7 @@
  *   DELETE /users/{uid}/credentials/OS-EC2/{access}    → 204 empty
  *
  * Errors — Keystone/generic single-key envelope `{ error: { code, message,
- * title? } }`, surfaced VERBATIM by `formatKeystoneError` / `formatFault`.
+ * title? } }`, surfaced VERBATIM by `formatServiceError`.
  */
 import type { Page, Route } from "@playwright/test";
 
@@ -87,7 +87,7 @@ export interface MockEc2Cred {
 
 /* -------------------------------- fault bodies ----------------------------- */
 // Single-key `{ error: { code, message, title? } }` envelope — the generic /
-// Keystone shape `parseOpenStackError` reads via `formatFault`.
+// Keystone shape `parseOpenStackError` reads via `formatServiceError`.
 
 export function keystoneError(code: number, message: string, title?: string) {
   return {

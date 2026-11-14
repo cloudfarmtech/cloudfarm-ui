@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseS3Fault, formatS3Error, s3Error } from "./errors";
+import { parseS3Fault, formatS3Error, s3CodeMessage, s3Error } from "./errors";
 
 const envelope = (inner: string) => `<?xml version="1.0" encoding="UTF-8"?><Error>${inner}</Error>`;
 
@@ -35,6 +35,31 @@ describe("parseS3Fault", () => {
     expect(parseS3Fault("plain text")).toBeNull();
     expect(parseS3Fault(undefined)).toBeNull();
     expect(parseS3Fault("")).toBeNull();
+  });
+
+  it("reads the flat JSON form RGW's Swift handlers answer with", () => {
+    expect(parseS3Fault('{"Code":"BucketNotEmpty","BucketName":"b","RequestId":"tx1"}')).toEqual({
+      code: "BucketNotEmpty",
+      message: undefined,
+      requestId: "tx1",
+    });
+  });
+
+  it("returns null for JSON that carries neither Code nor Message, or is not JSON", () => {
+    expect(parseS3Fault('{"BucketName":"b"}')).toBeNull();
+    expect(parseS3Fault("{not json")).toBeNull();
+  });
+});
+
+describe("s3CodeMessage", () => {
+  it("maps a known code and leaves an unknown one unmapped", () => {
+    expect(s3CodeMessage("BucketNotEmpty")).toBe("The bucket still has objects in it. Delete them first.");
+    expect(s3CodeMessage("SlowDown")).toBeUndefined();
+    expect(s3CodeMessage(undefined)).toBeUndefined();
+  });
+
+  it("does not answer an inherited property name as a code", () => {
+    expect(s3CodeMessage("toString")).toBeUndefined();
   });
 });
 

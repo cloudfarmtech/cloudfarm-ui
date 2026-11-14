@@ -169,7 +169,7 @@ export function useK8sDetailActions(view: K8sDetailView): UseK8sDetailActionsRes
   /* ---- Resize control plane (resize action targeting the master nodegroup) ---- */
   const resizeCpMut = useTrackedMutation<void, number>({
     mutationFn: withSettlingWindow(clusterId, (size: number) =>
-      magnum.resizeCluster(clusterId, { node_count: size, nodegroup: "default-master" })),
+      magnum.resizeCluster(clusterId, { node_count: size, nodegroup: magnum.MAGNUM_DEFAULT_MASTER_NODEGROUP })),
     // An HA flip (1→3) serializes etcd member joins across several minutes; the
     // op ends the moment Magnum takes the request.
     terminal: "accepted",

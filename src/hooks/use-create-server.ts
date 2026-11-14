@@ -37,6 +37,7 @@ import * as nova from "@/lib/openstack/nova";
 import * as glance from "@/lib/openstack/glance";
 import { parseOpenStackError } from "@/lib/openstack/errors";
 import { getQueryClient } from "@/lib/query-client";
+import { invalidateServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 import {
   bulkTitle,
@@ -288,6 +289,7 @@ export function startSingleServerCreate(
       successAction,
       onSuccess: () => {
         void getQueryClient().invalidateQueries({ queryKey: qk.vms.all });
+        void invalidateServerDirectory(getQueryClient());
       },
     },
     store,
@@ -356,6 +358,7 @@ export function useServerCreateLauncher(): (
           successDescription: BATCH_CREATE_SUCCESS_BODY,
           onSuccess: () => {
             void getQueryClient().invalidateQueries({ queryKey: qk.vms.all });
+            void invalidateServerDirectory(getQueryClient());
           },
         })
           .result.then((reservationId) => {

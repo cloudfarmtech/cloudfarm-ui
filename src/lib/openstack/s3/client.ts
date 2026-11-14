@@ -43,7 +43,6 @@
 import { getObjectStoreEndpoint } from "@/lib/openstack/swift";
 import { s3Error } from "./errors";
 import {
-  EMPTY_PAYLOAD_SHA256,
   UNSIGNED_PAYLOAD,
   objectPath,
   sha256Hex,
@@ -104,6 +103,51 @@ export async function resolveS3Origin(region: string | null): Promise<string | n
 
 /* ------------------------------- transport --------------------------------- */
 
+/**
+ * The signed headers for one call, plus the region header the proxy routes by.
+ *
+ * Signed for the GATEWAY host; the bytes still travel to `S3_PROXY_BASE`.
+ */
+async function signedHeaders(
+  ctx: S3Context,
+  method: string,
+  path: string,
+  query?: string,
+  payloadHash?: string,
+): Promise<Record<string, string>> {
+  const headers = await signRequest({
+    method,
+    host: new URL(ctx.origin).host,
+    path,
+    query,
+    credentials: ctx.credentials,
+    payloadHash,
+  });
+  headers[REGION_HEADER] = ctx.region;
+  return headers;
+}
+
+/**
+ * Send a signed call to the proxy and return the response status and body.
+ *
+ * A network failure and a non-2xx status both raise `s3Error`.
+ */
+async function s3Send(
+  path: string,
+  query: string,
+  init: RequestInit,
+): Promise<{ status: number; xml: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${S3_PROXY_BASE}${path}${query ? `?${query}` : ""}`, init);
+  } catch {
+    throw s3Error(0, undefined);
+  }
+  const xml = await res.text();
+  if (!res.ok) throw s3Error(res.status, xml);
+  return { status: res.status, xml };
+}
+
 async function s3Fetch(
   ctx: S3Context,
   method: string,
@@ -114,20 +158,17 @@ async function s3Fetch(
     ? new URLSearchParams(options.query).toString()
     : "";
 
-  const headers = await signRequest({
-    method,
-    host: new URL(ctx.origin).host,
-    path,
-    query,
-    credentials: ctx.credentials,
-    payloadHash: options.payloadHash ?? EMPTY_PAYLOAD_SHA256,
-  });
-
   // The proxy authenticates the CALLER off the HttpOnly token cookie, which
   // `fetch` sends automatically on this same-origin request — there is no
   // Keystone token for this module to read or set as a header, and RGW never
   // sees one beside an S3 signature either way.
-  headers[REGION_HEADER] = ctx.region;
+  const headers = await signedHeaders(
+    ctx,
+    method,
+    path,
+    query,
+    options.payloadHash,
+  );
 
   let res: Response;
   try {
@@ -159,7 +200,59 @@ async function s3Xml(
   options?: { query?: Record<string, string>; signal?: AbortSignal },
 ): Promise<Document> {
   const res = await s3Fetch(ctx, method, path, options);
-  return new DOMParser().parseFromString(await res.text(), "application/xml");
+  return parseXml(await res.text());
+}
+
+function parseXml(xml: string): Document {
+  return new DOMParser().parseFromString(xml, "application/xml");
+}
+
+/**
+ * Send a body over XHR, which alone reports upload progress, and resolve with
+ * the finished request on a 2xx.
+ *
+ * The abort listener is removed once the request settles, so a long-lived
+ * signal does not keep the request and its body alive.
+ */
+function s3Xhr(
+  url: string,
+  headers: Record<string, string>,
+  body: Blob,
+  options: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void },
+): Promise<XMLHttpRequest> {
+  return new Promise<XMLHttpRequest>((resolve, reject) => {
+    const { signal } = options;
+    // `abort()` on a request that was opened but never sent fires no event, so
+    // an already-aborted signal is answered here, before any request exists.
+    if (signal?.aborted) {
+      reject(new DOMException("Upload cancelled.", "AbortError"));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url, true);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+
+    const onAbortSignal = () => xhr.abort();
+    const settle = (finish: () => void) => () => {
+      signal?.removeEventListener("abort", onAbortSignal);
+      finish();
+    };
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) options.onProgress?.(e.loaded, e.total);
+    };
+    xhr.onload = settle(() => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr);
+      else reject(s3Error(xhr.status, xhr.responseText));
+    });
+    xhr.onerror = settle(() => reject(s3Error(0, undefined)));
+    xhr.onabort = settle(() => reject(new DOMException("Upload cancelled.", "AbortError")));
+
+    signal?.addEventListener("abort", onAbortSignal, { once: true });
+
+    xhr.send(body);
+  });
 }
 
 /** XML-escape a value going into a request body — an object key may hold `&`. */
@@ -173,8 +266,17 @@ function escapeXml(value: string): string {
 }
 
 function text(node: Element | Document | null, tag: string): string | undefined {
-  const value = node?.querySelector(tag)?.textContent ?? undefined;
-  return value === undefined ? undefined : value;
+  return node?.querySelector(tag)?.textContent ?? undefined;
+}
+
+/** An ETag with RGW's surrounding quotes stripped; `""` when there is none. */
+function unquoteEtag(value: string | null | undefined): string {
+  return (value ?? "").replace(/^"|"$/g, "");
+}
+
+/** Whether a call failed because the bucket or object is not there. */
+function isNotFound(error: unknown): boolean {
+  return error instanceof Error && "status" in error && error.status === 404;
 }
 
 /**
@@ -317,7 +419,7 @@ export async function listObjects(
     key: text(node, "Key") ?? "",
     size: Number(text(node, "Size") ?? 0),
     lastModified: text(node, "LastModified") ?? null,
-    etag: (text(node, "ETag") ?? "").replace(/^"|"$/g, "") || null,
+    etag: unquoteEtag(text(node, "ETag")) || null,
   }));
 
   return {
@@ -362,7 +464,7 @@ export async function headObject(
     size: numericHeader(res, "content-length"),
     contentType: res.headers.get("content-type"),
     lastModified: res.headers.get("last-modified"),
-    etag: (res.headers.get("etag") ?? "").replace(/^"|"$/g, "") || null,
+    etag: unquoteEtag(res.headers.get("etag")) || null,
     metadata,
   };
 }
@@ -382,7 +484,7 @@ export async function headObjectIfExists(
   try {
     return await headObject(ctx, bucket, key);
   } catch (error) {
-    if (error instanceof Error && "status" in error && error.status === 404) return null;
+    if (isNotFound(error)) return null;
     throw error;
   }
 }
@@ -422,44 +524,12 @@ export async function putObject(
   } = {},
 ): Promise<void> {
   const path = objectPath(bucket, key);
-  const headers = await signRequest({
-    method: "PUT",
-    host: new URL(ctx.origin).host,
-    path,
-    credentials: ctx.credentials,
-    payloadHash: UNSIGNED_PAYLOAD,
-  });
+  const headers = await signedHeaders(ctx, "PUT", path, undefined, UNSIGNED_PAYLOAD);
+  // Only when the browser actually knows the type: a typeless file sent with
+  // an invented Content-Type would be served back under the wrong one.
+  if (options.contentType) headers["Content-Type"] = options.contentType;
 
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `${S3_PROXY_BASE}${path}`, true);
-
-    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-    xhr.setRequestHeader(REGION_HEADER, ctx.region);
-    // Only when the browser actually knows the type: a typeless file sent with
-    // an invented Content-Type would be served back under the wrong one.
-    if (options.contentType) xhr.setRequestHeader("Content-Type", options.contentType);
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) options.onProgress?.(e.loaded, e.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(s3Error(xhr.status, xhr.responseText));
-    };
-    xhr.onerror = () => reject(s3Error(0, undefined));
-    xhr.onabort = () => reject(new DOMException("Upload cancelled.", "AbortError"));
-
-    if (options.signal) {
-      if (options.signal.aborted) {
-        xhr.abort();
-        return;
-      }
-      options.signal.addEventListener("abort", () => xhr.abort(), { once: true });
-    }
-
-    xhr.send(body);
-  });
+  await s3Xhr(`${S3_PROXY_BASE}${path}`, headers, body, options);
 }
 
 /**
@@ -490,7 +560,7 @@ export async function deleteObject(ctx: S3Context, bucket: string, key: string):
   try {
     await s3Fetch(ctx, "DELETE", objectPath(bucket, key));
   } catch (error) {
-    if (error instanceof Error && "status" in error && error.status === 404) return;
+    if (isNotFound(error)) return;
     throw error;
   }
 }
@@ -532,28 +602,11 @@ export async function deleteObjects(
   const path = objectPath(bucket);
   const query = "delete=";
 
-  const headers = await signRequest({
-    method: "POST",
-    host: new URL(ctx.origin).host,
-    path,
-    query,
-    credentials: ctx.credentials,
-    payloadHash,
-  });
-
-  headers[REGION_HEADER] = ctx.region;
+  const headers = await signedHeaders(ctx, "POST", path, query, payloadHash);
   headers["Content-Type"] = "application/xml";
 
-  let res: Response;
-  try {
-    res = await fetch(`${S3_PROXY_BASE}${path}?${query}`, { method: "POST", headers, body });
-  } catch {
-    throw s3Error(0, undefined);
-  }
-  const xml = await res.text();
-  if (!res.ok) throw s3Error(res.status, xml);
-
-  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const { xml } = await s3Send(path, query, { method: "POST", headers, body });
+  const doc = parseXml(xml);
   return {
     deleted: Array.from(doc.querySelectorAll("Deleted > Key")).map((n) => n.textContent ?? ""),
     failed: Array.from(doc.querySelectorAll("Error")).map((node) => ({
@@ -579,26 +632,13 @@ export async function copyObject(
   destinationKey: string,
 ): Promise<void> {
   const path = objectPath(bucket, destinationKey);
-  const headers = await signRequest({
-    method: "PUT",
-    host: new URL(ctx.origin).host,
-    path,
-    credentials: ctx.credentials,
-  });
+  const headers = await signedHeaders(ctx, "PUT", path);
 
   // The source is a PATH, and it must be encoded the same way the canonical URI
   // is — an unencoded space or plus here addresses a different object.
   headers["x-amz-copy-source"] = objectPath(bucket, sourceKey);
-  headers[REGION_HEADER] = ctx.region;
 
-  let res: Response;
-  try {
-    res = await fetch(`${S3_PROXY_BASE}${path}`, { method: "PUT", headers });
-  } catch {
-    throw s3Error(0, undefined);
-  }
-  const xml = await res.text();
-  if (!res.ok) throw s3Error(res.status, xml);
+  const { xml } = await s3Send(path, "", { method: "PUT", headers });
 
   // CopyObject can answer 200 with an <Error> body — the connection stayed open
   // while the copy failed. Reading only the status would report success.
@@ -631,27 +671,14 @@ export async function createMultipartUpload(
   contentType?: string,
 ): Promise<string> {
   const path = objectPath(bucket, key);
-  const headers = await signRequest({
-    method: "POST",
-    host: new URL(ctx.origin).host,
-    path,
-    query: "uploads=",
-    credentials: ctx.credentials,
-  });
-  headers[REGION_HEADER] = ctx.region;
+  const query = "uploads=";
+  const headers = await signedHeaders(ctx, "POST", path, query);
   if (contentType) headers["Content-Type"] = contentType;
 
-  let res: Response;
-  try {
-    res = await fetch(`${S3_PROXY_BASE}${path}?uploads=`, { method: "POST", headers });
-  } catch {
-    throw s3Error(0, undefined);
-  }
-  const xml = await res.text();
-  if (!res.ok) throw s3Error(res.status, xml);
+  const { status, xml } = await s3Send(path, query, { method: "POST", headers });
 
-  const id = text(new DOMParser().parseFromString(xml, "application/xml"), "UploadId");
-  if (!id) throw s3Error(res.status, xml);
+  const id = text(parseXml(xml), "UploadId");
+  if (!id) throw s3Error(status, xml);
   return id;
 }
 
@@ -673,44 +700,10 @@ export async function uploadPart(
 ): Promise<UploadedPart> {
   const path = objectPath(bucket, key);
   const query = `partNumber=${partNumber}&uploadId=${encodeURIComponent(uploadId)}`;
-  const headers = await signRequest({
-    method: "PUT",
-    host: new URL(ctx.origin).host,
-    path,
-    query,
-    credentials: ctx.credentials,
-    payloadHash: UNSIGNED_PAYLOAD,
-  });
+  const headers = await signedHeaders(ctx, "PUT", path, query, UNSIGNED_PAYLOAD);
 
-  return new Promise<UploadedPart>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `${S3_PROXY_BASE}${path}?${query}`, true);
-    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-    xhr.setRequestHeader(REGION_HEADER, ctx.region);
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) options.onProgress?.(e.loaded, e.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) {
-        reject(s3Error(xhr.status, xhr.responseText));
-        return;
-      }
-      const etag = (xhr.getResponseHeader("ETag") ?? "").replace(/^"|"$/g, "");
-      resolve({ partNumber, etag });
-    };
-    xhr.onerror = () => reject(s3Error(0, undefined));
-    xhr.onabort = () => reject(new DOMException("Upload cancelled.", "AbortError"));
-
-    if (options.signal) {
-      if (options.signal.aborted) {
-        xhr.abort();
-        return;
-      }
-      options.signal.addEventListener("abort", () => xhr.abort(), { once: true });
-    }
-    xhr.send(body);
-  });
+  const xhr = await s3Xhr(`${S3_PROXY_BASE}${path}?${query}`, headers, body, options);
+  return { partNumber, etag: unquoteEtag(xhr.getResponseHeader("ETag")) };
 }
 
 /** Assemble the parts into the finished object. */
@@ -734,25 +727,10 @@ export async function completeMultipartUpload(
 
   const path = objectPath(bucket, key);
   const query = `uploadId=${encodeURIComponent(uploadId)}`;
-  const headers = await signRequest({
-    method: "POST",
-    host: new URL(ctx.origin).host,
-    path,
-    query,
-    credentials: ctx.credentials,
-    payloadHash: await sha256Hex(body),
-  });
-  headers[REGION_HEADER] = ctx.region;
+  const headers = await signedHeaders(ctx, "POST", path, query, await sha256Hex(body));
   headers["Content-Type"] = "application/xml";
 
-  let res: Response;
-  try {
-    res = await fetch(`${S3_PROXY_BASE}${path}?${query}`, { method: "POST", headers, body });
-  } catch {
-    throw s3Error(0, undefined);
-  }
-  const xml = await res.text();
-  if (!res.ok) throw s3Error(res.status, xml);
+  const { xml } = await s3Send(path, query, { method: "POST", headers, body });
   // Same trap as CopyObject: COMPLETE answers 200 while the assembly failed.
   if (xml.includes("<Error")) throw s3Error(200, xml);
 }

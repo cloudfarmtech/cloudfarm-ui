@@ -8,15 +8,13 @@
  *
  * Microversions are negotiated with `OpenStack-API-Version: load-balancer
  * <maj.min>`. Unpinned, the proxy gets the latest the cloud supports; a call
- * pins only when it needs a specific newer field (`2.26` additional_vips,
- * `2.29` vip_sg_ids — see `getLoadBalancer`).
+ * pins only when it needs a specific newer field (`2.29` vip_sg_ids — see
+ * `getLoadBalancer`).
  *
- * Transport: direct to Octavia via the
- * app proxy + X-Auth-Token, NOT skyline `/extension/*` — skyline-apiserver has
- * no Octavia client. `serviceBase("octavia")` resolves the proxied base
- * (catalog key "octavia" — skyline's service_mapping maps the raw Keystone
- * service_type "load-balancer" → "octavia", the SAME direction as
- * "identity" → "keystone"; see catalog.ts).
+ * Transport: direct to Octavia via the app proxy + X-Auth-Token, NOT skyline
+ * `/extension/*` — skyline-apiserver has no Octavia client.
+ * `serviceBase("octavia")` resolves the proxied base (catalog key "octavia";
+ * see catalog.ts).
  *
  * Octavia uses no bare version-less URL (unlike Neutron's "/v2.0/"): the
  * version segment IS "v2" (`serviceBase` already appends it) and every
@@ -88,13 +86,6 @@ export interface LoadBalancer {
   vip_port_id?: string;
   provider: string;
   admin_state_up?: boolean;
-  /*
-   * Only `name`, `description`, `admin_state_up`, `vip_qos_policy_id` and `tags`
-   * can change on the root. Every structural field — `vip_address`,
-   * `vip_subnet_id`, `vip_network_id`, `vip_port_id`, `provider`, `flavor_id`,
-   * `availability_zone` — is immutable after creation; structural change means
-   * delete and recreate. Child resources are edited through their own PUTs.
-   */
   /** Octavia AZ (NOT a Nova AZ) — deployment-conditional, may be absent/null. */
   availability_zone?: string | null;
   /** Octavia flavor UUID (NOT a Nova flavor) — deployment-conditional. */
@@ -120,22 +111,32 @@ export interface LoadBalancer {
 // Octavia client functions
 // ---------------------------------------------------------------------------
 
+/**
+ * Proxied Octavia URL for `path` (starts with `/`). `params`, when given, is
+ * appended as a query string — an empty object still yields a bare `?`.
+ */
+function octaviaUrl(path: string, params?: Record<string, string>): string {
+  const query = params ? `?${new URLSearchParams(params)}` : "";
+  return `${serviceBase("octavia")}${path}${query}`;
+}
+
+/** Proxied `/lbaas/{collection}/{id}` URL, or a sub-route under it (`suffix` starts with `/`). */
+function itemUrl(collection: string, id: string, suffix = ""): string {
+  return octaviaUrl(`/lbaas/${collection}/${encodeURIComponent(id)}${suffix}`);
+}
+
 /** List all load balancers visible to the current project
  *  (`GET /v2/lbaas/loadbalancers` → `{ loadbalancers }`). */
 export async function listLoadBalancers(
   params?: Record<string, string>,
 ): Promise<{ loadbalancers: LoadBalancer[] }> {
-  const base = serviceBase("octavia");
-  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  return apiFetch(`${base}/lbaas/loadbalancers${query}`);
+  return apiFetch(octaviaUrl("/lbaas/loadbalancers", params));
 }
 
 /**
  * Build the cascade-delete path for a load balancer. Pure — exported for
  * tests. Octavia REJECTS a non-cascade delete of an LB that still has
- * listeners/pools with a 409, so always-cascade is the only sane
- * single-delete/bulk-delete behavior and `cascade=true` is unconditional, not a
- * caller option.
+ * listeners/pools with a 409, so the path always cascades.
  */
 export function cascadeDeleteUrl(id: string): string {
   return `/lbaas/loadbalancers/${encodeURIComponent(id)}?cascade=true`;
@@ -145,12 +146,10 @@ export function cascadeDeleteUrl(id: string): string {
  * Delete a load balancer, cascading its listeners, pools, members, and health
  * monitors (`DELETE /v2/lbaas/loadbalancers/{id}?cascade=true` → 202
  * Accepted — Octavia tears the tree down asynchronously; the LB moves to
- * `PENDING_DELETE` then disappears). Direct transport via the proxy +
- * X-Auth-Token.
+ * `PENDING_DELETE` then disappears).
  */
 export async function deleteLoadBalancer(id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(`${base}${cascadeDeleteUrl(id)}`, { method: "DELETE" });
+  await apiFetch<void>(octaviaUrl(cascadeDeleteUrl(id)), { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------------------
@@ -164,23 +163,20 @@ export async function deleteLoadBalancer(id: string): Promise<void> {
  * detail-page read, drives pageState (loading/not-found/error/ready).
  *
  * Pinned to microversion **2.29**, the version that introduced `vip_sg_ids`,
- * which the detail screen's Security Groups section is built on (pin only when a
- * specific new field is needed — exactly this case). Pinning the FLOOR rather
+ * which the detail screen's Security Groups section is built on. Pinning the FLOOR rather
  * than the cloud's ceiling keeps the read working when the cloud later moves
  * ahead. An unpinned read is free to answer lower and
  * omit the key, which would make the section state "no security groups
  * applied" — a claim, not an absence. `octavia.microversion.test.ts` guards it.
  */
 export async function getLoadBalancer(id: string): Promise<{ loadbalancer: LoadBalancer }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/loadbalancers/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("loadbalancers", id), {
     headers: { "OpenStack-API-Version": "load-balancer 2.29" },
   });
 }
 
-/** Traffic metrics (`GET /v2/lbaas/loadbalancers/{id}/stats`; a listener's
- *  `/stats` returns the same five counters). The OVN provider populates them
- *  less richly than amphora — best-effort. */
+/** Traffic metrics (a listener's `/stats` returns the same five counters). The
+ *  OVN provider populates them less richly than amphora — best-effort. */
 export interface LoadBalancerStats {
   bytes_in: number;
   bytes_out: number;
@@ -189,11 +185,11 @@ export interface LoadBalancerStats {
   request_errors: number;
 }
 
+/** `GET /v2/lbaas/loadbalancers/{id}/stats` → `{ stats }`. */
 export async function getLoadBalancerStats(
   id: string,
 ): Promise<{ stats: LoadBalancerStats }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/loadbalancers/${encodeURIComponent(id)}/stats`);
+  return apiFetch(itemUrl("loadbalancers", id, "/stats"));
 }
 
 /* ---- status tree (GET /status) — the single poll target for the whole tree.
@@ -224,9 +220,9 @@ export interface StatusTreeL7Policy {
 }
 
 // An empty child collection on the status tree OMITS the key entirely rather
-// than sending `[]` — every
-// array below is optional for that reason. Every consumer must guard with
-// `?? []`; TypeScript enforces that here rather than relying on convention.
+// than sending `[]` — every array below is optional for that reason. Every
+// consumer must guard with `?? []`; TypeScript enforces that here rather than
+// relying on convention.
 export interface StatusTreePool {
   id: string;
   name?: string;
@@ -268,12 +264,8 @@ export interface StatusTreeLoadBalancer {
 export async function getLoadBalancerStatus(
   id: string,
 ): Promise<{ statuses: { loadbalancer: StatusTreeLoadBalancer } }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/loadbalancers/${encodeURIComponent(id)}/status`);
+  return apiFetch(itemUrl("loadbalancers", id, "/status"));
 }
-
-/* ---- flat child-resource reads — full attributes, best-effort (a failed one
-   never blanks the page; the tree renders what it has). ---- */
 
 /* ----------------------------------- TLS ---------------------------------- */
 
@@ -325,8 +317,7 @@ export type ClientAuthentication = "NONE" | "OPTIONAL" | "MANDATORY";
 
 /** Ascending, oldest first — Octavia's own `TLS_ALL_VERSIONS` order. The two
  *  lists a form actually offers are `TLS_VERSION_DEFAULT` and
- *  `TLS_VERSION_OBSOLETE` below; together they are this union, so no third
- *  "all versions" constant exists to drift out of step with it. */
+ *  `TLS_VERSION_OBSOLETE` below; together they are this union. */
 export type TlsVersion = "SSLv3" | "TLSv1" | "TLSv1.1" | "TLSv1.2" | "TLSv1.3";
 
 /**
@@ -346,7 +337,7 @@ export const TLS_VERSION_DEFAULT: readonly TlsVersion[] = ["TLSv1.2", "TLSv1.3"]
  * request a 503.
  *
  * So no form offers them. This list exists to RECOGNISE one that is already in
- * effect — a resource created before this rule, or from the CLI — so an edit
+ * effect — a resource set from the CLI or by another client — so an edit
  * dialog can show it rather than hide an active value the operator cannot see.
  */
 export const TLS_VERSION_OBSOLETE: readonly TlsVersion[] = ["SSLv3", "TLSv1", "TLSv1.1"];
@@ -404,6 +395,9 @@ export interface PoolTlsFields {
   alpn_protocols?: string[] | null;
 }
 
+/* ---- flat child-resource reads — full attributes, best-effort (a failed one
+   never blanks the page; the tree renders what it has). ---- */
+
 export interface Listener extends ListenerTlsFields {
   id: string;
   name: string;
@@ -426,9 +420,8 @@ export interface Listener extends ListenerTlsFields {
 }
 
 export async function listListeners(loadBalancerId: string): Promise<{ listeners: Listener[] }> {
-  const base = serviceBase("octavia");
   return apiFetch(
-    `${base}/lbaas/listeners?loadbalancer_id=${encodeURIComponent(loadBalancerId)}`,
+    octaviaUrl(`/lbaas/listeners?loadbalancer_id=${encodeURIComponent(loadBalancerId)}`),
   );
 }
 
@@ -458,8 +451,9 @@ export interface Pool extends PoolTlsFields {
 }
 
 export async function listPools(loadBalancerId: string): Promise<{ pools: Pool[] }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/pools?loadbalancer_id=${encodeURIComponent(loadBalancerId)}`);
+  return apiFetch(
+    octaviaUrl(`/lbaas/pools?loadbalancer_id=${encodeURIComponent(loadBalancerId)}`),
+  );
 }
 
 export interface Member {
@@ -476,8 +470,7 @@ export interface Member {
 }
 
 export async function listMembers(poolId: string): Promise<{ members: Member[] }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/pools/${encodeURIComponent(poolId)}/members`);
+  return apiFetch(itemUrl("pools", poolId, "/members"));
 }
 
 export interface HealthMonitor {
@@ -498,15 +491,13 @@ export interface HealthMonitor {
 /**
  * `GET /v2/lbaas/healthmonitors/{id}` — a single health monitor by id, joined
  * client-side via `pool.healthmonitor_id`.
- * `GET /v2/lbaas/healthmonitors?loadbalancer_id=` (the filter every other
- * child-list endpoint here supports) returns a 400 — the collection isn't
- * filterable by loadbalancer_id. Fetch per
+ * `GET /v2/lbaas/healthmonitors?loadbalancer_id=` returns a 400 — the
+ * collection isn't filterable by loadbalancer_id. Fetch per
  * pool that carries a `healthmonitor_id` instead (bounded by pool count,
  * typically small), never the unfilterable list.
  */
 export async function getHealthMonitor(id: string): Promise<{ healthmonitor: HealthMonitor }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/healthmonitors/${encodeURIComponent(id)}`);
+  return apiFetch(itemUrl("healthmonitors", id));
 }
 
 export interface L7Policy {
@@ -527,8 +518,9 @@ export interface L7Policy {
 }
 
 export async function listL7Policies(listenerId: string): Promise<{ l7policies: L7Policy[] }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/l7policies?listener_id=${encodeURIComponent(listenerId)}`);
+  return apiFetch(
+    octaviaUrl(`/lbaas/l7policies?listener_id=${encodeURIComponent(listenerId)}`),
+  );
 }
 
 /**
@@ -565,8 +557,7 @@ export interface L7Rule {
 /** `GET /v2/lbaas/l7policies/{id}/rules` — the path segment is `rules`, not
  *  `l7rules` (a common misreading of the api-ref). */
 export async function listL7Rules(policyId: string): Promise<{ rules: L7Rule[] }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/l7policies/${encodeURIComponent(policyId)}/rules`);
+  return apiFetch(itemUrl("l7policies", policyId, "/rules"));
 }
 
 export interface CreateL7RulePayload {
@@ -589,8 +580,7 @@ export async function createL7Rule(
   policyId: string,
   payload: CreateL7RulePayload,
 ): Promise<{ rule: L7Rule }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/l7policies/${encodeURIComponent(policyId)}/rules`, {
+  return apiFetch(itemUrl("l7policies", policyId, "/rules"), {
     method: "POST",
     body: JSON.stringify({ rule: payload }),
   });
@@ -609,11 +599,10 @@ export async function updateL7Rule(
   ruleId: string,
   patch: UpdateL7RulePatch,
 ): Promise<{ rule: L7Rule }> {
-  const base = serviceBase("octavia");
-  return apiFetch(
-    `${base}/lbaas/l7policies/${encodeURIComponent(policyId)}/rules/${encodeURIComponent(ruleId)}`,
-    { method: "PUT", body: JSON.stringify({ rule: patch }) },
-  );
+  return apiFetch(itemUrl("l7policies", policyId, `/rules/${encodeURIComponent(ruleId)}`), {
+    method: "PUT",
+    body: JSON.stringify({ rule: patch }),
+  });
 }
 
 /**
@@ -624,11 +613,9 @@ export async function updateL7Rule(
  * Requires the parent LB ACTIVE (not ACTIVE-or-ERROR like LB delete itself).
  */
 export async function deleteL7Rule(policyId: string, ruleId: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(
-    `${base}/lbaas/l7policies/${encodeURIComponent(policyId)}/rules/${encodeURIComponent(ruleId)}`,
-    { method: "DELETE" },
-  );
+  await apiFetch<void>(itemUrl("l7policies", policyId, `/rules/${encodeURIComponent(ruleId)}`), {
+    method: "DELETE",
+  });
 }
 
 /**
@@ -642,10 +629,7 @@ export async function deleteL7Rule(policyId: string, ruleId: string): Promise<vo
  * default RBAC.
  */
 export async function failoverLoadBalancer(id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(`${base}/lbaas/loadbalancers/${encodeURIComponent(id)}/failover`, {
-    method: "PUT",
-  });
+  await apiFetch<void>(itemUrl("loadbalancers", id, "/failover"), { method: "PUT" });
 }
 
 // ---------------------------------------------------------------------------
@@ -663,8 +647,7 @@ export interface OctaviaProvider {
 }
 
 export async function listProviders(): Promise<{ providers: OctaviaProvider[] }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/providers`);
+  return apiFetch(octaviaUrl("/lbaas/providers"));
 }
 
 /** An Octavia LB flavor (`GET /v2/lbaas/flavors`) — NOT a Nova flavor. */
@@ -677,8 +660,7 @@ export interface OctaviaFlavor {
 }
 
 export async function listOctaviaFlavors(): Promise<{ flavors: OctaviaFlavor[] }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/flavors`);
+  return apiFetch(octaviaUrl("/lbaas/flavors"));
 }
 
 /** An Octavia availability zone (`GET /v2/lbaas/availabilityzones`) — NOT a Nova
@@ -694,8 +676,7 @@ export interface OctaviaAvailabilityZone {
 export async function listOctaviaAvailabilityZones(): Promise<{
   availability_zones: OctaviaAvailabilityZone[];
 }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/availabilityzones`);
+  return apiFetch(octaviaUrl("/lbaas/availabilityzones"));
 }
 
 // ---------------------------------------------------------------------------
@@ -705,10 +686,10 @@ export async function listOctaviaAvailabilityZones(): Promise<{
 // listener → one pool → its members → one health monitor); more listeners/pools
 // and L7 policies are detail-page concerns.
 //
-// These payload types are DELIBERATELY separate from the narrow read-types
-// above (`Listener["protocol"]`/`Pool["protocol"]`/`HealthMonitor["type"]`),
-// which were built YAGNI for list/detail and lack the SCTP / PROXY / advanced
-// fields the create surface offers. The provider is the master switch — the
+// These payload types are DELIBERATELY separate from the read-types above
+// (`Listener["protocol"]`/`Pool["protocol"]`/`HealthMonitor["type"]`): the
+// create unions are wider (PROXYV2 and SCTP pools, SCTP health monitors) and
+// carry the advanced fields the create surface offers. The provider is the master switch — the
 // pure body-assembler (lb-create-body.ts) omits provider-invalid fields.
 // ---------------------------------------------------------------------------
 
@@ -825,8 +806,7 @@ export interface CreateLoadBalancerPayload {
 export async function createLoadBalancer(
   payload: CreateLoadBalancerPayload,
 ): Promise<{ loadbalancer: LoadBalancer }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/loadbalancers`, {
+  return apiFetch(octaviaUrl("/lbaas/loadbalancers"), {
     method: "POST",
     body: JSON.stringify({ loadbalancer: payload }),
   });
@@ -838,6 +818,13 @@ export async function createLoadBalancer(
 // mirrored on every call below.
 // ---------------------------------------------------------------------------
 
+/**
+ * Only `name`, `description`, `admin_state_up`, `vip_qos_policy_id` and `tags`
+ * can change on the root. Every structural field — `vip_address`,
+ * `vip_subnet_id`, `vip_network_id`, `vip_port_id`, `provider`, `flavor_id`,
+ * `availability_zone` — is immutable after creation; structural change means
+ * delete and recreate. Child resources are edited through their own PUTs.
+ */
 export interface UpdateLoadBalancerPatch {
   name?: string;
   description?: string;
@@ -851,8 +838,7 @@ export async function updateLoadBalancer(
   id: string,
   patch: UpdateLoadBalancerPatch,
 ): Promise<{ loadbalancer: LoadBalancer }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/loadbalancers/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("loadbalancers", id), {
     method: "PUT",
     body: JSON.stringify({ loadbalancer: patch }),
   });
@@ -886,8 +872,7 @@ export interface UpdateListenerPatch extends ListenerTlsFields {
 export async function createListener(
   payload: CreateListenerPayload,
 ): Promise<{ listener: Listener }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/listeners`, {
+  return apiFetch(octaviaUrl("/lbaas/listeners"), {
     method: "POST",
     body: JSON.stringify({ listener: payload }),
   });
@@ -896,8 +881,7 @@ export async function updateListener(
   id: string,
   patch: UpdateListenerPatch,
 ): Promise<{ listener: Listener }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/listeners/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("listeners", id), {
     method: "PUT",
     body: JSON.stringify({ listener: patch }),
   });
@@ -906,8 +890,7 @@ export async function updateListener(
  *  pool and keeps it, with its members and health monitor (see
  *  `Pool.listeners`). */
 export async function deleteListener(id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(`${base}/lbaas/listeners/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch<void>(itemUrl("listeners", id), { method: "DELETE" });
 }
 
 export interface CreatePoolPayload extends PoolTlsFields {
@@ -931,22 +914,19 @@ export interface UpdatePoolPatch extends PoolTlsFields {
 }
 
 export async function createPool(payload: CreatePoolPayload): Promise<{ pool: Pool }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/pools`, {
+  return apiFetch(octaviaUrl("/lbaas/pools"), {
     method: "POST",
     body: JSON.stringify({ pool: payload }),
   });
 }
 export async function updatePool(id: string, patch: UpdatePoolPatch): Promise<{ pool: Pool }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/pools/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("pools", id), {
     method: "PUT",
     body: JSON.stringify({ pool: patch }),
   });
 }
 export async function deletePool(id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(`${base}/lbaas/pools/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch<void>(itemUrl("pools", id), { method: "DELETE" });
 }
 
 export interface CreateMemberPayload {
@@ -964,7 +944,7 @@ export interface CreateMemberPayload {
    */
   subnet_id?: string;
 }
-/** `subnet_id` is create-only, so it is excluded here deliberately. */
+/** Excludes the create-only `subnet_id`. */
 export type UpdateMemberPatch = Partial<Omit<CreateMemberPayload, "subnet_id">> & {
   admin_state_up?: boolean;
 };
@@ -973,8 +953,7 @@ export async function createMember(
   poolId: string,
   payload: CreateMemberPayload,
 ): Promise<{ member: Member }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/pools/${encodeURIComponent(poolId)}/members`, {
+  return apiFetch(itemUrl("pools", poolId, "/members"), {
     method: "POST",
     body: JSON.stringify({ member: payload }),
   });
@@ -984,18 +963,15 @@ export async function updateMember(
   id: string,
   patch: UpdateMemberPatch,
 ): Promise<{ member: Member }> {
-  const base = serviceBase("octavia");
-  return apiFetch(
-    `${base}/lbaas/pools/${encodeURIComponent(poolId)}/members/${encodeURIComponent(id)}`,
-    { method: "PUT", body: JSON.stringify({ member: patch }) },
-  );
+  return apiFetch(itemUrl("pools", poolId, `/members/${encodeURIComponent(id)}`), {
+    method: "PUT",
+    body: JSON.stringify({ member: patch }),
+  });
 }
 export async function deleteMember(poolId: string, id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(
-    `${base}/lbaas/pools/${encodeURIComponent(poolId)}/members/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
+  await apiFetch<void>(itemUrl("pools", poolId, `/members/${encodeURIComponent(id)}`), {
+    method: "DELETE",
+  });
 }
 
 export interface CreateHealthMonitorPayload {
@@ -1021,8 +997,7 @@ export type UpdateHealthMonitorPatch = Partial<
 export async function createHealthMonitor(
   payload: CreateHealthMonitorPayload,
 ): Promise<{ healthmonitor: HealthMonitor }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/healthmonitors`, {
+  return apiFetch(octaviaUrl("/lbaas/healthmonitors"), {
     method: "POST",
     body: JSON.stringify({ healthmonitor: payload }),
   });
@@ -1031,17 +1006,13 @@ export async function updateHealthMonitor(
   id: string,
   patch: UpdateHealthMonitorPatch,
 ): Promise<{ healthmonitor: HealthMonitor }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/healthmonitors/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("healthmonitors", id), {
     method: "PUT",
     body: JSON.stringify({ healthmonitor: patch }),
   });
 }
 export async function deleteHealthMonitor(id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(`${base}/lbaas/healthmonitors/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  await apiFetch<void>(itemUrl("healthmonitors", id), { method: "DELETE" });
 }
 
 export interface CreateL7PolicyPayload {
@@ -1058,8 +1029,7 @@ export type UpdateL7PolicyPatch = Partial<Omit<CreateL7PolicyPayload, "listener_
 export async function createL7Policy(
   payload: CreateL7PolicyPayload,
 ): Promise<{ l7policy: L7Policy }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/l7policies`, {
+  return apiFetch(octaviaUrl("/lbaas/l7policies"), {
     method: "POST",
     body: JSON.stringify({ l7policy: payload }),
   });
@@ -1068,15 +1038,11 @@ export async function updateL7Policy(
   id: string,
   patch: UpdateL7PolicyPatch,
 ): Promise<{ l7policy: L7Policy }> {
-  const base = serviceBase("octavia");
-  return apiFetch(`${base}/lbaas/l7policies/${encodeURIComponent(id)}`, {
+  return apiFetch(itemUrl("l7policies", id), {
     method: "PUT",
     body: JSON.stringify({ l7policy: patch }),
   });
 }
 export async function deleteL7Policy(id: string): Promise<void> {
-  const base = serviceBase("octavia");
-  await apiFetch<void>(`${base}/lbaas/l7policies/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  await apiFetch<void>(itemUrl("l7policies", id), { method: "DELETE" });
 }

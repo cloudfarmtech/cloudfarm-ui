@@ -5,29 +5,59 @@
  * carry microversion `volume 3.59`: adds `attachment_ids`, improved multiattach
  * support, and online revert-to-snapshot (>= 3.40).
  *
- * Two distinct list reads, deliberately separate:
- *   - `listVolumes()`         — ALL volumes (the /volumes LIST page must show
- *     every status, not just attachable ones; also backs the clone-source
- *     picker, which client-filters to `available`/`in-use` — see
- *     `useVolumeClonePicker`).
- *   - `listAvailableVolumes()` — `status=available` only, for the server
- *     detail page's Attach-volume dialog (`usePickerAvailableVolumes` in
- *     `use-server-pickers.ts`). Nova requires the volume unattached to attach
- *     it to a server — narrower than Cinder's clone (`source_volid`)
- *     eligibility, so do NOT reuse this for the clone-volume picker. See its
- *     own doc comment below.
+ * `listVolumes()` (every status) and `listAvailableVolumes()` (attachable
+ * only) are deliberately separate reads; their doc comments say which caller
+ * takes which.
  */
 
 import { ApiError, apiFetch } from "@/lib/api";
-import { coalesce } from "./coalesce";
+import { coalescedFetch } from "./coalesce";
 import { serviceBase } from "@/lib/openstack/catalog";
-import { parseOpenStackError } from "@/lib/openstack/errors";
 
 // ---------------------------------------------------------------------------
 // Microversion header (constant for this entire module)
 // ---------------------------------------------------------------------------
 
 const CINDER_MV = { "OpenStack-API-Version": "volume 3.59" } as const;
+
+/** Proxied Cinder URL for `path` (which starts with `/`). */
+function cinderUrl(path: string): string {
+  return `${serviceBase("cinder")}${path}`;
+}
+
+/**
+ * `apiFetch` against Cinder with the module microversion. `init` carries only
+ * the keys a call sets, so a GET sends `{ headers }` and nothing else.
+ */
+function cinderFetch<T>(
+  path: string,
+  init: { method?: string; body?: string } = {},
+): Promise<T> {
+  return apiFetch<T>(cinderUrl(path), { ...init, headers: CINDER_MV });
+}
+
+/** `/volumes/{id}`, or a sub-route under it (`sub` starts with `/`). */
+function volumePath(id: string, sub = ""): string {
+  return `/volumes/${encodeURIComponent(id)}${sub}`;
+}
+
+/** `/snapshots/{id}`. */
+function snapshotPath(id: string): string {
+  return `/snapshots/${encodeURIComponent(id)}`;
+}
+
+/** `/backups/{id}`, or a sub-route under it (`sub` starts with `/`). */
+function backupPath(id: string, sub = ""): string {
+  return `/backups/${encodeURIComponent(id)}${sub}`;
+}
+
+/** `?key=<value>` when `value` is set, otherwise the empty string. */
+function optionalQuery(key: string, value?: string): string {
+  return value ? `?${key}=${encodeURIComponent(value)}` : "";
+}
+
+/** The mutable name / description pair the volume, snapshot and backup PUTs take. */
+type NameDescriptionPatch = { name?: string; description?: string | null };
 
 // ---------------------------------------------------------------------------
 // Response type shapes
@@ -67,7 +97,7 @@ export interface VolumeAttachment {
   volume_id: string;
   device: string;
   attachment_id: string;
-  /** When the volume was attached (ISO-8601). Present at MV >= 3.51 / on most clouds. */
+  /** When the volume was attached (ISO-8601). Present at MV >= 3.51. */
   attached_at?: string | null;
   /** Cinder host backing the attachment (admin-visible). */
   host_name?: string | null;
@@ -142,8 +172,8 @@ export interface Snapshot {
   description: string | null;
   created_at: string;
   /** `null` until the snapshot is modified after creation (renamed, metadata
-   *  changed, …) — confirmed against Cinder's own api-ref sample response
-   *  (`updated_at: null` on a freshly created snapshot). */
+   *  changed, …); upstream: Cinder api-ref sample response (`updated_at: null`
+   *  on a freshly created snapshot). */
   updated_at: string | null;
   metadata: Record<string, string>;
   /**
@@ -169,20 +199,22 @@ export interface Snapshot {
   "os-extended-snapshot-attributes:project_id"?: string;
 }
 
+type BackupStatus =
+  | "available"
+  | "creating"
+  | "deleting"
+  | "error"
+  | "error_deleting"
+  | "restoring";
+
 export interface Backup {
   id: string;
   name: string | null;
-  status:
-    | "available"
-    | "creating"
-    | "deleting"
-    | "error"
-    | "error_deleting"
-    | "restoring";
+  status: BackupStatus;
   size: number;
   volume_id: string;
   description: string | null;
-  /** "full" or "incremental". */
+  /** `true` for an incremental backup, `false` for a full one. */
   is_incremental: boolean;
   has_dependent_backups?: boolean;
   created_at: string;
@@ -217,10 +249,9 @@ export interface Backup {
    * has_dependent_backups, created_at, updated_at, availability_zone,
    * container, data_timestamp, fail_reason, snapshot_id, object_count,
    * links — no `os-backup-project-attr:project_id`, no plain `project_id`).
-   * Ownership-based Delete-gating for Backups is therefore STRUCTURALLY
-   * INERT under stock Cinder policy, not a mapper bug —
-   * Fails open
-   * (undefined never locks Delete), same as the other three resources.
+   * Ownership-based Delete-gating for Backups is therefore structurally inert
+   * under stock Cinder policy. It fails open (undefined never locks Delete),
+   * same as the other three resources.
    */
   "os-backup-project-attr:project_id"?: string;
 }
@@ -276,11 +307,10 @@ export interface CinderLimits {
  * list page — it must show creating/in-use/error/etc., not just available.
  */
 export async function listVolumes(): Promise<{ volumes: Volume[] }> {
-  const base = serviceBase("cinder");
-  const url = `${base}/volumes/detail`;
-  // Coalesced — see `coalesce.ts`. Read as a JOIN source by use-backups,
-  // use-snapshots and use-images as well as by its own list hook.
-  return coalesce(url, () => apiFetch(url, { headers: CINDER_MV }));
+  const url = cinderUrl("/volumes/detail");
+  // Coalesced — see `coalesce.ts`. Several hooks read it as a JOIN source as
+  // well as its own list hook.
+  return coalescedFetch(url, { headers: CINDER_MV });
 }
 
 /**
@@ -304,10 +334,7 @@ export async function listVolumes(): Promise<{ volumes: Volume[] }> {
  * and filters client-side to `available` | `in-use`.
  */
 export async function listAvailableVolumes(): Promise<{ volumes: Volume[] }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes/detail?status=available`, {
-    headers: CINDER_MV,
-  });
+  return cinderFetch("/volumes/detail?status=available");
 }
 
 /**
@@ -317,14 +344,10 @@ export async function listAvailableVolumes(): Promise<{ volumes: Volume[] }> {
 export async function listSnapshots(
   volumeId?: string,
 ): Promise<{ snapshots: Snapshot[] }> {
-  const base = serviceBase("cinder");
-  const q = volumeId
-    ? `?volume_id=${encodeURIComponent(volumeId)}`
-    : "";
-  const url = `${base}/snapshots/detail${q}`;
+  const url = cinderUrl(`/snapshots/detail${optionalQuery("volume_id", volumeId)}`);
   // Coalesced — see `coalesce.ts`. The key is the resolved URL, so a
   // volume-scoped read never joins the unscoped one.
-  return coalesce(url, () => apiFetch(url, { headers: CINDER_MV }));
+  return coalescedFetch(url, { headers: CINDER_MV });
 }
 
 /**
@@ -334,15 +357,12 @@ export async function listSnapshots(
 export async function listBackups(
   volumeId?: string,
 ): Promise<{ backups: Backup[] }> {
-  const base = serviceBase("cinder");
-  const q = volumeId ? `?volume_id=${encodeURIComponent(volumeId)}` : "";
-  return apiFetch(`${base}/backups/detail${q}`, { headers: CINDER_MV });
+  return cinderFetch(`/backups/detail${optionalQuery("volume_id", volumeId)}`);
 }
 
 /** List volume types available in the current project. */
 export async function listVolumeTypes(): Promise<{ volume_types: VolumeType[] }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/types`, { headers: CINDER_MV });
+  return cinderFetch("/types");
 }
 
 /**
@@ -358,21 +378,20 @@ export async function listVolumeTypes(): Promise<{ volume_types: VolumeType[] }>
  * does about the project segment, `/v3/limits` does too — and that sibling
  * read works without a project segment.
  *
- * `/limits` is deliberate and not interchangeable with `os-quota-sets`, but NOT
- * for the reason first written here: `volume_extension:quotas:show` defaults to
+ * `/limits` and `os-quota-sets` are not interchangeable, and the reason is shape,
+ * not policy: `volume_extension:quotas:show` defaults to
  * `SYSTEM_READER_OR_PROJECT_READER` (`cinder/policies/quotas.py`), so a project
- * reader CAN call it. The real reason is shape — `/limits` returns the ceiling
- * and current usage in one response, which is exactly what a "will this fit"
- * check needs, whereas `os-quota-sets` needs `?usage=True` and a project id.
+ * reader can call either. `/limits` returns the ceiling and current usage in one
+ * response, which is what a "will this fit" check needs, whereas
+ * `os-quota-sets` needs `?usage=True` and a project id.
  *
- * A limit of `-1` means "no limit". That is Cinder's quota CONVENTION, visible in
- * `cinder/quota.py`, and is deliberately not called "documented" — it appears in
- * neither `limits.inc` nor `parameters.yaml`. Never let it reach arithmetic:
- * treat it as infinite, not as a ceiling of minus one.
+ * A limit of `-1` means "no limit". That is Cinder's quota convention, visible in
+ * `cinder/quota.py`; it appears in neither `limits.inc` nor `parameters.yaml`.
+ * Never let it reach arithmetic: treat it as infinite, not as a ceiling of minus
+ * one.
  */
 export async function getLimits(): Promise<CinderLimits> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/limits`, { headers: CINDER_MV });
+  return cinderFetch("/limits");
 }
 
 /**
@@ -408,11 +427,10 @@ export interface CinderQuotaSet {
  * `openstack quota list`, the only source this console takes quota figures
  * from.
  *
- * This is NOT a replacement for `getLimits()` above, and the two are not
- * interchangeable. `getLimits()` answers "will this volume fit" for the create
- * flow from a project-segment-free URL; this answers "what does the project
- * consume against every storage ceiling" and needs `?usage=True` plus a project
- * id to do it. Both stay.
+ * Not interchangeable with `getLimits()` above: that answers "will this volume
+ * fit" for the create flow from a project-segment-free URL; this answers "what
+ * does the project consume against every storage ceiling" and needs
+ * `?usage=True` plus a project id to do it.
  *
  * `volume_extension:quotas:show` defaults to `SYSTEM_READER_OR_PROJECT_READER`
  * (`cinder/policies/quotas.py`), so a project reader may call this for its own
@@ -421,19 +439,12 @@ export interface CinderQuotaSet {
 export async function getQuotaSetUsage(
   projectId: string,
 ): Promise<{ quota_set: CinderQuotaSet }> {
-  const base = serviceBase("cinder");
-  return apiFetch(
-    `${base}/os-quota-sets/${encodeURIComponent(projectId)}?usage=True`,
-    { headers: CINDER_MV },
-  );
+  return cinderFetch(`/os-quota-sets/${encodeURIComponent(projectId)}?usage=True`);
 }
 
 /** Fetch a single volume by id. */
 export async function getVolume(id: string): Promise<{ volume: Volume }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes/${encodeURIComponent(id)}`, {
-    headers: CINDER_MV,
-  });
+  return cinderFetch(volumePath(id));
 }
 
 /**
@@ -442,10 +453,7 @@ export async function getVolume(id: string): Promise<{ volume: Volume }> {
  * rather than resolving on the 202 accept. Cinder wraps it in `{ snapshot }`.
  */
 export async function getSnapshot(id: string): Promise<{ snapshot: Snapshot }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/snapshots/${encodeURIComponent(id)}`, {
-    headers: CINDER_MV,
-  });
+  return cinderFetch(snapshotPath(id));
 }
 
 /** A Cinder user message (`GET /messages`) — the human-readable reason Cinder
@@ -470,11 +478,7 @@ export interface CinderMessage {
 export async function listMessages(
   resourceUuid?: string,
 ): Promise<{ messages: CinderMessage[] }> {
-  const base = serviceBase("cinder");
-  const q = resourceUuid
-    ? `?resource_uuid=${encodeURIComponent(resourceUuid)}`
-    : "";
-  return apiFetch(`${base}/messages${q}`, { headers: CINDER_MV });
+  return cinderFetch(`/messages${optionalQuery("resource_uuid", resourceUuid)}`);
 }
 
 /**
@@ -483,10 +487,7 @@ export async function listMessages(
  * than resolving on the source volume's release. Cinder wraps it in `{ backup }`.
  */
 export async function getBackup(id: string): Promise<{ backup: Backup }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/backups/${encodeURIComponent(id)}`, {
-    headers: CINDER_MV,
-  });
+  return cinderFetch(backupPath(id));
 }
 
 /**
@@ -495,10 +496,7 @@ export async function getBackup(id: string): Promise<{ backup: Backup }> {
  * `encrypted` flag is set.
  */
 export async function getEncryption(id: string): Promise<VolumeEncryption> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes/${encodeURIComponent(id)}/encryption`, {
-    headers: CINDER_MV,
-  });
+  return cinderFetch(volumePath(id, "/encryption"));
 }
 
 // ---------------------------------------------------------------------------
@@ -527,12 +525,7 @@ export interface CreateVolumeBody {
 export async function createVolume(
   body: CreateVolumeBody,
 ): Promise<{ volume: Volume }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes`, {
-    method: "POST",
-    headers: CINDER_MV,
-    body: JSON.stringify(body),
-  });
+  return cinderFetch("/volumes", { method: "POST", body: JSON.stringify(body) });
 }
 
 /**
@@ -541,20 +534,17 @@ export async function createVolume(
  */
 export async function updateVolume(
   id: string,
-  patch: { name?: string; description?: string | null },
+  patch: NameDescriptionPatch,
 ): Promise<{ volume: Volume }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes/${encodeURIComponent(id)}`, {
+  return cinderFetch(volumePath(id), {
     method: "PUT",
-    headers: CINDER_MV,
     body: JSON.stringify({ volume: patch }),
   });
 }
 
 /**
  * Add ONE metadata pair — `POST /volumes/{id}/metadata` with `{ metadata: {k:v} }`.
- * Unlike the REPLACE-all PUT above, POST MERGES: keys absent from the body are
- * left intact. Use this for the per-row "Add metadata" action so other pairs are
+ * POST MERGES: keys absent from the body are left intact. Use this for the per-row "Add metadata" action so other pairs are
  * never wiped. Synchronous 200 returns the (full) merged map.
  */
 export async function addMetadataItem(
@@ -562,10 +552,8 @@ export async function addMetadataItem(
   key: string,
   value: string,
 ): Promise<{ metadata: Record<string, string> }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes/${encodeURIComponent(id)}/metadata`, {
+  return cinderFetch(volumePath(id, "/metadata"), {
     method: "POST",
-    headers: CINDER_MV,
     body: JSON.stringify({ metadata: { [key]: value } }),
   });
 }
@@ -583,15 +571,10 @@ export async function updateMetadataItem(
   key: string,
   value: string,
 ): Promise<{ meta: Record<string, string> }> {
-  const base = serviceBase("cinder");
-  return apiFetch(
-    `${base}/volumes/${encodeURIComponent(id)}/metadata/${encodeURIComponent(key)}`,
-    {
-      method: "PUT",
-      headers: CINDER_MV,
-      body: JSON.stringify({ meta: { [key]: value } }),
-    },
-  );
+  return cinderFetch(volumePath(id, `/metadata/${encodeURIComponent(key)}`), {
+    method: "PUT",
+    body: JSON.stringify({ meta: { [key]: value } }),
+  });
 }
 
 /**
@@ -600,16 +583,12 @@ export async function updateMetadataItem(
  * end state) and swallowed; every other fault propagates for verbatim surfacing.
  */
 export async function removeMetadataItem(id: string, key: string): Promise<void> {
-  const base = serviceBase("cinder");
   try {
-    await apiFetch<void>(
-      `${base}/volumes/${encodeURIComponent(id)}/metadata/${encodeURIComponent(key)}`,
-      { method: "DELETE", headers: CINDER_MV },
-    );
+    await cinderFetch<void>(volumePath(id, `/metadata/${encodeURIComponent(key)}`), {
+      method: "DELETE",
+    });
   } catch (err) {
-    // Duck-type on `.status` (ApiError carries it) so the swallow works even
-    // where the test mock doesn't re-export the ApiError class.
-    if ((err as { status?: number } | null)?.status === 404) return;
+    if (err instanceof ApiError && err.status === 404) return;
     throw err;
   }
 }
@@ -623,20 +602,14 @@ export async function deleteVolume(
   id: string,
   cascade = false,
 ): Promise<void> {
-  const base = serviceBase("cinder");
   const q = cascade ? "?cascade=true" : "";
-  await apiFetch<void>(`${base}/volumes/${encodeURIComponent(id)}${q}`, {
-    method: "DELETE",
-    headers: CINDER_MV,
-  });
+  await cinderFetch<void>(volumePath(id, q), { method: "DELETE" });
 }
 
 /** POST a raw action body to `/volumes/{id}/action`. Returns 202 (no body). */
 export async function volumeAction(id: string, body: unknown): Promise<void> {
-  const base = serviceBase("cinder");
-  await apiFetch<void>(`${base}/volumes/${encodeURIComponent(id)}/action`, {
+  await cinderFetch<void>(volumePath(id, "/action"), {
     method: "POST",
-    headers: CINDER_MV,
     body: JSON.stringify(body),
   });
 }
@@ -679,10 +652,8 @@ export async function uploadToImage(
   id: string,
   body: UploadToImageBody,
 ): Promise<{ "os-volume_upload_image": { image_id: string; status: string } }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volumes/${encodeURIComponent(id)}/action`, {
+  return cinderFetch(volumePath(id, "/action"), {
     method: "POST",
-    headers: CINDER_MV,
     body: JSON.stringify({ "os-volume_upload_image": body }),
   });
 }
@@ -701,12 +672,7 @@ export interface CreateSnapshotBody {
 export async function createSnapshot(
   body: CreateSnapshotBody,
 ): Promise<{ snapshot: Snapshot }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/snapshots`, {
-    method: "POST",
-    headers: CINDER_MV,
-    body: JSON.stringify(body),
-  });
+  return cinderFetch("/snapshots", { method: "POST", body: JSON.stringify(body) });
 }
 
 /**
@@ -717,12 +683,10 @@ export async function createSnapshot(
  */
 export async function updateSnapshot(
   id: string,
-  patch: { name?: string; description?: string | null },
+  patch: NameDescriptionPatch,
 ): Promise<{ snapshot: Snapshot }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/snapshots/${encodeURIComponent(id)}`, {
+  return cinderFetch(snapshotPath(id), {
     method: "PUT",
-    headers: CINDER_MV,
     body: JSON.stringify({ snapshot: patch }),
   });
 }
@@ -735,11 +699,7 @@ export async function updateSnapshot(
  * with partial success first-class.
  */
 export async function deleteSnapshot(id: string): Promise<void> {
-  const base = serviceBase("cinder");
-  await apiFetch<void>(`${base}/snapshots/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: CINDER_MV,
-  });
+  await cinderFetch<void>(snapshotPath(id), { method: "DELETE" });
 }
 
 /** Args for the cross-resource restore (Create-volume-from-snapshot dialog). */
@@ -781,12 +741,7 @@ export interface CreateBackupBody {
 export async function createBackup(
   body: CreateBackupBody,
 ): Promise<{ backup: Backup }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/backups`, {
-    method: "POST",
-    headers: CINDER_MV,
-    body: JSON.stringify(body),
-  });
+  return cinderFetch("/backups", { method: "POST", body: JSON.stringify(body) });
 }
 
 /**
@@ -801,10 +756,8 @@ export async function restoreBackup(
   id: string,
   body: { name: string } | { volume_id: string },
 ): Promise<{ restore: { backup_id: string; volume_id: string; volume_name?: string } }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/backups/${encodeURIComponent(id)}/restore`, {
+  return cinderFetch(backupPath(id, "/restore"), {
     method: "POST",
-    headers: CINDER_MV,
     body: JSON.stringify({ restore: body }),
   });
 }
@@ -816,12 +769,10 @@ export async function restoreBackup(
  */
 export async function updateBackup(
   id: string,
-  patch: { name?: string; description?: string | null },
+  patch: NameDescriptionPatch,
 ): Promise<{ backup: Backup }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/backups/${encodeURIComponent(id)}`, {
+  return cinderFetch(backupPath(id), {
     method: "PUT",
-    headers: CINDER_MV,
     body: JSON.stringify({ backup: patch }),
   });
 }
@@ -834,24 +785,20 @@ export async function updateBackup(
  * with partial success first-class.
  */
 export async function deleteBackup(id: string): Promise<void> {
-  const base = serviceBase("cinder");
-  await apiFetch<void>(`${base}/backups/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: CINDER_MV,
-  });
+  await cinderFetch<void>(backupPath(id), { method: "DELETE" });
 }
 
 /**
- * Create a volume transfer (hand-off to another project). Returns the transfer
- * `id` + one-time `auth_key` — shown ONCE, never persisted/logged.
+ * Create a volume transfer (hand-off to another project) —
+ * `POST /volume-transfers` (mv 3.55+), the same API the list and cancel use.
+ * Returns the transfer `id` + one-time `auth_key` — shown ONCE, never
+ * persisted/logged.
  */
 export async function createVolumeTransfer(body: {
   transfer: { volume_id: string; name?: string };
 }): Promise<{ transfer: { id: string; auth_key: string; name: string; volume_id: string } }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/os-volume-transfer`, {
+  return cinderFetch("/volume-transfers", {
     method: "POST",
-    headers: CINDER_MV,
     body: JSON.stringify(body),
   });
 }
@@ -877,8 +824,7 @@ export interface Transfer {
  * detail page's Pending-transfer section.
  */
 export async function listVolumeTransfers(): Promise<{ transfers: Transfer[] }> {
-  const base = serviceBase("cinder");
-  return apiFetch(`${base}/volume-transfers/detail`, { headers: CINDER_MV });
+  return cinderFetch("/volume-transfers/detail");
 }
 
 /**
@@ -888,10 +834,8 @@ export async function listVolumeTransfers(): Promise<{ transfers: Transfer[] }> 
  * caller; the volume's transition poll then settles the section away).
  */
 export async function deleteVolumeTransfer(id: string): Promise<void> {
-  const base = serviceBase("cinder");
-  await apiFetch<void>(`${base}/volume-transfers/${encodeURIComponent(id)}`, {
+  await cinderFetch<void>(`/volume-transfers/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    headers: CINDER_MV,
   });
 }
 
@@ -915,33 +859,3 @@ export const forceDelete = (id: string) =>
 // Error extraction (verbatim Cinder fault → user-facing message)
 // ---------------------------------------------------------------------------
 
-/**
- * Extract Cinder's fault message VERBATIM (plus the HTTP code) from a thrown
- * `ApiError`. Cinder wraps faults the same way Nova does — a single-key envelope
- * keyed by the fault class — `{ badRequest | itemNotFound | overLimit |
- * forbidden | computeFault: { message, code } }` — and some paths use the generic
- * `{ error: { message, code } }`. The exact wording is preserved so the Delete
- * dialog / tracked toast can surface the dependent-volumes 400 inline. Falls back
- * to the raw body, then the generic ApiError message. Pure — exported for tests.
- * Mirrors `formatNovaError`.
- */
-export function cinderErrorMessage(err: unknown): { message: string; code?: number } {
-  // Same contract as `novaErrorMessage`: ApiError → message + code (HTTP status
-  // fallback); plain Error → message, no code; any other value is stringified.
-  if (err instanceof ApiError) {
-    const fault = parseOpenStackError(err);
-    return { message: fault.message, code: fault.code ?? err.status };
-  }
-  if (err instanceof Error) return { message: err.message };
-  return { message: String(err) };
-}
-
-/**
- * Format `cinderErrorMessage` for verbatim inline display, appending the HTTP
- * code — e.g. "Snapshot has dependent volumes. (HTTP 400)". Cinder's message text
- * never includes the code, so we append it. Mirrors `formatNovaError`.
- */
-export function formatCinderError(err: unknown): string {
-  const { message, code } = cinderErrorMessage(err);
-  return code ? `${message} (HTTP ${code})` : message;
-}

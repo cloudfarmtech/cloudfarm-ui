@@ -10,7 +10,9 @@
  *   - neutron GET /v2.0/ports?security_groups={id} → the ports referencing this
  *       group (PRIMARY for this surface)
  *   - each port's SOURCE is resolved from device_owner / device_id:
- *       compute:*            → nova   GET /servers/{device_id}  → instance name,
+ *       compute:*            → nova   GET /servers (the shared server
+ *                              directory; GET /servers/{device_id} only for
+ *                              an instance it does not hold) → instance name,
  *                              deep-link /servers/{device_id}
  *       network:router_*     → neutron GET /v2.0/routers/{device_id} → router name,
  *                              deep-link /routers/{device_id}
@@ -20,13 +22,13 @@
  *   id and keeps the deep-link — it never fails the whole surface).
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import * as nova from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
 import { type AssociatedPort } from "@/app/[type]/[id]/_components/security-groups-detail-view";
 import { qk } from "@/lib/query-keys";
+import { resolveServerNames } from "@/lib/server-directory";
 
 export type AssocPhase = "loading" | "ready" | "empty" | "error";
 
@@ -106,14 +108,15 @@ export interface UseSecurityGroupPortsResult {
 
 /**
  * Lazy, independent Associated-Ports query. `enabled` defers the read (e.g. until
- * the section is in view). Resolves each port's source name via deduped Nova /
- * Neutron lookups; failures degrade to the id while keeping the deep-link.
+ * the section is in view). Resolves each port's source name via the server
+ * directory and deduped Neutron router lookups; failures degrade to the id while keeping the deep-link.
  */
 export function useSecurityGroupPorts(
   id: string,
   enabled = true,
 ): UseSecurityGroupPortsResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const on = enabled && projectId != null && Boolean(id);
 
   const query = useQuery({
@@ -134,19 +137,11 @@ export function useSecurityGroupPorts(
         else if (type === "router") routerIds.add(did);
       }
 
-      const servers: Record<string, string> = {};
       const routers: Record<string, string> = {};
-      await Promise.all([
-        ...Array.from(serverIds).map((sid) =>
-          nova
-            .getServer(sid)
-            .then((r) => {
-              servers[sid] = r.server.name?.trim() || sid;
-            })
-            .catch(() => {
-              /* leave unresolved → falls back to the id, keeps the deep-link */
-            }),
-        ),
+      const [servers] = await Promise.all([
+        // The server directory, with a per-id read only for an instance it does
+        // not hold; an unresolved one falls back to the id, keeps the deep-link.
+        resolveServerNames(queryClient, { projectId, region }, serverIds),
         ...Array.from(routerIds).map((rid) =>
           neutron
             .getRouter(rid)

@@ -12,7 +12,7 @@
  *
  * Create surfaces Nova's verbatim error inline: `createGroup` THROWS the
  * parseable `ApiError` so the Create dialog renders the message via
- * `formatNovaError`. Delete is a fan-out (Nova has no batch endpoint): a bulk
+ * `formatServiceError`. Delete is a fan-out (Nova has no batch endpoint): a bulk
  * delete runs per-ID DELETEs and reports ALL outcomes (single, bulk-all-success,
  * bulk-all-fail, bulk-partial) through ONE tracked Sonner operation — no result
  * modal. The fan-out keys on the group `id` (the delete identity) while every
@@ -26,13 +26,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   createServerGroup,
   deleteServerGroup,
-  formatNovaError,
   type CreateServerGroupInput,
   type ServerGroup,
 } from "@/lib/openstack/nova";
 import { trackBulkOperation, opTitle, bulkTitle, VERBS } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 import { runPool } from "@/lib/run-pool";
+import { formatServiceError } from "@/lib/openstack/errors";
 import type { ServerGroupPolicy } from "@/app/[type]/_components/server-group-cells";
 
 /* --------------------------------- inputs --------------------------------- */
@@ -87,7 +87,7 @@ async function fanOutDelete(targets: DeleteGroupTarget[]): Promise<DeleteOutcome
       return { ...t, error: null as string | null };
     } catch (err) {
       // Verbatim Nova message, e.g. "Server group not found. (HTTP 404)".
-      return { ...t, error: formatNovaError(err) };
+      return { ...t, error: formatServiceError(err) };
     }
   });
 

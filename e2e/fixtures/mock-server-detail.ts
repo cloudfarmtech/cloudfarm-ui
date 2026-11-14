@@ -1339,7 +1339,7 @@ export async function installServerDetailMock(
       if (ctx.actionDelayMs) await sleep(ctx.actionDelayMs);
       // Neutron rejects the (external-net, port) pair as unroutable.
       // Surface the message wrapped as a NeutronError so the app can pass it
-      // through verbatim (passthrough400).
+      // through verbatim.
       if (ctx.fipAllocateError) {
         return fulfillJson(
           route,

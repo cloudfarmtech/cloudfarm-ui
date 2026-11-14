@@ -205,7 +205,7 @@ test.describe("Secret Containers — delete", () => {
     await expect(
       page
         .locator('[data-sonner-toast][data-type="error"]')
-        .filter({ hasText: "Secrets container not found." }),
+        .filter({ hasText: "Secrets container not found. (HTTP 404)" }),
     ).toBeVisible();
   });
 

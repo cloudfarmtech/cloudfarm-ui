@@ -22,8 +22,8 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { ApiError } from "@/lib/api";
 import * as glance from "@/lib/openstack/glance";
+import { formatServiceError } from "@/lib/openstack/errors";
 import { deleteInstanceSnapshotCompound } from "@/lib/openstack/instance-snapshot";
 import {
   trackOperation,
@@ -37,16 +37,6 @@ import { qk } from "@/lib/query-keys";
 import { runPool } from "@/lib/run-pool";
 
 const RESOURCE_TYPE = "instance-snapshots";
-
-/** Verbatim mutation-error text: the compound helper throws a pre-formatted
- *  Error for every Cinder abort; only an unexpected Glance image-delete failure
- *  arrives as a raw ApiError. */
-function compoundErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    return `The image service returned an error (HTTP ${err.status}).`;
-  }
-  return err instanceof Error ? err.message : String(err);
-}
 
 /** Non-missing backing snapshot ids — a `missing` backing is already gone (404),
  *  so it is skipped by the compound delete. */
@@ -77,7 +67,10 @@ async function deleteOne(
       id: row.id,
       name: row.name,
       outcome: "failed",
-      detail: compoundErrorMessage(err),
+      // The compound helper throws a pre-formatted Error for a Cinder 4xx or
+      // poll abort; a Cinder 5xx or a Glance failure arrives as a raw ApiError
+      // and reads as that service's own words with its code.
+      detail: formatServiceError(err),
     };
   }
 }
@@ -231,7 +224,7 @@ export function useInstanceSnapshotActions(): UseInstanceSnapshotActionsResult {
           type: RESOURCE_TYPE,
           name,
         }),
-        errorMessage: (err) => compoundErrorMessage(err),
+        errorMessage: (err) => formatServiceError(err),
         dropCodeOnOverride: true,
         onSuccess: invalidate,
       });

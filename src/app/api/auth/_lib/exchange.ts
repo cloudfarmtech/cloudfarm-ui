@@ -19,7 +19,7 @@
 import { buildDropSet, CLIENT_SUPPLIED_IDENTITY, PROXY_OWNED } from "@/lib/server/hop-by-hop";
 import { BODILESS, relayResponseHeaders } from "@/lib/server/response-relay";
 import { clearedTokenCookie, crossSiteRejection, tokenCookie } from "@/lib/server/session-cookie";
-import { skylineApiUrl } from "@/lib/server/skyline-proxy";
+import { BACKEND_UNREACHABLE, logUnreachable, skylineApiUrl } from "@/lib/server/skyline-proxy";
 
 function fault(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
@@ -105,8 +105,8 @@ export async function exchange(req: Request, upstreamPath: string, init: Request
     });
   } catch (error) {
     if (req.signal.aborted) return fault("The request was cancelled.", 499);
-    const detail = error instanceof Error ? error.message : String(error);
-    return fault(`Couldn’t reach the OpenStack backend: ${detail}`, 502);
+    logUnreachable("auth-exchange", error);
+    return fault(BACKEND_UNREACHABLE, 502);
   }
 
   // Shared with the streaming proxy mounts — see @/lib/server/response-relay.

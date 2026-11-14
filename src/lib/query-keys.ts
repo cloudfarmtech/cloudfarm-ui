@@ -51,8 +51,17 @@ export const qk = {
   bootVolumes: (projectId: Id, region: Id) => ["boot-volumes", projectId, region] as const,
   bootVolumeSnapshots: (projectId: Id, region: Id) =>
     ["boot-volume-snapshots", projectId, region] as const,
-  userNames: (projectId: Id, region: Id, idsKey: string) =>
-    ["user-names", projectId, region, idsKey] as const,
+  /** The instance id→name directory every cross-resource name join reads
+   *  (`@/lib/server-directory`). Its own root, never under `vms`: a failed
+   *  directory read must not touch the Servers list's state. */
+  serverDirectory: {
+    all: ["server-directory"] as const,
+    scoped: (projectId: Id, region: Id) => ["server-directory", projectId, region] as const,
+  },
+  /** One Keystone user's display name (`GET /v3/users/{id}`), cached per id so
+   *  every surface naming the same actor shares one read. Region-scoped: the
+   *  identity endpoint is per region. */
+  userName: (region: Id, userId: Id) => ["user-name", region, userId] as const,
   /** Own-account profile enrichment (GET /v3/users/{id}) for the /settings Profile tab. */
   userProfile: (userId: Id, region: Id) => ["user-profile", userId, region] as const,
   serverGroups: listable("server-groups"),
@@ -269,6 +278,14 @@ export const qk = {
       ["port-detail", "subnets", projectId, region, id] as const,
   },
   loadBalancers: listable("load-balancers"),
+  /** The project-wide Neutron ports, floating IPs and subnets the load-balancer
+   *  detail screen resolves members against. Its own root, outside
+   *  `loadBalancerDetail`, so only the member mutations invalidate it — every
+   *  other load-balancer mutation invalidates `loadBalancerDetail.all`. */
+  lbMemberSources: {
+    all: ["lb-member-sources"] as const,
+    scoped: (projectId: Id, region: Id) => ["lb-member-sources", projectId, region] as const,
+  },
   lbPicker: (name: string, projectId: Id, region: Id) =>
     ["lb-picker", name, projectId, region] as const,
   loadBalancerDetail: {

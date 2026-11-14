@@ -30,7 +30,7 @@ vi.mock("@/lib/openstack/catalog", () => ({
 }));
 
 import { apiFetch } from "@/lib/api";
-import { deleteUser, grantUserDatabase, revokeUserDatabase } from "./trove";
+import { deleteUser } from "./trove";
 
 const mockApiFetch = vi.mocked(apiFetch);
 const BASE = "/api/openstack/RegionOne/trove/v1.0/proj-a-0001";
@@ -65,17 +65,5 @@ describe("deleteUser", () => {
   it("falls back to the bare name when no host is known", async () => {
     await deleteUser("db-1", "app_rw");
     expect(url()).toBe(`${BASE}/instances/db-1/users/app_rw`);
-  });
-});
-
-describe("grants", () => {
-  it("addresses the user the same way when granting", async () => {
-    await grantUserDatabase("db-1", "app_rw", "appdb", "10.9.9.%");
-    expect(url()).toBe(`${BASE}/instances/db-1/users/app_rw%4010.9.9.%25/databases`);
-  });
-
-  it("addresses the user the same way when revoking", async () => {
-    await revokeUserDatabase("db-1", "app_rw", "appdb", "%");
-    expect(url()).toBe(`${BASE}/instances/db-1/users/app_rw%40%25/databases/appdb`);
   });
 });

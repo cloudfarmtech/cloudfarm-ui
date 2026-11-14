@@ -129,7 +129,6 @@ import {
   PRIVATE_KEY_REF_NAME,
 } from "@/lib/certificates/pending";
 import { serviceBase } from "@/lib/openstack/catalog";
-import { parseOpenStackError } from "@/lib/openstack/errors";
 
 /* ---------------------------------- types --------------------------------- */
 
@@ -295,12 +294,12 @@ export interface BarbicanContainersPage {
 const PAGE_LIMIT = 100;
 
 /**
- * Hard stop on the paging loop, matching `MAX_INSTANCE_PAGES` in `trove.ts`.
- * At `PAGE_LIMIT` this covers 5000 secrets — far past anything a single
- * project holds — and exists so a server that keeps handing back a `next`
- * cannot spin the browser forever.
+ * Runaway backstop on the paging loop, not a product limit: at `PAGE_LIMIT`
+ * per page it bounds one read at 100,000 rows, and exists so a server that
+ * keeps handing back a `next` cannot spin the browser forever. Reaching it
+ * THROWS rather than returning a short list that looks complete.
  */
-const MAX_PAGES = 50;
+const MAX_PAGES = 1000;
 
 /* --------------------------------- helpers -------------------------------- */
 
@@ -342,10 +341,47 @@ export function containerId(containerRef: string | null | undefined): string {
   return secretId(containerRef);
 }
 
-/** Verbatim Barbican fault for a toast body — the flat `{code, title,
- *  description}` envelope, parsed by the shared `errors.ts`. */
-export function formatBarbicanError(err: unknown, fallback?: string): string {
-  return parseOpenStackError(err, fallback).message;
+
+/** Proxied URL of one secret, or of a sub-route under it (`sub` starts with `/`). */
+function secretUrl(id: string, sub = ""): string {
+  return `${serviceBase("barbican")}/secrets/${encodeURIComponent(id)}${sub}`;
+}
+
+/** Proxied URL of one container, or of a sub-route under it (`sub` starts with `/`). */
+function containerUrl(id: string, sub = ""): string {
+  return `${serviceBase("barbican")}/containers/${encodeURIComponent(id)}${sub}`;
+}
+
+/**
+ * The limit/offset paging loop `listSecrets` and `listContainers` share: pages
+ * of `PAGE_LIMIT` from `collectionUrl`, with `extraQuery` appended to each
+ * request, until the `next` link is absent or a page comes back empty. Reaching
+ * `MAX_PAGES` with `next` still present throws an error naming `noun`.
+ */
+async function pageToExhaustion<Page extends { total: number; next?: string }, Row>(
+  collectionUrl: string,
+  extraQuery: string,
+  rowsOf: (page: Page) => Row[] | undefined,
+  noun: string,
+): Promise<{ rows: Row[]; total: number }> {
+  const rows: Row[] = [];
+  let total = 0;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const offset = page * PAGE_LIMIT;
+    const body = await apiFetch<Page>(
+      `${collectionUrl}?limit=${PAGE_LIMIT}&offset=${offset}${extraQuery}`,
+    );
+    const batch = rowsOf(body) ?? [];
+    rows.push(...batch);
+    // `total` is the unfiltered collection size and is repeated on every page;
+    // the last one read is as good as the first.
+    if (typeof body.total === "number") total = body.total;
+
+    if (!body.next || batch.length === 0) return { rows, total };
+  }
+
+  throw new Error(`Couldn’t list every ${noun}: stopped after ${MAX_PAGES} pages.`);
 }
 
 /* ---------------------------------- reads --------------------------------- */
@@ -376,33 +412,21 @@ export function formatBarbicanError(err: unknown, fallback?: string): string {
  * `mode` behave the same; unknown query parameters are silently ignored. So
  * every filter on this list is client-side, and none is sent.
  *
- * Terminates on the ABSENT `next` link or a short/empty page — never on a
- * page-length guess alone, and never past `MAX_PAGES`.
+ * Terminates on the ABSENT `next` link or an empty page — never on a
+ * page-length guess alone. Past `MAX_PAGES` it throws instead of truncating.
  *
  * Returns metadata only. Barbican's list route serializes no payload under any
  * parameter; secret material is reachable only through the per-secret
  * `/payload` route (`getSecretPayloadBytes` / `getSecretPayloadText`).
  */
 export async function listSecrets(): Promise<{ secrets: BarbicanSecret[]; total: number }> {
-  const base = serviceBase("barbican");
-  const secrets: BarbicanSecret[] = [];
-  let total = 0;
-
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const offset = page * PAGE_LIMIT;
-    const body = await apiFetch<BarbicanSecretsPage>(
-      `${base}/secrets?limit=${PAGE_LIMIT}&offset=${offset}&sort=created:desc`,
-    );
-    const batch = body.secrets ?? [];
-    secrets.push(...batch);
-    // `total` is the unfiltered collection size and is repeated on every page;
-    // the last one read is as good as the first.
-    if (typeof body.total === "number") total = body.total;
-
-    if (!body.next || batch.length === 0) break;
-  }
-
-  return { secrets, total };
+  const { rows, total } = await pageToExhaustion(
+    `${serviceBase("barbican")}/secrets`,
+    "&sort=created:desc",
+    (page: BarbicanSecretsPage) => page.secrets,
+    "secret",
+  );
+  return { secrets: rows, total };
 }
 
 /**
@@ -420,8 +444,7 @@ export async function listSecrets(): Promise<{ secrets: BarbicanSecret[]; total:
  * deleted.
  */
 export async function getSecret(id: string): Promise<BarbicanSecret> {
-  const base = serviceBase("barbican");
-  return apiFetch<BarbicanSecret>(`${base}/secrets/${encodeURIComponent(id)}`);
+  return apiFetch<BarbicanSecret>(secretUrl(id));
 }
 
 /**
@@ -446,9 +469,8 @@ export async function getSecret(id: string): Promise<BarbicanSecret> {
  * unconditional consequence copy.
  */
 export async function listSecretConsumers(id: string): Promise<BarbicanSecretConsumer[]> {
-  const base = serviceBase("barbican");
   const body = await apiFetch<BarbicanSecretConsumersPage>(
-    `${base}/secrets/${encodeURIComponent(id)}/consumers?limit=100`,
+    secretUrl(id, `/consumers?limit=${PAGE_LIMIT}`),
   );
   return body.consumers ?? [];
 }
@@ -575,8 +597,7 @@ export async function createSecret(
  * live.
  */
 export async function deleteSecret(id: string): Promise<void> {
-  const base = serviceBase("barbican");
-  await apiFetch<void>(`${base}/secrets/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch<void>(secretUrl(id), { method: "DELETE" });
 }
 
 /**
@@ -602,23 +623,13 @@ export async function listContainers(): Promise<{
   containers: BarbicanContainer[];
   total: number;
 }> {
-  const base = serviceBase("barbican");
-  const containers: BarbicanContainer[] = [];
-  let total = 0;
-
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const offset = page * PAGE_LIMIT;
-    const body = await apiFetch<BarbicanContainersPage>(
-      `${base}/containers?limit=${PAGE_LIMIT}&offset=${offset}`,
-    );
-    const batch = body.containers ?? [];
-    containers.push(...batch);
-    if (typeof body.total === "number") total = body.total;
-
-    if (!body.next || batch.length === 0) break;
-  }
-
-  return { containers, total };
+  const { rows, total } = await pageToExhaustion(
+    `${serviceBase("barbican")}/containers`,
+    "",
+    (page: BarbicanContainersPage) => page.containers,
+    "secret container",
+  );
+  return { containers: rows, total };
 }
 
 /**
@@ -629,8 +640,7 @@ export async function listContainers(): Promise<{
  * container in the project for one lookup.
  */
 export async function getContainer(id: string): Promise<BarbicanContainer> {
-  const base = serviceBase("barbican");
-  return apiFetch<BarbicanContainer>(`${base}/containers/${encodeURIComponent(id)}`);
+  return apiFetch<BarbicanContainer>(containerUrl(id));
 }
 
 /**
@@ -730,8 +740,7 @@ export async function createContainer(
  * tested as a real Barbican capability, just not this flow's path.
  */
 export async function addContainerSecret(id: string, ref: BarbicanSecretRef): Promise<void> {
-  const base = serviceBase("barbican");
-  await apiFetch<void>(`${base}/containers/${encodeURIComponent(id)}/secrets`, {
+  await apiFetch<void>(containerUrl(id, "/secrets"), {
     method: "POST",
     body: JSON.stringify(ref),
   });
@@ -763,8 +772,7 @@ export async function removeContainerSecret(
   id: string,
   ref: BarbicanSecretRef,
 ): Promise<void> {
-  const base = serviceBase("barbican");
-  await apiFetch<void>(`${base}/containers/${encodeURIComponent(id)}/secrets`, {
+  await apiFetch<void>(containerUrl(id, "/secrets"), {
     method: "DELETE",
     body: JSON.stringify(ref),
   });
@@ -779,8 +787,7 @@ export async function removeContainerSecret(
  * reasonable assumption.
  */
 export async function deleteContainer(id: string): Promise<void> {
-  const base = serviceBase("barbican");
-  await apiFetch<void>(`${base}/containers/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch<void>(containerUrl(id), { method: "DELETE" });
 }
 
 /**
@@ -824,27 +831,23 @@ export async function retireSigningRequest(
   // whatever else it carries would be a widening over the sequence this
   // replaced, and would reach a secret nothing here created.
   const memberIds = [PRIVATE_KEY_REF_NAME, CERTIFICATE_REQUEST_REF_NAME]
-    .map((name) => record.secret_refs.find((r) => r.name === name))
-    .map((ref) => (ref ? secretId(ref.secret_ref) : ""))
+    .map((name) => secretId(record.secret_refs.find((r) => r.name === name)?.secret_ref))
     .filter((id) => id.length > 0);
 
-  for (const id of memberIds) {
+  // Non-fatal for completion only — see above.
+  const attempt = async (op: () => Promise<void>): Promise<void> => {
     try {
-      await deleteSecret(id);
+      await op();
     } catch (err) {
       if (!bestEffort) throw err;
-      // Non-fatal for completion only — see above.
     }
-  }
+  };
 
+  for (const id of memberIds) await attempt(() => deleteSecret(id));
+
+  // An empty, unreferenced container left behind is inert, not a duplicate.
   const id = containerId(record.container_ref);
-  if (!id) return;
-  try {
-    await deleteContainer(id);
-  } catch (err) {
-    if (!bestEffort) throw err;
-    // An empty, unreferenced container left behind is inert, not a duplicate.
-  }
+  if (id) await attempt(() => deleteContainer(id));
 }
 
 /**
@@ -852,7 +855,7 @@ export async function retireSigningRequest(
  *
  * The ONLY Barbican route here whose success body is not JSON, which is why it
  * goes through `apiRequest` rather than `apiFetch`. Its FAILURES are still
- * JSON, in the same two envelopes `formatBarbicanError` already knows, and
+ * JSON, in the same two envelopes `parseOpenStackError` already knows, and
  * `apiRequest` throws an `ApiError` carrying that body before any byte of the
  * response is treated as payload — so a 403 can never reach a parser and be
  * reported as a corrupt certificate.
@@ -905,11 +908,13 @@ export async function getSecretPayloadBytes(
    */
   accept: string = "application/octet-stream",
 ): Promise<Uint8Array> {
-  const base = serviceBase("barbican");
-  const res = await apiRequest(`${base}/secrets/${encodeURIComponent(id)}/payload`, {
-    headers: { Accept: accept },
-  });
+  const res = await payloadResponse(id, accept);
   return new Uint8Array(await res.arrayBuffer());
+}
+
+/** The one payload request both wrappers send, with `Accept` set explicitly. */
+function payloadResponse(id: string, accept: string): Promise<Response> {
+  return apiRequest(secretUrl(id, "/payload"), { headers: { Accept: accept } });
 }
 
 /**
@@ -928,9 +933,6 @@ export async function getSecretPayloadBytes(
  * trailing newline both survive, and nothing here would be valid JSON anyway.
  */
 export async function getSecretPayloadText(id: string): Promise<string> {
-  const base = serviceBase("barbican");
-  const res = await apiRequest(`${base}/secrets/${encodeURIComponent(id)}/payload`, {
-    headers: { Accept: "text/plain" },
-  });
+  const res = await payloadResponse(id, "text/plain");
   return res.text();
 }

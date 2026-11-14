@@ -272,6 +272,22 @@ describe("listConfigurationInstances", () => {
     expect(mockApiFetch).toHaveBeenNthCalledWith(2, `${BASE}/configurations/cfg-1/instances?marker=b`);
   });
 
+  test("falls back to the page's LAST id when the next link carries no marker", async () => {
+    // This route serialises rows in id order without re-sorting the page, so
+    // the last row's id is the page's maximum.
+    mockApiFetch
+      .mockResolvedValueOnce({
+        instances: [ref("a"), ref("b")],
+        links: [{ rel: "next", href: "https://host/v1.0/p/configurations/cfg-1/instances" }],
+      } as never)
+      .mockResolvedValueOnce({ instances: [ref("c")] } as never);
+
+    const { instances } = await listConfigurationInstances("cfg-1");
+
+    expect(instances.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(mockApiFetch).toHaveBeenNthCalledWith(2, `${BASE}/configurations/cfg-1/instances?marker=b`);
+  });
+
   test("a single page with no links key terminates immediately", async () => {
     mockApiFetch.mockResolvedValue({ instances: [ref("a")] } as never);
 

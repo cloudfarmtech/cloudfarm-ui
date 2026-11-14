@@ -600,8 +600,11 @@ test.describe("Instance Snapshots — compound delete: ABORT before the image (m
     const dlg = dialog(page, "Delete Instance Snapshot");
     await dlg.getByRole("button", { name: "Delete", exact: true }).click();
 
+    // The revert is seen on the second poll, one shared-poll interval (3 s)
+    // after the first, so the toast needs more than the default 5 s budget.
     await expect(toastTitle(page, "error")).toHaveText(
       "Failed to delete Instance Snapshot bfv-busy-snapshot",
+      { timeout: 8_000 },
     );
     await expect(
       page.getByText(/delete those volumes first/),

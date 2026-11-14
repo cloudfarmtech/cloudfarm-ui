@@ -17,7 +17,6 @@
 import { apiFetch, ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { serviceBase } from "@/lib/openstack/catalog";
-import { formatFault, parseOpenStackError } from "@/lib/openstack/errors";
 
 // ---------------------------------------------------------------------------
 // Response type shapes (minimal — only the fields the actor enrichment uses)
@@ -82,14 +81,16 @@ export interface CreateApplicationCredentialInput {
   unrestricted?: boolean;
 }
 
+/** Proxied `/users/{userId}` URL, or a sub-route under it (`suffix` starts with `/`). */
+function userUrl(userId: string, suffix = ""): string {
+  return `${serviceBase("keystone")}/users/${encodeURIComponent(userId)}${suffix}`;
+}
+
 /** List the current user's application credentials. */
 export async function listApplicationCredentials(
   userId: string,
 ): Promise<{ application_credentials: ApplicationCredential[] }> {
-  const base = serviceBase("keystone");
-  return apiFetch(
-    `${base}/users/${encodeURIComponent(userId)}/application_credentials`,
-  );
+  return apiFetch(userUrl(userId, "/application_credentials"));
 }
 
 /**
@@ -101,7 +102,6 @@ export async function createApplicationCredential(
   userId: string,
   input: CreateApplicationCredentialInput,
 ): Promise<{ application_credential: CreatedApplicationCredential }> {
-  const base = serviceBase("keystone");
   const application_credential: Record<string, unknown> = {
     name: input.name,
     unrestricted: input.unrestricted ?? false,
@@ -112,10 +112,10 @@ export async function createApplicationCredential(
   }
   if (input.description) application_credential.description = input.description;
 
-  return apiFetch(
-    `${base}/users/${encodeURIComponent(userId)}/application_credentials`,
-    { method: "POST", body: JSON.stringify({ application_credential }) },
-  );
+  return apiFetch(userUrl(userId, "/application_credentials"), {
+    method: "POST",
+    body: JSON.stringify({ application_credential }),
+  });
 }
 
 /** Delete one application credential by id (fan-out per id for bulk — no batch API). */
@@ -123,22 +123,11 @@ export async function deleteApplicationCredential(
   userId: string,
   id: string,
 ): Promise<void> {
-  const base = serviceBase("keystone");
-  await apiFetch(
-    `${base}/users/${encodeURIComponent(userId)}/application_credentials/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
+  await apiFetch(userUrl(userId, `/application_credentials/${encodeURIComponent(id)}`), {
+    method: "DELETE",
+  });
 }
 
-/**
- * Format a Keystone fault for verbatim inline display — "Message (HTTP 409)".
- * Mirrors `formatNovaError`; used by the app-cred create dialog and the delete
- * fan-out so backend messages (role-subset rejection, name collision) surface
- * exactly as Keystone worded them (CONTRIBUTING.md, "Required states").
- */
-export function formatKeystoneError(err: unknown): string {
-  return formatFault(parseOpenStackError(err));
-}
 
 /**
  * A Keystone EC2 (S3-compatible) credential, in the FLAT shape the OS-EC2 path
@@ -173,8 +162,7 @@ export interface Ec2Credential {
 
 /** Get a single user by id. Used as the per-id fallback when listing is forbidden. */
 export async function getUser(id: string): Promise<{ user: KeystoneUser }> {
-  const base = serviceBase("keystone");
-  return apiFetch(`${base}/users/${encodeURIComponent(id)}`);
+  return apiFetch(userUrl(id));
 }
 
 /**
@@ -183,7 +171,7 @@ export async function getUser(id: string): Promise<{ user: KeystoneUser }> {
  * → 204 No Content. Keystone validates `original_password` and enforces the
  * deployment's `security_compliance` policy (length / complexity / history); a
  * rejection (400) comes back as a Keystone error envelope, surfaced VERBATIM via
- * `formatKeystoneError` (CONTRIBUTING.md, "Required states" — mutation faults
+ * `formatServiceError` (CONTRIBUTING.md, "Required states" — mutation faults
  * shown raw).
  *
  * IMPORTANT — 401 is a credential challenge here, NOT session expiry: Keystone
@@ -195,8 +183,7 @@ export async function changePassword(
   userId: string,
   input: { original_password: string; password: string },
 ): Promise<void> {
-  const base = serviceBase("keystone");
-  await apiFetch<void>(`${base}/users/${encodeURIComponent(userId)}/password`, {
+  await apiFetch<void>(userUrl(userId, "/password"), {
     method: "POST",
     body: JSON.stringify({ user: input }),
     suppressAuthRedirect: true,
@@ -235,12 +222,19 @@ export function classifyPasswordChangeError(err: unknown): PasswordChangeRejecti
 // base resolves from the catalog (service_type "identity" → key "keystone").
 // ---------------------------------------------------------------------------
 
+/** The user's OS-EC2 collection URL, or one credential under it by access key. */
+function ec2Url(userId: string, access?: string): string {
+  return userUrl(
+    userId,
+    access == null ? "/credentials/OS-EC2" : `/credentials/OS-EC2/${encodeURIComponent(access)}`,
+  );
+}
+
 /** List the current user's EC2 credentials. Owner-scoped — self-service, no admin. */
 export async function listEc2Credentials(
   userId: string,
 ): Promise<{ credentials: Ec2Credential[] }> {
-  const base = serviceBase("keystone");
-  return apiFetch(`${base}/users/${encodeURIComponent(userId)}/credentials/OS-EC2`);
+  return apiFetch(ec2Url(userId));
 }
 
 /** Read one EC2 credential by its access key. The secret is re-fetchable here. */
@@ -248,10 +242,7 @@ export async function getEc2Credential(
   userId: string,
   access: string,
 ): Promise<{ credential: Ec2Credential }> {
-  const base = serviceBase("keystone");
-  return apiFetch(
-    `${base}/users/${encodeURIComponent(userId)}/credentials/OS-EC2/${encodeURIComponent(access)}`,
-  );
+  return apiFetch(ec2Url(userId, access));
 }
 
 /**
@@ -264,8 +255,7 @@ export async function createEc2Credential(
   userId: string,
   tenantId: string,
 ): Promise<{ credential: Ec2Credential }> {
-  const base = serviceBase("keystone");
-  return apiFetch(`${base}/users/${encodeURIComponent(userId)}/credentials/OS-EC2`, {
+  return apiFetch(ec2Url(userId), {
     method: "POST",
     body: JSON.stringify({ tenant_id: tenantId }),
   });
@@ -276,32 +266,12 @@ export async function createEc2Credential(
  * is no separate id). Returns 204 with no body. Irreversible.
  */
 export async function deleteEc2Credential(userId: string, access: string): Promise<void> {
-  const base = serviceBase("keystone");
-  await apiFetch<void>(
-    `${base}/users/${encodeURIComponent(userId)}/credentials/OS-EC2/${encodeURIComponent(access)}`,
-    { method: "DELETE" },
-  );
+  await apiFetch<void>(ec2Url(userId, access), { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested — see keystone.test.ts)
 // ---------------------------------------------------------------------------
-
-/**
- * Build an id→name map from a Keystone user list. Users with a missing/blank
- * `name` are skipped so the consumer falls back to the raw id rather than
- * rendering an empty actor.
- */
-export function buildUserNameMap(
-  users: ReadonlyArray<KeystoneUser>,
-): Record<string, string> {
-  const map: Record<string, string> = {};
-  for (const u of users) {
-    const name = u.name?.trim();
-    if (u.id && name) map[u.id] = name;
-  }
-  return map;
-}
 
 /**
  * Resolve a single actor id to a display string. Returns the mapped username
@@ -318,41 +288,29 @@ export function resolveActorName(
 }
 
 /**
- * Resolve user ids to names, best-effort. Always resolves to a (possibly
- * partial, possibly empty) map — never rejects.
+ * Resolve ONE user id to a display name. Resolves to `null` when the name is
+ * unavailable, so a caller can cache that answer instead of asking again.
  *
  * The current session user is resolved from the persisted session with NO
  * network call (the Action Log actor is, in the common case, the current user
  * themselves). This deliberately avoids the admin-only `GET /v3/users` LIST,
  * which a normal project-scoped token is guaranteed to be FORBIDDEN (403) from.
  *
- * Any REMAINING ids (other actors — e.g. an admin who acted on the instance)
- * are looked up individually via `GET /v3/users/{id}`, tolerating per-id
- * failures (a normal user may still be forbidden from reading OTHER users, in
- * which case that actor falls back to its raw id — the existing behavior).
+ * Any other id is read via `GET /v3/users/{id}`. A 403 (a normal user may be
+ * forbidden from reading OTHER users) or a 404 (the user is gone) is a settled
+ * answer — `null`, so the actor falls back to its raw id. A missing or blank
+ * `name` is `null` too. Any other failure rejects, so the caller may retry it.
  */
-export async function resolveUserNames(
-  ids: ReadonlyArray<string>,
-): Promise<Record<string, string>> {
-  const unique = Array.from(new Set(ids.filter(Boolean)));
-  if (unique.length === 0) return {};
-
-  const map: Record<string, string> = {};
-
-  // Seed the current user from the session — no network call, no 403.
-  const session = getSession();
-  const self = session?.user;
+export async function resolveUserName(id: string): Promise<string | null> {
+  const self = getSession()?.user;
   const selfName = self?.name?.trim();
-  if (self?.id && selfName) map[self.id] = selfName;
+  if (self?.id === id && selfName) return selfName;
 
-  // Per-id reads only for ids the session did not already resolve.
-  const remaining = unique.filter((id) => map[id] == null);
-  if (remaining.length === 0) return map;
-
-  const settled = await Promise.allSettled(remaining.map((id) => getUser(id)));
-  const found: KeystoneUser[] = [];
-  for (const r of settled) {
-    if (r.status === "fulfilled" && r.value.user) found.push(r.value.user);
+  try {
+    const { user } = await getUser(id);
+    return user?.name?.trim() || null;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 403 || err.status === 404)) return null;
+    throw err;
   }
-  return { ...map, ...buildUserNameMap(found) };
 }

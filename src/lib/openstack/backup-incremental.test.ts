@@ -14,7 +14,6 @@ import { describe, it, expect } from "vitest";
 
 import {
   incrementalBase,
-  incrementalSizeMismatch,
   canIncremental,
   type BackupLike,
 } from "./backup-incremental";
@@ -69,11 +68,9 @@ describe("canIncremental — the size gate", () => {
 
   it("blocks when the volume has grown past the base (Cinder would reject)", () => {
     expect(canIncremental({ hasBase: true, baseSize: 100 }, 150)).toBe(false);
-    expect(incrementalSizeMismatch({ hasBase: true, baseSize: 100 }, 150)).toBe(true);
   });
 
-  it("fails open when a base exists but its size is unknown (no NEW block)", () => {
+  it("fails open when a base exists but its size is unknown", () => {
     expect(canIncremental({ hasBase: true, baseSize: undefined }, 150)).toBe(true);
-    expect(incrementalSizeMismatch({ hasBase: true, baseSize: undefined }, 150)).toBe(false);
   });
 });

@@ -242,7 +242,7 @@ function mapAgent(a: neutron.DhcpAgent): NetworkDhcpAgentRow {
 
 /** Build the provider segment summary, never fabricated. */
 function providerSummary(n: neutron.Network): string {
-  const type = n["provider:network_type"] ?? n.provider_network_type;
+  const type = n["provider:network_type"];
   const seg = n["provider:segmentation_id"];
   if (!type) return DASH;
   return seg != null && String(seg).trim() !== "" ? `${type} · seg ${seg}` : type;

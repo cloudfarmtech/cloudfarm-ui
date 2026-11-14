@@ -262,6 +262,7 @@ describe("objectExists", () => {
 
 class FakeXhr {
   static last: FakeXhr | null = null;
+  static constructed = 0;
   status = 200;
   responseText = "";
   upload = { onprogress: null as ((e: ProgressEvent) => void) | null };
@@ -276,6 +277,7 @@ class FakeXhr {
 
   constructor() {
     FakeXhr.last = this;
+    FakeXhr.constructed += 1;
   }
   open(method: string, url: string) {
     this.method = method;
@@ -334,13 +336,29 @@ describe("putObject", () => {
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("does not even open a request when the signal is already aborted", async () => {
+  it("releases its abort listener once the upload finishes", async () => {
+    // A transfer's signal outlives the request; a listener left on it would
+    // keep the finished request and its body alive.
+    const controller = new AbortController();
+    const add = vi.spyOn(controller.signal, "addEventListener");
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+
+    await putObject(ctx, "docs", "a", new Blob(["x"]), { signal: controller.signal });
+
+    expect(remove).toHaveBeenCalledWith("abort", add.mock.calls[0][1]);
+  });
+
+  it("does not even construct a request when the signal is already aborted", async () => {
+    // A real XHR aborted before send() fires no event, so the promise would
+    // never settle; the pre-check is the only thing that answers.
     const controller = new AbortController();
     controller.abort();
+    FakeXhr.constructed = 0;
 
     await expect(
       putObject(ctx, "docs", "a", new Blob(["x"]), { signal: controller.signal }),
-    ).rejects.toMatchObject({ name: "AbortError" });
+    ).rejects.toMatchObject({ name: "AbortError", message: "Upload cancelled." });
+    expect(FakeXhr.constructed).toBe(0);
   });
 });
 

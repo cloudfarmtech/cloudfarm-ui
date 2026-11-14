@@ -15,7 +15,7 @@
  *    (detached `trackOperation`, so the dialog can close immediately). `force` is
  *    sent ONLY when an in-use volume was picked (the dialog auto-set it true then);
  *    `incremental` rides from the toggle. A Cinder 4xx (incremental-without-base,
- *    …) is surfaced VERBATIM via `formatCinderError`.
+ *    …) is surfaced VERBATIM via `formatServiceError`.
  *  - restore → 202 returning the created/target `volume_id`, then poll THAT volume
  *    to `available`. New-volume mode adds an "Open volume" deep-link to
  *    `/volumes/{id}` (the operations-store `action` slot — mirroring snapshot
@@ -47,6 +47,7 @@ import type { RestoreBackupValues } from "@/app/[type]/_components/RestoreBackup
 import type { EditBackupValues } from "@/app/[type]/_components/EditBackupDialog";
 import type { ConfirmTarget as DeleteTarget } from "@/components/patterns/ConfirmDialog";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError, serviceErrorMessage } from "@/lib/openstack/errors";
 
 const BACKUP_TYPE = "backups";
 
@@ -93,7 +94,7 @@ export function startBackupCreate(
     successAction: { label: "Open backups", onClick: () => router.push("/backups") },
     // Frame the VERBATIM Cinder fault (e.g. incremental-without-base, or the
     // poll-terminal error-state fault) in the create-error voice.
-    errorMessage: (err) => createErrorBody(BACKUP_TYPE, cinder.cinderErrorMessage(err).message),
+    errorMessage: (err) => createErrorBody(BACKUP_TYPE, serviceErrorMessage(err).message),
     dropCodeOnOverride: true,
     errorTitle: opTitle("error", { verb: VERBS.create, type: BACKUP_TYPE, name: backupName }),
     onSuccess: () => {
@@ -146,8 +147,8 @@ export function startBackupRestore(
           onClick: () => router.push(`/volumes/${volumeId}`),
         })
       : undefined,
-    // Surface Cinder's verbatim 4xx (e.g. restore-size mismatch).
-    errorMessage: (err) => cinder.formatCinderError(err),
+    // No `errorMessage`: the default extraction already shows Cinder's verbatim
+    // 4xx (e.g. restore-size mismatch) with its code.
     errorTitle: opTitle("error", { verb: VERBS.restore, type: "volumes", name }),
     onSuccess: () => {
       const qc = getQueryClient();
@@ -178,7 +179,7 @@ export function useBackupEdit() {
       pending: (v) => opTitle("pending", { verb: VERBS.edit, type: BACKUP_TYPE, name: v.name }),
       success: (_d, v) => opTitle("success", { verb: VERBS.edit, type: BACKUP_TYPE, name: v.name }),
       failure: (_e, v) => opTitle("error", { verb: VERBS.edit, type: BACKUP_TYPE, name: v.name }),
-      error: (err) => cinder.formatCinderError(err),
+      error: (err) => formatServiceError(err),
     },
     resource: (v) => ({ type: BACKUP_TYPE, id: v.id, name: v.name }),
     invalidateKeys: [qk.backups.lists],
@@ -197,7 +198,7 @@ function runBackupDelete(targets: DeleteTarget[], invalidate: () => void): Promi
     type: BACKUP_TYPE,
     deleteOne: (t) => cinder.deleteBackup(t.id),
     // Verbatim Cinder fault — e.g. "Backup has dependent backups. (HTTP 400)".
-    fault: (err) => cinder.formatCinderError(err),
+    fault: (err) => formatServiceError(err),
     describe: (n) => (n === 1 ? "Removing the backup…" : `Removing ${n} backups…`),
     invalidate,
   });

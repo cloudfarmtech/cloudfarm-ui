@@ -198,14 +198,14 @@ describe("listInstances — marker loop", () => {
     expect(mockApiFetch).toHaveBeenCalledTimes(2);
   });
 
-  test("stops when the marker would not advance", async () => {
+  test("throws when the marker would not advance, instead of a duplicated list", async () => {
     // Defensive against a server echoing the same marker forever.
     mockApiFetch.mockResolvedValue({ instances: fullPage(0), links: nextLink("i-19") });
 
-    const { instances } = await listInstances();
-
+    await expect(listInstances()).rejects.toThrow(
+      "Couldn’t list every database instance: the next page repeated the previous one.",
+    );
     expect(mockApiFetch).toHaveBeenCalledTimes(2);
-    expect(instances).toHaveLength(40);
   });
 
   test("a links array without a next rel terminates the loop", async () => {
@@ -220,17 +220,17 @@ describe("listInstances — marker loop", () => {
     expect(mockApiFetch).toHaveBeenCalledTimes(1);
   });
 
-  test("is bounded — an always-advancing next link cannot loop forever", async () => {
+  test("is bounded — an always-advancing next link THROWS at the page cap instead of truncating", async () => {
     let n = 0;
     mockApiFetch.mockImplementation(async () => {
       n++;
       return { instances: fullPage(n * 20), links: nextLink(`i-${n * 20 + 19}`) };
     });
 
-    const { instances } = await listInstances();
-
-    expect(mockApiFetch.mock.calls.length).toBe(100);
-    expect(instances).toHaveLength(2000);
+    await expect(listInstances()).rejects.toThrow(
+      "Couldn’t list every database instance: stopped after 1000 pages.",
+    );
+    expect(mockApiFetch.mock.calls.length).toBe(1000);
   });
 });
 

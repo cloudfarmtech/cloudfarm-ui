@@ -25,8 +25,7 @@ import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 
 import { getSession } from "@/lib/auth";
 import { changePassword } from "@/lib/openstack/keystone";
-import { useOperationsStore } from "@/lib/notifications";
-import { parseOpenStackError } from "@/lib/openstack/errors";
+import { trackOperation } from "@/lib/notifications";
 
 export interface ChangePasswordInput {
   currentPassword: string;
@@ -34,43 +33,24 @@ export interface ChangePasswordInput {
 }
 
 /**
- * Emit the one-shot success toast via the global store. Title is VERB-FIRST
- * ("Changed password") to match the system-wide toast grammar
- * (VERBS.change.past = "Changed").
+ * Change the password under one tracked toast: "Changing password" →
+ * "Changed password" | "Failed to change password".
  *
- * The property noun is SENTENCE case. This is the one
- * account-scoped property edit in the console: the `<Verb> <Property> on <Type>
- * <Name>` grammar has no owner to fill, so it degrades to the bare verb +
- * property. Every RESOURCE-scoped property toast keeps verb-first Title Case
- * ("Changed Password on Instance web-1").
+ * Titles are VERB-FIRST to match the system-wide toast grammar
+ * (VERBS.change.past = "Changed"), with the property noun in SENTENCE case.
+ * This is the one account-scoped property edit in the console: the
+ * `<Verb> <Property> on <Type> <Name>` grammar has no owner to fill, so it
+ * degrades to the bare verb + property. Every RESOURCE-scoped property toast
+ * keeps verb-first Title Case ("Changed Password on Instance web-1").
+ *
+ * The error toast carries Keystone's VERBATIM reason and its "(HTTP N)" code,
+ * never the friendlier, field-scoped copy the form shows next to the blocking
+ * field.
  */
-function emitSuccessToast(): void {
-  const store = useOperationsStore.getState();
-  const id = store.start({ title: "Changed password" });
-  store.succeed(id, { description: "Your password was changed." });
-}
-
-/**
- * The tracked-toast fault for a rejected password change — Keystone's
- * VERBATIM reason (same as every mutation), never the friendlier,
- * field-scoped copy the form shows next to the blocking field. The toaster
- * renders `errorCode` as its own muted "(HTTP N)" suffix, so it's passed
- * separately rather than baked into the message.
- */
-function emitErrorToast(err: unknown): void {
-  const store = useOperationsStore.getState();
-  const fault = parseOpenStackError(err);
-  const id = store.start({ title: "Changing password" });
-  store.fail(id, fault.message, fault.code !== undefined ? { errorCode: fault.code } : undefined);
-}
-
-export function usePasswordChange(): UseMutationResult<
-  void,
-  unknown,
-  ChangePasswordInput
-> {
-  return useMutation<void, unknown, ChangePasswordInput>({
-    mutationFn: async ({ currentPassword, newPassword }) => {
+async function changeOwnPassword({ currentPassword, newPassword }: ChangePasswordInput): Promise<void> {
+  await trackOperation<void>({
+    title: "Changing password",
+    run: async () => {
       const userId = getSession()?.user.id;
       if (!userId) {
         // No session → nothing to authenticate the change with. Surfaced inline
@@ -82,11 +62,18 @@ export function usePasswordChange(): UseMutationResult<
         password: newPassword,
       });
     },
-    onSuccess: () => {
-      emitSuccessToast();
-    },
-    onError: (err) => {
-      emitErrorToast(err);
-    },
+    successTitle: "Changed password",
+    successDescription: "Your password was changed.",
+    errorTitle: "Failed to change password",
+  }).result;
+}
+
+export function usePasswordChange(): UseMutationResult<
+  void,
+  unknown,
+  ChangePasswordInput
+> {
+  return useMutation<void, unknown, ChangePasswordInput>({
+    mutationFn: changeOwnPassword,
   });
 }

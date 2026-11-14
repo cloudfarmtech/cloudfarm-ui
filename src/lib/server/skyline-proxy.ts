@@ -172,6 +172,37 @@ function fault(message: string, status: number): NextResponse {
 }
 
 /**
+ * What the browser is told when the backend cannot be reached. The transport
+ * detail (a host, a port, a resolver error) names the deployment's internals,
+ * so it goes to the server log and never into the response body.
+ */
+export const BACKEND_UNREACHABLE = "Couldn’t reach the cloud backend. Try again in a moment.";
+
+/**
+ * Log why the backend could not be reached, under `scope`, for the operator of
+ * the server. `fetch` reports every transport failure as "fetch failed" and
+ * keeps the socket or resolver reason (`ECONNREFUSED`, `ENOTFOUND`, …) on
+ * `cause`, so that is logged too. Only `code` and `message` are read; nothing
+ * else on the error, such as a request's headers, reaches the log.
+ */
+export function logUnreachable(scope: string, error: unknown): void {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const detail = cause === undefined ? describeError(error) : `${describeError(error)}; cause: ${describeError(cause)}`;
+  console.error(`${scope}: backend unreachable: ${detail}`);
+}
+
+/** `"<code> <message>"` of a thrown value, from those two fields only. */
+function describeError(error: unknown): string {
+  if (!error || typeof error !== "object") return String(error);
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  const parts = [
+    typeof code === "string" || typeof code === "number" ? String(code) : "",
+    typeof message === "string" ? message : "",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : "unknown error";
+}
+
+/**
  * Build a route handler that forwards everything under `mount` to `target()`,
  * preserving the sub-path and the query string verbatim.
  *
@@ -260,8 +291,8 @@ export function createSkylineProxy(mount: string, target: () => string) {
       } as RequestInit);
     } catch (error) {
       if (req.signal.aborted) return fault("The request was cancelled.", 499);
-      const detail = error instanceof Error ? error.message : String(error);
-      return fault(`Couldn’t reach the OpenStack backend: ${detail}`, 502);
+      logUnreachable("skyline-proxy", error);
+      return fault(BACKEND_UNREACHABLE, 502);
     }
 
     // The whole response-header relay — the drop set, the copy, the active

@@ -165,10 +165,10 @@ describe("TRANSITION_TERMINALS — per-action settle target", () => {
  * ========================================================================== */
 
 describe("planFloatingIp", () => {
-  it("allocateNetworkId → allocate branch with the exact Neutron createFloatingIp body", () => {
+  it("allocateNetworkId → allocate branch with the exact createFloatingIp fields", () => {
     expect(planFloatingIp({ allocateNetworkId: "ext-7", portId: "p1" })).toEqual({
       kind: "allocate",
-      body: { floatingip: { floating_network_id: "ext-7", port_id: "p1" } },
+      fields: { floating_network_id: "ext-7", port_id: "p1" },
     });
   });
 
@@ -176,9 +176,7 @@ describe("planFloatingIp", () => {
     const plan = planFloatingIp({ allocateNetworkId: "ext-7", portId: "p1", fixedIp: "10.0.0.9" });
     expect(plan).toEqual({
       kind: "allocate",
-      body: {
-        floatingip: { floating_network_id: "ext-7", port_id: "p1", fixed_ip_address: "10.0.0.9" },
-      },
+      fields: { floating_network_id: "ext-7", port_id: "p1", fixed_ip_address: "10.0.0.9" },
     });
   });
 
@@ -202,7 +200,7 @@ describe("planFloatingIp", () => {
 
   /* --- allocateSubnetId threading into the allocate body --- */
 
-  it("includes subnet_id in the allocate body only when allocateSubnetId is present", () => {
+  it("includes subnet_id in the allocate fields only when allocateSubnetId is present", () => {
     const plan = planFloatingIp({
       allocateNetworkId: "ext-7",
       allocateSubnetId: "sub-3",
@@ -210,7 +208,7 @@ describe("planFloatingIp", () => {
     });
     expect(plan).toEqual({
       kind: "allocate",
-      body: { floatingip: { floating_network_id: "ext-7", port_id: "p1", subnet_id: "sub-3" } },
+      fields: { floating_network_id: "ext-7", port_id: "p1", subnet_id: "sub-3" },
     });
   });
 
@@ -218,7 +216,7 @@ describe("planFloatingIp", () => {
     const plan = planFloatingIp({ allocateNetworkId: "ext-7", portId: "p1" });
     expect(plan.kind).toBe("allocate");
     if (plan.kind === "allocate") {
-      expect(plan.body.floatingip).not.toHaveProperty("subnet_id");
+      expect(plan.fields).not.toHaveProperty("subnet_id");
     }
   });
 
@@ -232,13 +230,11 @@ describe("planFloatingIp", () => {
       }),
     ).toEqual({
       kind: "allocate",
-      body: {
-        floatingip: {
-          floating_network_id: "ext-7",
-          port_id: "p1",
-          fixed_ip_address: "10.0.0.9",
-          subnet_id: "sub-3",
-        },
+      fields: {
+        floating_network_id: "ext-7",
+        port_id: "p1",
+        fixed_ip_address: "10.0.0.9",
+        subnet_id: "sub-3",
       },
     });
   });
@@ -673,12 +669,13 @@ describe("data class — fires the call and does NOT poll-as-202", () => {
 });
 
 describe("attachFloatingIp — branch resolution into the right Neutron call", () => {
-  it("allocate branch → neutron.createFloatingIp with the planned body", async () => {
+  it("allocate branch → neutron.createFloatingIp with the planned fields", async () => {
     const { result } = setup();
     act(() => result.current.attachFloatingIp({ allocateNetworkId: "ext-7", portId: "p1" }));
     await waitFor(() => expect(neutron.createFloatingIp).toHaveBeenCalled());
     expect(neutron.createFloatingIp).toHaveBeenCalledWith({
-      floatingip: { floating_network_id: "ext-7", port_id: "p1" },
+      floating_network_id: "ext-7",
+      port_id: "p1",
     });
     expect(neutron.associateFloatingIp).not.toHaveBeenCalled();
   });

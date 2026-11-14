@@ -167,44 +167,47 @@ export interface CreateClusterPayload {
   merge_labels?: boolean;
 }
 
+/** Proxied Magnum URL for `path` (starts with `/`). */
+function magnumUrl(path: string): string {
+  return `${serviceBase("magnum")}${path}`;
+}
+
+/** Proxied `/clusters/{id}` URL, or a sub-route under it (`suffix` starts with `/`). */
+function clusterUrl(id: string, suffix = ""): string {
+  return magnumUrl(`/clusters/${encodeURIComponent(id)}${suffix}`);
+}
+
 export async function listClusters(): Promise<{ clusters: Cluster[] }> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clusters`);
+  return apiFetch(magnumUrl("/clusters"));
 }
 
 export async function getCluster(id: string): Promise<Cluster> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clusters/${encodeURIComponent(id)}`);
+  return apiFetch(clusterUrl(id));
 }
 
 export async function listClusterTemplates(): Promise<{ clustertemplates: ClusterTemplate[] }> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clustertemplates`);
+  return apiFetch(magnumUrl("/clustertemplates"));
 }
 
 export async function createCluster(payload: CreateClusterPayload): Promise<{ uuid: string }> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clusters`, { method: "POST", body: JSON.stringify(payload) });
+  return apiFetch(magnumUrl("/clusters"), { method: "POST", body: JSON.stringify(payload) });
 }
 
 export async function deleteCluster(id: string): Promise<void> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clusters/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return apiFetch(clusterUrl(id), { method: "DELETE" });
 }
 
 /** The nodegroups API (list/create/delete) requires Magnum microversion >= 1.9,
  *  and the resize/upgrade actions >= 1.7/1.8. Magnum negotiates to its MINIMUM
  *  (1.1) when no version header is sent, which **406s** every nodegroups call.
- *  Send 1.9 on each such
- *  call. The plain cluster/template GETs are 1.1-compatible and stay unheadered
+ *  Send 1.9 on each such call. The plain cluster/template GETs are 1.1-compatible and stay unheadered
  *  (their shapes are the same at the default microversion). */
 const MAGNUM_VERSION_HEADERS = { "OpenStack-API-Version": "container-infra 1.9" } as const;
 
 /** `GET /clusters/{id}/nodegroups` — envelope-wrapped; returns the array. */
 export async function getNodegroups(clusterId: string): Promise<Nodegroup[]> {
-  const base = serviceBase("magnum");
   const res = await apiFetch<{ nodegroups: Nodegroup[] }>(
-    `${base}/clusters/${encodeURIComponent(clusterId)}/nodegroups`,
+    clusterUrl(clusterId, "/nodegroups"),
     { headers: MAGNUM_VERSION_HEADERS },
   );
   return res.nodegroups ?? [];
@@ -212,8 +215,7 @@ export async function getNodegroups(clusterId: string): Promise<Nodegroup[]> {
 
 /** `GET /clustertemplates/{id}` — NOT envelope-wrapped. Template name resolution. */
 export async function getClusterTemplate(id: string): Promise<ClusterTemplate> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clustertemplates/${encodeURIComponent(id)}`);
+  return apiFetch(magnumUrl(`/clustertemplates/${encodeURIComponent(id)}`));
 }
 
 /** A Magnum certificate record. `GET /certificates/{cluster}` returns the
@@ -242,8 +244,7 @@ export interface ClusterCertificate {
  *  secrets. A 200 here is not evidence that rotation works (upstream:
  *  magnum_capi_helm/driver.py). */
 export async function getClusterCertificate(clusterId: string): Promise<ClusterCertificate> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/certificates/${encodeURIComponent(clusterId)}`);
+  return apiFetch(magnumUrl(`/certificates/${encodeURIComponent(clusterId)}`));
 }
 
 /** `POST /certificates {cluster_uuid, csr}` — has the cluster CA sign a client
@@ -253,8 +254,7 @@ export async function signClusterCertificate(
   clusterId: string,
   csr: string,
 ): Promise<ClusterCertificate> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/certificates`, {
+  return apiFetch(magnumUrl("/certificates"), {
     method: "POST",
     body: JSON.stringify({ cluster_uuid: clusterId, csr }),
   });
@@ -270,12 +270,18 @@ export async function signClusterCertificate(
  *  has actually finished must poll `getNodegroups` for the target — see
  *  `use-k8s-detail-actions.ts`'s `createResizeSettleWatcher`; this cluster-level
  *  UPDATE_IN_PROGRESS flip alone is NOT sufficient signal for that. */
+/** The default control-plane nodegroup. Magnum names it `default-master` when
+ *  it creates the cluster, and the name is not integer-like, so
+ *  `NodeGroup.get` resolves it by name (upstream: magnum/conductor/utils.py
+ *  `_get_nodegroup_object`, magnum/objects/nodegroup.py `NodeGroup.get`;
+ *  upstream source; not observed). */
+export const MAGNUM_DEFAULT_MASTER_NODEGROUP = "default-master";
+
 export async function resizeCluster(
   clusterId: string,
   body: { node_count: number; nodegroup?: string },
 ): Promise<void> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clusters/${encodeURIComponent(clusterId)}/actions/resize`, {
+  return apiFetch(clusterUrl(clusterId, "/actions/resize"), {
     method: "POST",
     body: JSON.stringify(body),
     headers: MAGNUM_VERSION_HEADERS,
@@ -288,8 +294,7 @@ export async function upgradeCluster(
   clusterId: string,
   body: { cluster_template: string; nodegroup?: string },
 ): Promise<void> {
-  const base = serviceBase("magnum");
-  return apiFetch(`${base}/clusters/${encodeURIComponent(clusterId)}/actions/upgrade`, {
+  return apiFetch(clusterUrl(clusterId, "/actions/upgrade"), {
     method: "POST",
     body: JSON.stringify(body),
     headers: MAGNUM_VERSION_HEADERS,
@@ -302,13 +307,9 @@ export async function createNodegroup(
   clusterId: string,
   payload: CreateNodegroupPayload,
 ): Promise<Nodegroup> {
-  const base = serviceBase("magnum");
-  const body = Object.fromEntries(
-    Object.entries(payload).filter(([, v]) => v !== undefined),
-  );
-  return apiFetch(`${base}/clusters/${encodeURIComponent(clusterId)}/nodegroups`, {
+  return apiFetch(clusterUrl(clusterId, "/nodegroups"), {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
     headers: MAGNUM_VERSION_HEADERS,
   });
 }
@@ -331,23 +332,21 @@ export async function resizeNodegroup(
 
 /** `DELETE /clusters/{id}/nodegroups/{ng}`. Default groups can't be removed. */
 export async function deleteNodegroup(clusterId: string, nodegroupId: string): Promise<void> {
-  const base = serviceBase("magnum");
-  return apiFetch(
-    `${base}/clusters/${encodeURIComponent(clusterId)}/nodegroups/${encodeURIComponent(nodegroupId)}`,
-    { method: "DELETE", headers: MAGNUM_VERSION_HEADERS },
-  );
+  return apiFetch(clusterUrl(clusterId, `/nodegroups/${encodeURIComponent(nodegroupId)}`), {
+    method: "DELETE",
+    headers: MAGNUM_VERSION_HEADERS,
+  });
 }
 
 /** "v1.29.3" (kube_tag label) or "Kubernetes v1.29.3" (name) → "1.29.3". */
 export function templateKubeVersion(t: ClusterTemplate): string {
-  const fromLabel = t.labels?.kube_tag;
-  const m = (fromLabel ?? t.name).match(/v?(\d+\.\d+\.\d+)/);
-  return m ? m[1] : "";
+  const m = (t.labels?.kube_tag ?? t.name).match(/\d+\.\d+\.\d+/);
+  return m ? m[0] : "";
 }
 
 export function sortTemplatesNewestFirst(templates: ClusterTemplate[]): ClusterTemplate[] {
   const key = (t: ClusterTemplate) =>
-    templateKubeVersion(t).split(".").map((n) => Number(n) || 0);
+    templateKubeVersion(t).split(".").map(Number);
   return [...templates].sort((a, b) => {
     const ka = key(a), kb = key(b);
     for (let i = 0; i < 3; i++) if (ka[i] !== kb[i]) return (kb[i] ?? 0) - (ka[i] ?? 0);

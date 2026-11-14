@@ -29,12 +29,12 @@ import {
   createKeypair,
   importKeypair,
   deleteKeypair,
-  formatNovaError,
   type CreatedKeypair,
 } from "@/lib/openstack/nova";
 import { opTitle, bulkTitle, VERBS, trackBulkOperation } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
 import { runPool } from "@/lib/run-pool";
+import { formatServiceError } from "@/lib/openstack/errors";
 import type { KeypairType } from "@/app/[type]/_components/keypair-cells";
 
 /* --------------------------------- inputs --------------------------------- */
@@ -71,7 +71,7 @@ async function fanOutDelete(names: string[]): Promise<KeypairDeleteOutcome> {
       return { name, error: null as string | null };
     } catch (err) {
       // Verbatim Nova message, e.g. "Key pair 'x' not found. (HTTP 404)".
-      return { name, error: formatNovaError(err) };
+      return { name, error: formatServiceError(err) };
     }
   });
 

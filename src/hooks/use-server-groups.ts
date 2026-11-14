@@ -22,10 +22,11 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { listServerGroups, listServers, type ServerGroup } from "@/lib/openstack/nova";
+import { listServerGroups, type ServerGroup } from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
+import { fetchServerDirectory } from "@/lib/server-directory";
 import { qk } from "@/lib/query-keys";
 import type { ServerGroupRow } from "@/app/[type]/_components/server-group-config";
 import type { ServerGroupPolicy } from "@/app/[type]/_components/server-group-cells";
@@ -73,6 +74,7 @@ export function useServerGroupList(
   autoRefreshMs: number | null = null,
 ): UseServerGroupListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: qk.serverGroups.list(projectId, region),
@@ -80,7 +82,10 @@ export function useServerGroupList(
     refetchOnMount: "always",
     refetchInterval: autoRefetch(autoRefreshMs),
     queryFn: async () => {
-      const [sgRes, srvRes] = await Promise.all([listServerGroups(), listServers()]);
+      const [sgRes, srvRes] = await Promise.all([
+        listServerGroups(),
+        fetchServerDirectory(queryClient, { projectId, region }),
+      ]);
       const servers: Record<string, string> = {};
       for (const s of srvRes.servers ?? []) servers[s.id] = s.name;
       return { groups: sgRes.server_groups ?? [], servers };

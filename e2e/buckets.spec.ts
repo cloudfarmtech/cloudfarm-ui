@@ -151,7 +151,7 @@ test.describe("Create and delete", () => {
       .getByRole("button", { name: "Delete", exact: true })
       .click();
 
-    await expect(page.getByText("Bucket is not empty.")).toBeVisible();
+    await expect(page.getByText("The bucket still has objects in it. Delete them first.")).toBeVisible();
     // The row survives, and the raw fault code never reaches the user.
     await expect(row(page, BUCKET.assets)).toBeVisible();
     await expect(page.getByText("BucketNotEmpty")).toHaveCount(0);

@@ -51,6 +51,10 @@ describe("feedbackFault", () => {
   it("prefers the JSON error string, then the ApiError message, then a generic line", () => {
     expect(feedbackFault(new ApiError("m", 502, "unknown", '{"error":"GitLab did not answer"}'))).toBe("GitLab did not answer");
     expect(feedbackFault(new ApiError("Request failed (500).", 500, "unknown", "<html>"))).toBe("Request failed (500).");
+    // An HTML error page from something in front of the route reads as its text.
+    expect(
+      feedbackFault(new ApiError("Request failed (502).", 502, "unknown", "<html><body>Bad Gateway</body></html>")),
+    ).toBe("Bad Gateway");
     expect(feedbackFault(new Error("boom"))).toBe("boom");
     expect(feedbackFault("x")).toBe("Please try again.");
   });

@@ -6,7 +6,7 @@
  * Cinder is MOCKED (no real network). `trackOperation` is replaced with
  * a capture so the create-body shaping can be exercised without the real
  * poll/toast machinery, while the operations store stays REAL so the delete
- * fan-out's outcome classification can be read off the store state. `formatCinderError`
+ * fan-out's outcome classification can be read off the store state. `formatServiceError`
  * stays REAL so the verbatim-fault surfacing is genuinely exercised.
  */
 
@@ -20,7 +20,7 @@ import { ApiError } from "@/lib/api";
 vi.mock("@/lib/openstack/cinder", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/openstack/cinder")>();
   return {
-    ...actual, // keep the REAL formatCinderError / cinderErrorMessage
+    ...actual, // keep the REAL client helpers
     createSnapshot: vi.fn(async () => ({ snapshot: { id: "new-snap" } })),
     getSnapshot: vi.fn(),
     getVolume: vi.fn(),
@@ -55,7 +55,7 @@ const mockCreateSnapshot = vi.mocked(cinder.createSnapshot);
 const mockDeleteSnapshot = vi.mocked(cinder.deleteSnapshot);
 const mockTrack = vi.mocked(trackOperation);
 
-/** The dependent-volumes Cinder 400 — surfaced VERBATIM by formatCinderError. */
+/** The dependent-volumes Cinder 400 — surfaced VERBATIM by formatServiceError. */
 const dependentVolumes400 = () =>
   new ApiError("bad request", 400, "validation", JSON.stringify({
     badRequest: { message: "Snapshot has dependent volumes.", code: 400 },

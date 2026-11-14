@@ -258,7 +258,7 @@ export function startImageCreate(
       // Glance's fault when it carries one, a curated status line for opaque 5xx,
       // plus an upload size/timeout hint.
       errorMessage: (err) => imageCreateErrorBody(err, payload.source),
-      // The toaster appends its own muted "(HTTP N)" from the parsed fault code
+      // The toaster appends its own "(HTTP N)" from the parsed fault code
       // (operation-toaster.tsx). Every create hook drops it, so a Glance 400 does
       // not read "…rejected the request (HTTP 400). (HTTP 400)". The status
       // appears at most once, inside whatever the service itself said.

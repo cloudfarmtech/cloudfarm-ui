@@ -12,9 +12,10 @@
  *   - neutron GET /v2.0/routers  → resolve the router name for a router-owned   [best-effort]
  *       port by id join. ONE batched read, never a per-router fan-out — the same
  *       shape `use-network-detail.ts` uses for the same join.
- *   - nova    GET /servers/{id}  → resolve the instance name for an instance-    [best-effort]
- *       attached port (`isInstanceOwner`), deduped by device id, EXACTLY like
- *       `use-security-group-ports.ts`.
+ *   - nova    GET /servers       → resolve the instance name for an instance-    [best-effort]
+ *       attached port (`isInstanceOwner`) from the shared server directory;
+ *       GET /servers/{id} only for an instance the directory does not hold
+ *       (another project's instance, visible to an admin token).
  *
  * Failure isolation: ONLY the ports read drives `isLoading`/`isError`. The
  * network-, router- and server-name joins are best-effort — a failure there
@@ -31,13 +32,13 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as neutron from "@/lib/openstack/neutron";
-import * as nova from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
 import { isInstanceOwner, type PortRow } from "@/app/[type]/_components/_lib/port-model";
 import { qk } from "@/lib/query-keys";
+import { resolveServerNames } from "@/lib/server-directory";
 import { transitionRefetch } from "@/lib/transition-refetch";
 
 /* -------------------------------- constants ------------------------------- */
@@ -119,8 +120,9 @@ export function anyPortTransitioning(ports: neutron.Port[] | undefined): boolean
  */
 export function usePortList(autoRefreshMs: number | null = null): UsePortListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
 
-  // PRIMARY read — ports + the deduped `compute:nova` server-name resolution.
+  // PRIMARY read — ports + the instance-port server-name resolution.
   // This query alone owns the surface's loading/error state.
   const portsQuery = useQuery({
     queryKey: qk.ports.list(projectId, region),
@@ -134,7 +136,7 @@ export function usePortList(autoRefreshMs: number | null = null): UsePortListRes
     queryFn: async (): Promise<PortsData> => {
       const { ports } = await neutron.listPorts();
 
-      // Dedupe the instance lookups by device id. The predicate is
+      // Collect the instance device ids. The predicate is
       // `isInstanceOwner`, NOT `=== "compute:nova"`: Nova sets
       // `compute:<availability_zone>` on some clouds, so an equality test would
       // skip those instance ports and the Attachment column would name them by a
@@ -147,19 +149,10 @@ export function usePortList(autoRefreshMs: number | null = null): UsePortListRes
         }
       }
 
-      const serverNames: Record<string, string> = {};
-      await Promise.all(
-        Array.from(serverIds).map((sid) =>
-          nova
-            .getServer(sid)
-            .then((r) => {
-              serverNames[sid] = r.server.name?.trim() || sid;
-            })
-            .catch(() => {
-              /* best-effort — falls back to the id / "an instance" label */
-            }),
-        ),
-      );
+      // Named from the server directory, with a per-id read only for an
+      // instance it does not hold; an unresolved one falls back to the id /
+      // "an instance" label.
+      const serverNames = await resolveServerNames(queryClient, { projectId, region }, serverIds);
 
       return { ports, serverNames };
     },

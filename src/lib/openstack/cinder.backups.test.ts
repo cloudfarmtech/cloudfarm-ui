@@ -8,8 +8,8 @@
  * Mocks `apiFetch` and `serviceBase` so tests run without a browser or network.
  * Asserts URL construction, method, the `volume 3.59` microversion header, the
  * request-body shape (createBackup / restoreBackup / updateBackup / deleteBackup /
- * listBackups), and the VERBATIM Cinder-fault extraction (`cinderErrorMessage` /
- * `formatCinderError`) for the backup-specific 4xx faults (incremental-without-base,
+ * listBackups), and the VERBATIM Cinder-fault extraction (`serviceErrorMessage` /
+ * `formatServiceError`) for the backup-specific 4xx faults (incremental-without-base,
  * restore-size-too-small, dependent-backups).
  *
  * The real `ApiError` is preserved (partial mock) — the error-extraction tests
@@ -34,9 +34,8 @@ import {
   restoreBackup,
   updateBackup,
   deleteBackup,
-  cinderErrorMessage,
-  formatCinderError,
 } from "./cinder";
+import { formatServiceError, serviceErrorMessage } from "@/lib/openstack/errors";
 
 const mockApiFetch = vi.mocked(apiFetch);
 const MV = "volume 3.59";
@@ -219,13 +218,13 @@ describe("deleteBackup — DELETE /backups/{id}", () => {
 });
 
 /* ===========================================================================
- * cinderErrorMessage / formatCinderError — VERBATIM backup-fault extraction
+ * serviceErrorMessage / formatServiceError — VERBATIM backup-fault extraction
  * ========================================================================= */
 
 const apiErr = (body: string, status = 400) =>
   new ApiError("generic message", status, "unknown", body);
 
-describe("cinderErrorMessage — verbatim backup faults preserved (not reworded)", () => {
+describe("serviceErrorMessage — verbatim backup faults preserved (not reworded)", () => {
   test("dependent-backups 400 — exact backend string + code preserved", () => {
     const err = apiErr(
       JSON.stringify({
@@ -236,7 +235,7 @@ describe("cinderErrorMessage — verbatim backup faults preserved (not reworded)
         },
       }),
     );
-    expect(cinderErrorMessage(err)).toEqual({
+    expect(serviceErrorMessage(err)).toEqual({
       message: "Invalid backup: Incremental backups exist for this backup.",
       code: 400,
     });
@@ -246,14 +245,14 @@ describe("cinderErrorMessage — verbatim backup faults preserved (not reworded)
     const raw =
       "Invalid backup: No backups available to do an incremental backup.";
     const err = apiErr(JSON.stringify({ badRequest: { message: raw, code: 400 } }));
-    expect(cinderErrorMessage(err).message).toBe(raw);
+    expect(serviceErrorMessage(err).message).toBe(raw);
   });
 
   test("restore-size-too-small 400 — exact backend string preserved", () => {
     const raw =
       "Invalid volume: volume size 100 is too small to restore backup of size 200.";
     const err = apiErr(JSON.stringify({ badRequest: { message: raw, code: 400 } }));
-    expect(cinderErrorMessage(err)).toEqual({ message: raw, code: 400 });
+    expect(serviceErrorMessage(err)).toEqual({ message: raw, code: 400 });
   });
 
   test("itemNotFound 404 envelope (backup gone)", () => {
@@ -261,17 +260,17 @@ describe("cinderErrorMessage — verbatim backup faults preserved (not reworded)
       JSON.stringify({ itemNotFound: { message: "Backup could not be found.", code: 404 } }),
       404,
     );
-    expect(cinderErrorMessage(err)).toEqual({ message: "Backup could not be found.", code: 404 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "Backup could not be found.", code: 404 });
   });
 
   test("falls back to the HTTP status when the fault carries no code", () => {
     const err = apiErr(JSON.stringify({ badRequest: { message: "No code field here." } }), 400);
-    expect(cinderErrorMessage(err)).toEqual({ message: "No code field here.", code: 400 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "No code field here.", code: 400 });
   });
 
   test("a non-JSON body surfaces the raw body verbatim (no throw)", () => {
     const err = apiErr("Gateway timeout — upstream Cinder did not respond", 504);
-    expect(cinderErrorMessage(err)).toEqual({
+    expect(serviceErrorMessage(err)).toEqual({
       message: "Gateway timeout — upstream Cinder did not respond",
       code: 504,
     });
@@ -279,18 +278,18 @@ describe("cinderErrorMessage — verbatim backup faults preserved (not reworded)
 
   test("an ApiError with no body returns its own message + status (no throw)", () => {
     const err = new ApiError("plain failure", 500);
-    expect(cinderErrorMessage(err)).toEqual({ message: "plain failure", code: 500 });
+    expect(serviceErrorMessage(err)).toEqual({ message: "plain failure", code: 500 });
   });
 });
 
-describe("formatCinderError — verbatim message + (HTTP <code>) suffix", () => {
+describe("formatServiceError — verbatim message + (HTTP <code>) suffix", () => {
   test("dependent-backups 400 renders in the design's '(HTTP 400)' shape, NOT reworded", () => {
     const err = apiErr(
       JSON.stringify({
         badRequest: { message: "Invalid backup: Incremental backups exist for this backup.", code: 400 },
       }),
     );
-    expect(formatCinderError(err)).toBe(
+    expect(formatServiceError(err)).toBe(
       "Invalid backup: Incremental backups exist for this backup. (HTTP 400)",
     );
   });
@@ -304,12 +303,12 @@ describe("formatCinderError — verbatim message + (HTTP <code>) suffix", () => 
         },
       }),
     );
-    expect(formatCinderError(err)).toBe(
+    expect(formatServiceError(err)).toBe(
       "Invalid volume: volume size 100 is too small to restore backup of size 200. (HTTP 400)",
     );
   });
 
   test("omits the suffix for a plain Error (no code)", () => {
-    expect(formatCinderError(new Error("network down"))).toBe("network down");
+    expect(formatServiceError(new Error("network down"))).toBe("network down");
   });
 });

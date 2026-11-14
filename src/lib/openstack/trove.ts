@@ -33,9 +33,8 @@
  *   INSTEAD of `addresses` and `ip` (upstream: trove/instance/views.py).
  */
 
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { troveBase } from "@/lib/openstack/catalog";
-import { parseOpenStackError } from "@/lib/openstack/errors";
 import { toUtcDate } from "@/lib/format";
 
 /* ---------------------------------- types --------------------------------- */
@@ -169,8 +168,8 @@ export interface TroveConfigurationInstanceRef {
 }
 
 /** `GET /datastores` — every datastore AND its versions in one response, which
- *  is why the create form uses it instead of `listDatastoreVersions` per
- *  datastore. `default_version` is optional and may be absent on every
+ *  is why the create form reads it rather than `GET /datastores/{id}/versions`
+ *  per datastore. `default_version` is optional and may be absent on every
  *  datastore, so the form never relies on a server-provided default. */
 export interface TroveDatastoreEntry {
   id: string;
@@ -271,25 +270,24 @@ export interface TroveBackup {
   datastore?: TroveDatastore & { version_id?: string };
 }
 
-/* ------------------------------- instance read ----------------------------- */
+/* ---------------------------------- paging ---------------------------------- */
 
-/** Trove pages every collection. `links` is ABSENT entirely on the last page. */
-interface TroveInstancesPage {
-  instances: TroveInstance[];
-  links?: { rel: string; href: string }[];
-}
+/** One page of a Trove collection under its envelope key. `links` is ABSENT
+ *  entirely on the last page. */
+type TrovePage<T> = Partial<Record<string, T[]>> & { links?: { rel: string; href: string }[] };
 
 /** Safety bound on the marker loop. Deliberately generous: this is a runaway
  *  backstop for a malformed `next` link, NOT a cap on a legitimately large
- *  project. The page size is whatever `instances_page_size` is set to (20 is
- *  the upstream default) — the loop must never assume that number, only that
- *  `next` tells the truth. */
-const MAX_INSTANCE_PAGES = 100;
+ *  project. It bounds one read at 1000 pages — 20,000 rows at the upstream
+ *  default page size of 20. The page size is a per-deployment setting, so the
+ *  loop never assumes that number, only that `next` tells the truth. Reaching
+ *  the bound throws rather than returning a short list. */
+const MAX_PAGES = 1000;
 
 /**
  * Pull the `marker` out of Trove's own `next` href.
  *
- * The href's ORIGIN and PATH are unusable (see `listInstances`), but its query
+ * The href's ORIGIN and PATH are unusable (see `collectPages`), but its query
  * string is computed server-side from Trove's id-ordered collection, before
  * `InstancesView.data()` re-sorts the page by `created` DESC. That makes it
  * the only trustworthy marker — the last element of the serialized array is
@@ -317,8 +315,86 @@ function maxId(batch: { id: string }[]): string | undefined {
 }
 
 /**
+ * Read a Trove collection to exhaustion, in wire order.
+ *
+ * WHY THE LOOP: every page is capped by a per-collection `*_page_size`, and the
+ * cap cannot be raised by a query param (`pagination_limit` is `min(limit,
+ * default)`). A single request would silently truncate any project larger than
+ * one page — a wrong list that looks complete. Never send `?limit=0` — it is a
+ * hard HTTP 500.
+ *
+ * The presence of a `next` link is the ONLY termination signal besides an empty
+ * page. The loop never infers the end from a page's length: the page size is a
+ * per-deployment setting, and hard-coding the upstream default would silently
+ * truncate any cluster configured lower.
+ *
+ * We never FETCH `links[].href`. Trove builds those hrefs from `request.host`
+ * plus a hardcoded `/v1.0/{project}` path, dropping the
+ * `/api/openstack/<region>/trove` proxy prefix, so every one of them 404s on
+ * the browser origin. We read only the `marker` out of its query string and
+ * rebuild the URL against `path`. `fallbackMarker` supplies one when the href
+ * carries none; without it the loop stops there.
+ *
+ * A marker that does not advance, or reaching `MAX_PAGES` with `next` still
+ * present, throws an error naming `noun`: a list cut short or duplicated there
+ * would look complete.
+ */
+async function collectPages<T>(
+  path: string,
+  key: string,
+  noun: string,
+  fallbackMarker?: (batch: T[]) => string | undefined,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let marker: string | undefined;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const url = marker ? `${path}?marker=${encodeURIComponent(marker)}` : path;
+    const body = await apiFetch<TrovePage<T>>(url);
+    const batch = body[key] ?? [];
+    rows.push(...batch);
+
+    const next = body.links?.find((l) => l.rel === "next");
+    if (!next || batch.length === 0) return rows;
+
+    const nextMarker = markerFromHref(next.href) ?? fallbackMarker?.(batch);
+    if (!nextMarker) return rows;
+    // A marker that doesn't advance would re-request the same page forever.
+    if (nextMarker === marker) {
+      throw new Error(`Couldn’t list every ${noun}: the next page repeated the previous one.`);
+    }
+    marker = nextMarker;
+  }
+
+  throw new Error(`Couldn’t list every ${noun}: stopped after ${MAX_PAGES} pages.`);
+}
+
+/** Rows de-duplicated by id and ordered by `created` DESC. Offset-paged
+ *  backup reads can shift a row across a page boundary while a running
+ *  backup's `updated` moves, so wire order is not trusted. */
+function newestBackupsFirst(rows: TroveBackup[]): TroveBackup[] {
+  const byId = new Map(rows.map((b) => [b.id, b]));
+  // An absent `created` would make the comparator NaN and destabilise the
+  // whole sort, so it orders as the epoch instead.
+  const at = (b: TroveBackup) => (b.created ? toUtcDate(b.created).getTime() : 0);
+  return Array.from(byId.values()).sort((a, b) => at(b) - at(a));
+}
+
+/** `{troveBase}/instances/{id}{suffix}`. */
+function instancePath(id: string, suffix = ""): string {
+  return `${troveBase()}/instances/${encodeURIComponent(id)}${suffix}`;
+}
+
+/** `{troveBase}/configurations/{id}{suffix}`. */
+function configurationPath(id: string, suffix = ""): string {
+  return `${troveBase()}/configurations/${encodeURIComponent(id)}${suffix}`;
+}
+
+/* ------------------------------- instance read ----------------------------- */
+
+/**
  * `GET /instances/detail` — the collection read backing `/databases`, paged to
- * exhaustion.
+ * exhaustion by `collectPages` (capped by `instances_page_size`).
  *
  * `detail`, NOT the bare `/instances` index: the index serializes through
  * `InstanceView` (identity + status + datastore + flavor + volume.size only),
@@ -334,54 +410,22 @@ function maxId(batch: { id: string }[]): string | undefined {
  * - `locality` — `load_simple_instance` drops the `locality` kwarg and nothing
  *   assigns it afterwards, so the view's `if` never fires on a collection read.
  *
- * WHY THE LOOP: every page is capped at `instances_page_size`, and the cap
- * cannot be raised by a query param (`pagination_limit` is `min(limit,
- * default)`). A single request would silently truncate any project larger than
- * one page — a wrong list that looks complete.
- *
- * The presence of a `next` link is the ONLY termination signal. The loop must
- * not infer the end from a page's length: `instances_page_size` is a
- * per-deployment setting, and hard-coding the upstream default would silently
- * truncate any cluster configured lower.
- *
- * We never FETCH `links[].href`. Trove builds those hrefs from `request.host`
- * plus a hardcoded `/v1.0/{project}` path, dropping the
- * `/api/openstack/<region>/trove` proxy prefix, so every one of them 404s on
- * the browser origin. We read only the `marker` out of its query
- * string and rebuild the URL against `troveBase()`.
- *
  * Ordering caveat: pages are cut on `id` ASC while each page is serialized
  * `created` DESC, so the concatenation is not globally sorted. Callers must
  * sort client-side (`databasesConfig.defaultSort` does).
  */
 export async function listInstances(): Promise<{ instances: TroveInstance[] }> {
-  const base = troveBase();
-  const instances: TroveInstance[] = [];
-  let marker: string | undefined;
-
-  for (let page = 0; page < MAX_INSTANCE_PAGES; page++) {
-    const url = marker
-      ? `${base}/instances/detail?marker=${encodeURIComponent(marker)}`
-      : `${base}/instances/detail`;
-    const body = await apiFetch<TroveInstancesPage>(url);
-    const batch = body.instances ?? [];
-    instances.push(...batch);
-
-    const next = body.links?.find((l) => l.rel === "next");
-    if (!next || batch.length === 0) break;
-
-    const nextMarker = markerFromHref(next.href) ?? maxId(batch);
-    // A marker that doesn't advance would re-request the same page forever.
-    if (!nextMarker || nextMarker === marker) break;
-    marker = nextMarker;
-  }
-
+  const instances = await collectPages<TroveInstance>(
+    `${troveBase()}/instances/detail`,
+    "instances",
+    "database instance",
+    maxId,
+  );
   return { instances };
 }
 
 export async function getInstance(id: string): Promise<{ instance: TroveInstance }> {
-  const base = troveBase();
-  return apiFetch(`${base}/instances/${encodeURIComponent(id)}`);
+  return apiFetch(instancePath(id));
 }
 
 /**
@@ -415,8 +459,7 @@ export async function getInstance(id: string): Promise<{ instance: TroveInstance
 export async function createInstance(
   body: object,
 ): Promise<{ instance: TroveInstance }> {
-  const base = troveBase();
-  return apiFetch(`${base}/instances`, {
+  return apiFetch(`${troveBase()}/instances`, {
     method: "POST",
     body: JSON.stringify({ instance: body }),
   });
@@ -456,16 +499,14 @@ export async function updateInstance(
   id: string,
   body: Record<string, unknown>,
 ): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(`${base}/instances/${encodeURIComponent(id)}`, {
+  await apiFetch<void>(instancePath(id), {
     method: "PUT",
     body: JSON.stringify({ instance: body }),
   });
 }
 
 export async function deleteInstance(id: string): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(`${base}/instances/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch<void>(instancePath(id), { method: "DELETE" });
 }
 
 /**
@@ -502,8 +543,7 @@ export async function instanceAction(
   id: string,
   body: Record<string, unknown>,
 ): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(`${base}/instances/${encodeURIComponent(id)}/action`, {
+  await apiFetch<void>(instancePath(id, "/action"), {
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -512,13 +552,11 @@ export async function instanceAction(
 /* ---------------------------------- flavors --------------------------------- */
 
 export async function listFlavors(): Promise<{ flavors: TroveFlavor[] }> {
-  const base = troveBase();
-  return apiFetch(`${base}/flavors`);
+  return apiFetch(`${troveBase()}/flavors`);
 }
 
 export async function getFlavor(id: string): Promise<{ flavor: TroveFlavor }> {
-  const base = troveBase();
-  return apiFetch(`${base}/flavors/${encodeURIComponent(id)}`);
+  return apiFetch(`${troveBase()}/flavors/${encodeURIComponent(id)}`);
 }
 
 /** The datastore-version-associated flavor list — the correct source for a
@@ -528,82 +566,37 @@ export async function listAssociatedFlavors(
   datastore: string,
   versionId: string,
 ): Promise<{ flavors: TroveFlavor[] }> {
-  const base = troveBase();
   return apiFetch(
-    `${base}/datastores/${encodeURIComponent(datastore)}/versions/${encodeURIComponent(versionId)}/flavors`,
+    `${troveBase()}/datastores/${encodeURIComponent(datastore)}/versions/${encodeURIComponent(versionId)}/flavors`,
   );
 }
 
 /** `GET /datastores` — the create form's engine picker. One call fills BOTH the
- *  datastore and version selects; `listDatastoreVersions` below is the
- *  per-datastore read the detail page's upgrade picker uses.
+ *  datastore and version selects.
  *
  *  A non-admin sees only `active` versions, which is the correct set to offer.
  *  Versions arrive UNSORTED — sort before rendering. */
 export async function listDatastores(): Promise<{ datastores: TroveDatastoreEntry[] }> {
-  const base = troveBase();
-  return apiFetch(`${base}/datastores`);
-}
-
-export async function listDatastoreVersions(
-  datastore: string,
-): Promise<{ versions: TroveDatastoreVersion[] }> {
-  const base = troveBase();
-  return apiFetch(`${base}/datastores/${encodeURIComponent(datastore)}/versions`);
+  return apiFetch(`${troveBase()}/datastores`);
 }
 
 /* ------------------------------ configuration groups ------------------------ */
 
-/** `links` is ABSENT entirely on the last page, exactly as for instances. */
-interface TroveConfigurationsPage {
-  configurations: TroveConfiguration[];
-  links?: { rel: string; href: string }[];
-}
-
 /**
  * `GET /configurations` — the collection read backing `/database-configurations`
- * and the create form's / detail dialog's group pickers, PAGED TO EXHAUSTION.
- *
- * This collection is capped by `configurations_page_size` (20 upstream default)
- * and, as everywhere else in Trove, `pagination_limit` is `min(limit, default)`
- * — a `?limit=` cannot raise it. The single unpaged request this function used
- * to make therefore truncated silently at the cap: a project with more groups
- * than one page got a short list that looked complete, and the create form's
- * picker silently omitted the rest. Same loop and same rules as
- * `listInstances`:
- *
- * - the presence of a `next` link is the ONLY termination signal — never infer
- *   the end from page length, because the page size is per-deployment;
- * - never FETCH `links[].href` (Trove builds it from `request.host` + a
- *   hardcoded `/v1.0/{project}`, dropping the proxy prefix, so it 404s on the
- *   browser origin) — read only its `marker` and rebuild against `troveBase()`;
- * - never send `?limit=0` — it is a hard HTTP 500.
+ * and the create form's / detail dialog's group pickers, paged to exhaustion by
+ * `collectPages` (capped by `configurations_page_size`, 20 upstream default).
  *
  * Unlike the instance collection there is no serializer-side re-sort, so page
  * order is plain `id` ASC; callers still sort client-side for display.
  */
 export async function listConfigurations(): Promise<{ configurations: TroveConfiguration[] }> {
-  const base = troveBase();
-  const configurations: TroveConfiguration[] = [];
-  let marker: string | undefined;
-
-  for (let page = 0; page < MAX_INSTANCE_PAGES; page++) {
-    const url = marker
-      ? `${base}/configurations?marker=${encodeURIComponent(marker)}`
-      : `${base}/configurations`;
-    const body = await apiFetch<TroveConfigurationsPage>(url);
-    const batch = body.configurations ?? [];
-    configurations.push(...batch);
-
-    const next = body.links?.find((l) => l.rel === "next");
-    if (!next || batch.length === 0) break;
-
-    const nextMarker = markerFromHref(next.href) ?? maxId(batch);
-    // A marker that doesn't advance would re-request the same page forever.
-    if (!nextMarker || nextMarker === marker) break;
-    marker = nextMarker;
-  }
-
+  const configurations = await collectPages<TroveConfiguration>(
+    `${troveBase()}/configurations`,
+    "configurations",
+    "configuration group",
+    maxId,
+  );
   return { configurations };
 }
 
@@ -619,8 +612,7 @@ export async function listConfigurations(): Promise<{ configurations: TroveConfi
  * unrecoverable through the API.
  */
 export async function getConfiguration(id: string): Promise<{ configuration: TroveConfiguration }> {
-  const base = troveBase();
-  return apiFetch(`${base}/configurations/${encodeURIComponent(id)}`);
+  return apiFetch(configurationPath(id));
 }
 
 /**
@@ -638,36 +630,22 @@ export async function getConfiguration(id: string): Promise<{ configuration: Tro
  * the section renders a name and a link and cannot show status without a
  * fan-out.
  *
- * Paged by `marker`/`limit` capped at `instances_page_size`, exactly like the
- * other Trove collections: terminate on the ABSENT `next` link, never on page
- * length, never follow a Trove href, and never send `?limit=0` (a hard 500 on
- * this route too).
+ * Paged by `collectPages`, capped at `instances_page_size`. When the `next`
+ * link carries no marker this route falls back to the page's LAST id: the
+ * route serialises rows in id order and does not re-sort the page (unlike
+ * `InstancesView` on `/instances/detail`), so the last id is the page's
+ * maximum — the same point `WHERE id > marker` resumes from (upstream:
+ * trove/configuration/service.py; upstream source; not observed).
  */
 export async function listConfigurationInstances(
   id: string,
 ): Promise<{ instances: TroveConfigurationInstanceRef[] }> {
-  const base = troveBase();
-  const path = `${base}/configurations/${encodeURIComponent(id)}/instances`;
-  const instances: TroveConfigurationInstanceRef[] = [];
-  let marker: string | undefined;
-
-  for (let page = 0; page < MAX_INSTANCE_PAGES; page++) {
-    const url = marker ? `${path}?marker=${encodeURIComponent(marker)}` : path;
-    const body = await apiFetch<{
-      instances: TroveConfigurationInstanceRef[];
-      links?: { rel: string; href: string }[];
-    }>(url);
-    const batch = body.instances ?? [];
-    instances.push(...batch);
-
-    const next = body.links?.find((l) => l.rel === "next");
-    if (!next || batch.length === 0) break;
-
-    const nextMarker = markerFromHref(next.href) ?? batch[batch.length - 1]?.id;
-    if (!nextMarker || nextMarker === marker) break;
-    marker = nextMarker;
-  }
-
+  const instances = await collectPages<TroveConfigurationInstanceRef>(
+    configurationPath(id, "/instances"),
+    "instances",
+    "database instance using this configuration group",
+    (batch) => batch[batch.length - 1].id,
+  );
   return { instances };
 }
 
@@ -723,17 +701,18 @@ const INTEGER_LITERAL = /^-?\d+$/;
  * emitted unquoted, so the wire carries a JSON integer with every digit intact.
  */
 function valuesJson(values: TroveConfigurationValues, hints?: ParameterSerializeHints): string {
-  const parts = Object.entries(values).map(([key, value]) => {
-    let encoded: string;
+  const encode = (key: string, value: string | number | boolean): string => {
     if (hints?.integer?.has(key) && typeof value === "string" && INTEGER_LITERAL.test(value)) {
-      encoded = value;
-    } else if (hints?.float?.has(key) && typeof value === "number" && Number.isInteger(value)) {
-      encoded = `${value}.0`;
-    } else {
-      encoded = JSON.stringify(value);
+      return value;
     }
-    return `${JSON.stringify(key)}:${encoded}`;
-  });
+    if (hints?.float?.has(key) && typeof value === "number" && Number.isInteger(value)) {
+      return `${value}.0`;
+    }
+    return JSON.stringify(value);
+  };
+  const parts = Object.entries(values).map(
+    ([key, value]) => `${JSON.stringify(key)}:${encode(key, value)}`,
+  );
   return `{${parts.join(",")}}`;
 }
 
@@ -790,8 +769,7 @@ export async function createConfiguration(
   body: TroveConfigurationCreateBody,
   hints?: ParameterSerializeHints,
 ): Promise<{ configuration: TroveConfiguration }> {
-  const base = troveBase();
-  return apiFetch(`${base}/configurations`, {
+  return apiFetch(`${troveBase()}/configurations`, {
     method: "POST",
     body: configurationBodyJson(
       { name: body.name, description: body.description, datastore: body.datastore },
@@ -839,8 +817,7 @@ export async function replaceConfiguration(
   body: { name?: string; description?: string; values: TroveConfigurationValues },
   hints?: ParameterSerializeHints,
 ): Promise<void> {
-  const base = troveBase();
-  await apiFetch(`${base}/configurations/${encodeURIComponent(id)}`, {
+  await apiFetch(configurationPath(id), {
     method: "PUT",
     body: configurationBodyJson(
       { name: body.name, description: body.description || undefined },
@@ -874,8 +851,7 @@ export async function patchConfiguration(
   values: TroveConfigurationValues,
   hints?: ParameterSerializeHints,
 ): Promise<void> {
-  const base = troveBase();
-  await apiFetch(`${base}/configurations/${encodeURIComponent(id)}`, {
+  await apiFetch(configurationPath(id), {
     method: "PATCH",
     body: configurationBodyJson({}, values, hints),
   });
@@ -891,8 +867,7 @@ export async function patchConfiguration(
  * client-side attachment count — that count is get-one only and can be stale.
  */
 export async function deleteConfiguration(id: string): Promise<void> {
-  const base = troveBase();
-  await apiFetch(`${base}/configurations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiFetch(configurationPath(id), { method: "DELETE" });
 }
 
 /**
@@ -915,51 +890,68 @@ export async function deleteConfiguration(id: string): Promise<void> {
 export async function listVersionParameters(
   versionId: string,
 ): Promise<{ parameters: TroveVersionParameter[] }> {
-  const base = troveBase();
   const body = await apiFetch<{ "configuration-parameters"?: TroveVersionParameter[] }>(
-    `${base}/datastores/versions/${encodeURIComponent(versionId)}/parameters`,
+    `${troveBase()}/datastores/versions/${encodeURIComponent(versionId)}/parameters`,
   );
   return { parameters: body["configuration-parameters"] ?? [] };
 }
 
 /* --------------------------------- databases -------------------------------- */
 
+/**
+ * `GET /instances/{id}/databases` — the instance's databases, paged to
+ * exhaustion by `collectPages`. Pages are cut at `databases_page_size` and the
+ * `next` link carries the server's marker (upstream:
+ * trove/extensions/mysql/service.py, `Schemas.load`; upstream source; not
+ * observed). No fallback marker: a `next` link without one ends the read.
+ */
 export async function listDatabases(
   instanceId: string,
 ): Promise<{ databases: TroveDatabaseRef[] }> {
-  const base = troveBase();
-  return apiFetch(`${base}/instances/${encodeURIComponent(instanceId)}/databases`);
+  const databases = await collectPages<TroveDatabaseRef>(
+    instancePath(instanceId, "/databases"),
+    "databases",
+    "database",
+  );
+  return { databases };
 }
 
 export async function createDatabase(instanceId: string, name: string): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(`${base}/instances/${encodeURIComponent(instanceId)}/databases`, {
+  await apiFetch<void>(instancePath(instanceId, "/databases"), {
     method: "POST",
     body: JSON.stringify({ databases: [{ name }] }),
   });
 }
 
 export async function deleteDatabase(instanceId: string, name: string): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(
-    `${base}/instances/${encodeURIComponent(instanceId)}/databases/${encodeURIComponent(name)}`,
-    { method: "DELETE" },
-  );
+  await apiFetch<void>(instancePath(instanceId, `/databases/${encodeURIComponent(name)}`), {
+    method: "DELETE",
+  });
 }
 
 /* ----------------------------------- users ---------------------------------- */
 
+/**
+ * `GET /instances/{id}/users` — the instance's users, paged to exhaustion by
+ * `collectPages`. Pages are cut at `users_page_size` and the `next` link
+ * carries the server's marker (upstream: trove/extensions/mysql/service.py,
+ * `Users.load`; upstream source; not observed). No fallback marker: a `next`
+ * link without one ends the read.
+ */
 export async function listUsers(instanceId: string): Promise<{ users: TroveUser[] }> {
-  const base = troveBase();
-  return apiFetch(`${base}/instances/${encodeURIComponent(instanceId)}/users`);
+  const users = await collectPages<TroveUser>(
+    instancePath(instanceId, "/users"),
+    "users",
+    "database user",
+  );
+  return { users };
 }
 
 export async function createUser(
   instanceId: string,
   body: { name: string; password: string; host?: string; databases?: TroveDatabaseRef[] },
 ): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(`${base}/instances/${encodeURIComponent(instanceId)}/users`, {
+  await apiFetch<void>(instancePath(instanceId, "/users"), {
     method: "POST",
     body: JSON.stringify({ users: [body] }),
   });
@@ -977,76 +969,42 @@ export async function createUser(
  * does not know it; every caller in this product reads it off the user row.
  */
 function userPath(instanceId: string, name: string, host?: string): string {
-  const base = troveBase();
   const addressed = host ? `${name}@${host}` : name;
-  return `${base}/instances/${encodeURIComponent(instanceId)}/users/${encodeURIComponent(addressed)}`;
+  return instancePath(instanceId, `/users/${encodeURIComponent(addressed)}`);
 }
 
 export async function deleteUser(instanceId: string, name: string, host?: string): Promise<void> {
   await apiFetch<void>(userPath(instanceId, name, host), { method: "DELETE" });
 }
 
-/** `PUT .../users/{name@host}` — updates the user's own attributes (name,
- *  password, host). Distinct from the grants endpoints below, which only ever
- *  touch the `databases` sub-resource of a user. */
-export async function updateUser(
-  instanceId: string,
-  name: string,
-  body: { name?: string; password?: string; host?: string },
-  host?: string,
-): Promise<void> {
-  await apiFetch<void>(userPath(instanceId, name, host), {
-    method: "PUT",
-    body: JSON.stringify({ user: body }),
-  });
-}
-
-/** Grants — `PUT .../users/{name@host}/databases` (additive) and
- *  `DELETE .../users/{name@host}/databases/{db}` (revoke). */
-export async function grantUserDatabase(
-  instanceId: string,
-  userName: string,
-  databaseName: string,
-  host?: string,
-): Promise<void> {
-  await apiFetch<void>(`${userPath(instanceId, userName, host)}/databases`, {
-    method: "PUT",
-    body: JSON.stringify({ databases: [{ name: databaseName }] }),
-  });
-}
-
-export async function revokeUserDatabase(
-  instanceId: string,
-  userName: string,
-  databaseName: string,
-  host?: string,
-): Promise<void> {
-  await apiFetch<void>(
-    `${userPath(instanceId, userName, host)}/databases/${encodeURIComponent(databaseName)}`,
-    { method: "DELETE" },
-  );
-}
-
 /* ---------------------------------- backups --------------------------------- */
 
-/** `GET /instances/{id}/backups` — a list, never a create. */
+/**
+ * `GET /instances/{id}/backups` — one instance's backups, paged to exhaustion,
+ * newest first. A list, never a create.
+ *
+ * Pages exactly like `/backups` (see `listBackups`): an integer offset marker
+ * over `updated DESC`, so only the server's own marker is followed and rows
+ * are de-duplicated and re-sorted here (upstream: trove/backup/models.py;
+ * upstream source; not observed).
+ */
 export async function listInstanceBackups(
   instanceId: string,
 ): Promise<{ backups: TroveBackup[] }> {
-  const base = troveBase();
-  return apiFetch(`${base}/instances/${encodeURIComponent(instanceId)}/backups`);
-}
-
-interface TroveBackupsPage {
-  backups: TroveBackup[];
-  links?: { rel: string; href: string }[];
+  const rows = await collectPages<TroveBackup>(
+    instancePath(instanceId, "/backups"),
+    "backups",
+    "database backup",
+  );
+  return { backups: newestBackupsFirst(rows) };
 }
 
 /**
  * `GET /backups` — the project's backups, paged to exhaustion, newest first.
  *
- * NOT the instances/configurations paging rule. Backups page by an integer
- * OFFSET `marker` over `updated DESC` (upstream: trove/backup/models.py), so:
+ * Paged by `collectPages`, but NOT by the instances/configurations marker
+ * rule. Backups page by an integer OFFSET `marker` over `updated DESC`
+ * (upstream: trove/backup/models.py), so:
  * - only the server's own `marker` is followed — an id fallback would be
  *   meaningless as an offset;
  * - a full last page still carries `next` and leads to an empty page, so an
@@ -1060,28 +1018,12 @@ interface TroveBackupsPage {
  * `admin_or_owner`.
  */
 export async function listBackups(): Promise<{ backups: TroveBackup[] }> {
-  const base = troveBase();
-  const byId = new Map<string, TroveBackup>();
-  let marker: string | undefined;
-
-  for (let page = 0; page < MAX_INSTANCE_PAGES; page++) {
-    const url = marker ? `${base}/backups?marker=${encodeURIComponent(marker)}` : `${base}/backups`;
-    const body = await apiFetch<TroveBackupsPage>(url);
-    const batch = body.backups ?? [];
-    for (const b of batch) byId.set(b.id, b);
-
-    const next = body.links?.find((l) => l.rel === "next");
-    if (!next || batch.length === 0) break;
-    const nextMarker = markerFromHref(next.href);
-    if (!nextMarker || nextMarker === marker) break;
-    marker = nextMarker;
-  }
-
-  // An absent `created` would make the comparator NaN and destabilise the
-  // whole sort, so it orders as the epoch instead.
-  const at = (b: TroveBackup) => (b.created ? toUtcDate(b.created).getTime() : 0);
-  const backups = Array.from(byId.values()).sort((a, b) => at(b) - at(a));
-  return { backups };
+  const rows = await collectPages<TroveBackup>(
+    `${troveBase()}/backups`,
+    "backups",
+    "database backup",
+  );
+  return { backups: newestBackupsFirst(rows) };
 }
 
 export interface CreateBackupInput {
@@ -1113,8 +1055,7 @@ export function createBackupBody(input: CreateBackupInput): Record<string, unkno
  *  gate (see `instanceAction`), so it 422s otherwise. There is no edit route:
  *  name and description are fixed at create (upstream: trove/common/api.py). */
 export async function createBackup(input: CreateBackupInput): Promise<{ backup: TroveBackup }> {
-  const base = troveBase();
-  return apiFetch(`${base}/backups`, {
+  return apiFetch(`${troveBase()}/backups`, {
     method: "POST",
     body: JSON.stringify({ backup: createBackupBody(input) }),
   });
@@ -1129,22 +1070,5 @@ export async function createBackup(input: CreateBackupInput): Promise<{ backup: 
  *  parent's 202, so a child DELETE sent alongside may be accepted too or 404 —
  *  callers drop any target another target's cascade already covers. */
 export async function deleteBackup(id: string): Promise<void> {
-  const base = troveBase();
-  await apiFetch<void>(`${base}/backups/${encodeURIComponent(id)}`, { method: "DELETE" });
-}
-
-/* ---------------------------------- errors ---------------------------------- */
-
-export function troveErrorMessage(err: unknown): { message: string; code?: number } {
-  if (err instanceof ApiError) {
-    const fault = parseOpenStackError(err);
-    return { message: fault.message, code: fault.code ?? err.status };
-  }
-  if (err instanceof Error) return { message: err.message };
-  return { message: String(err) };
-}
-
-export function formatTroveError(err: unknown): string {
-  const { message, code } = troveErrorMessage(err);
-  return code ? `${message} (HTTP ${code})` : message;
+  await apiFetch<void>(`${troveBase()}/backups/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

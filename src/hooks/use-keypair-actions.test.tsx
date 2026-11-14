@@ -7,7 +7,7 @@
  * to resolve/reject per name; the live wire is not exercised here.
  *
  * PARTIAL mock of @/lib/openstack/nova (importOriginal): only `deleteKeypair`
- * is replaced; the REAL `formatNovaError` (and `ApiError` from @/lib/api) stay
+ * is replaced; the REAL `formatServiceError` (and `ApiError` from @/lib/api) stay
  * so the `failed[].error` strings are the genuine verbatim rendering. The
  * operations store stays REAL — `removeKeypairs` runs through
  * `trackBulkOperation`, which reaches the store via a relative import

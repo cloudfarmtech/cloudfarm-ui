@@ -33,7 +33,7 @@ import {
   listAvailabilityZones,
   listServerGroups,
 } from "@/lib/openstack/nova";
-import { listImages, type GlanceImage } from "@/lib/openstack/glance";
+import { listAllImages, type GlanceImage } from "@/lib/openstack/glance";
 import {
   listNetworks,
   listSecurityGroups,
@@ -129,9 +129,9 @@ export function useFlavorFamilies() {
 }
 
 /**
- * Bootable Glance images for the current project.
+ * Bootable Glance images for the current project, every page of them.
  *
- * listImages() already sends status=active to the server; selectBootableImages
+ * listAllImages() sends status=active to the server; selectBootableImages
  * applies the secondary ISO filter client-side so the picker never shows
  * disk images that cannot boot a Nova instance via BDM.
  */
@@ -140,8 +140,8 @@ export function useImages() {
   return useQuery({
     queryKey: qk.createPicker("images", projectId, region),
     queryFn: async () => {
-      const raw = await listImages();
-      return { ...raw, images: selectBootableImages(raw.images) };
+      const images = await listAllImages({ status: "active" });
+      return { images: selectBootableImages(images) };
     },
     enabled: projectId != null,
     staleTime: STALE,

@@ -34,7 +34,6 @@ vi.mock("@/lib/openstack/trove", () => ({
     ],
   }),
   listAssociatedFlavors: async () => ({ flavors: [] }),
-  listDatastoreVersions: async () => ({ versions: [] }),
 }));
 
 const ROUTED: DatabaseNetworkOption = { id: "net-a", name: "internal", selectable: true };

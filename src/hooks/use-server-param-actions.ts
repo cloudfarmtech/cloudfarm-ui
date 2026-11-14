@@ -36,7 +36,7 @@
  * log.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -239,27 +239,8 @@ export function paramActionMessages(
 }
 
 /**
- * Extract a Neutron error message from a raw response body. Neutron wraps errors
- * as `{ "NeutronError": { type, message, detail } }`; we surface `message`
- * (falling back to `detail`). Returns null when the body isn't a recognizable
- * NeutronError — so the caller keeps its generic message.
- */
-function neutronMessage(body: string | undefined): string | null {
-  if (!body) return null;
-  try {
-    const parsed = JSON.parse(body) as {
-      NeutronError?: { message?: string; detail?: string };
-    };
-    const msg = parsed?.NeutronError?.message ?? parsed?.NeutronError?.detail;
-    return typeof msg === "string" && msg.trim() ? msg.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Normalize a thrown error to a user-facing message. A per-status override
- * (`friendly409`/`friendly501`/`friendly403`/`passthrough400`) — when the
+ * (`friendly409`/`friendly501`/`friendly403`) — when the
  * caller supplied one AND it matches — wins with its own deliberately-worded
  * copy. Otherwise the fallback surfaces the backend's OWN fault message
  * VERBATIM via the canonical OpenStack error parser — never the generic
@@ -275,19 +256,9 @@ function friendlyError(
     friendly403?: string;
     friendly409?: string;
     friendly501?: string;
-    /**
-     * When set, a 400 surfaces the raw Neutron message VERBATIM (e.g.
-     * `ExternalGatewayForFloatingIPNotFound` for the FIP-allocate path must not
-     * be masked — routing validity can only be known server-side).
-     */
-    passthrough400?: boolean;
   } = {},
 ): Error {
   if (err instanceof ApiError) {
-    if (err.status === 400 && friendly.passthrough400) {
-      const msg = neutronMessage(err.body);
-      if (msg) return new Error(msg);
-    }
     if (err.status === 409 && friendly.friendly409) return new Error(friendly.friendly409);
     // Nova returns 501 Not Implemented for an interface hot-unplug the
     // instance/hypervisor doesn't support.
@@ -372,8 +343,6 @@ interface DataJob {
   friendly403?: string;
   friendly409?: string;
   friendly501?: string;
-  /** Surface a 400's raw Neutron message verbatim (FIP-allocate path). */
-  passthrough400?: boolean;
   /** Optional action on the success toast (e.g. a create-success deep-link). */
   successAction?: Operation["action"];
 }
@@ -519,20 +488,14 @@ export const TRANSITION_TERMINALS: Record<TransitionAction, Terminal> = {
  * Decide HOW an attach-floating-IP request resolves against Neutron, purely
  * from the args. `allocateNetworkId` wins (allocate a fresh FIP on that external
  * network, bound to the port); else an explicit `fipId` associates an existing
- * FIP; else there is nothing to do. The `allocate` body is exactly the Neutron
- * `createFloatingIp` payload (fixed_ip_address only when a fixed IP was given).
+ * FIP; else there is nothing to do. The `allocate` fields are exactly the
+ * fields `createFloatingIp` wraps (fixed_ip_address only when a fixed IP was
+ * given).
  */
 export type FloatingIpPlan =
   | {
       kind: "allocate";
-      body: {
-        floatingip: {
-          floating_network_id: string;
-          port_id: string;
-          fixed_ip_address?: string;
-          subnet_id?: string;
-        };
-      };
+      fields: neutron.CreateFloatingIpFields & { port_id: string };
     }
   | { kind: "associate"; fipId: string; portId: string }
   | { kind: "none" };
@@ -547,14 +510,12 @@ export function planFloatingIp({
   if (allocateNetworkId) {
     return {
       kind: "allocate",
-      body: {
-        floatingip: {
-          floating_network_id: allocateNetworkId,
-          port_id: portId,
-          ...(fixedIp ? { fixed_ip_address: fixedIp } : {}),
-          // Pin the allocation to a specific external subnet when chosen.
-          ...(allocateSubnetId ? { subnet_id: allocateSubnetId } : {}),
-        },
+      fields: {
+        floating_network_id: allocateNetworkId,
+        port_id: portId,
+        ...(fixedIp ? { fixed_ip_address: fixedIp } : {}),
+        // Pin the allocation to a specific external subnet when chosen.
+        ...(allocateSubnetId ? { subnet_id: allocateSubnetId } : {}),
       },
     };
   }
@@ -640,11 +601,6 @@ export function useServerParamActions(
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rescuePassword, setRescuePassword] = useState<string | null>(null);
-  // This ref is only ever handed to `pollUntil`'s GET signal below, never to the
-  // mutating call itself, and nothing in this file calls `.abort()` on it. Do
-  // not repurpose it as a fix for an aborted-then-repeated DELETE on destructive
-  // paths without first identifying the actual second-request initiator.
-  const abortRef = useRef<AbortController | null>(null);
 
   const name = displayName?.trim() || id;
 
@@ -667,7 +623,6 @@ export function useServerParamActions(
         title: copy.pending,
         resource: { type: "instance", id, name },
       });
-      abortRef.current = new AbortController();
       await settleOperation(store, opId, {
         run: async () => {
           try {
@@ -688,7 +643,7 @@ export function useServerParamActions(
         // abort signal, so the discarded first fetch still completes on the
         // wire for nothing).
         poll: async () => {
-          await pollUntil(id, job.terminal, abortRef.current!.signal);
+          await pollUntil(id, job.terminal);
           invalidateDetail();
         },
         successTitle: copy.success,
@@ -752,7 +707,6 @@ export function useServerParamActions(
               friendly403: job.friendly403,
               friendly409: job.friendly409,
               friendly501: job.friendly501,
-              passthrough400: job.passthrough400,
             });
           }
         },
@@ -876,7 +830,7 @@ export function useServerParamActions(
         track: "attachFloatingIp",
         run: () => {
           const plan = planFloatingIp(args);
-          if (plan.kind === "allocate") return neutron.createFloatingIp(plan.body);
+          if (plan.kind === "allocate") return neutron.createFloatingIp(plan.fields);
           if (plan.kind === "associate")
             return neutron.associateFloatingIp(plan.fipId, plan.portId);
           return Promise.reject(new Error("No floating IP selected."));
@@ -888,9 +842,9 @@ export function useServerParamActions(
         // IP between the picker load and this submit).
         friendly409:
           "That fixed IP already has a floating IP. Detach it first, or attach another interface.",
-        // Surface Neutron's 400 (e.g. ExternalGatewayForFloatingIP
-        // NotFound) verbatim — routing validity is only known server-side.
-        passthrough400: true,
+        // A 400 (e.g. ExternalGatewayForFloatingIPNotFound) has no override:
+        // routing validity is only known server-side, so Neutron's own message
+        // surfaces verbatim through `friendlyError`'s fallback.
       }),
     manageSecurityGroups: (add, remove) =>
       runData({
@@ -962,6 +916,9 @@ export function useServerParamActions(
         // block_device_mapping and route through the SAME shared helper the
         // Instance-Snapshots surface uses (backing snapshots first, then image;
         // aborts before the image if a backing snapshot can't be removed).
+        // The image is read fresh rather than taken from the row: the row may
+        // be stale, and the current block_device_mapping at delete time keeps
+        // the backing set exact.
         run: async () => {
           const image = await glance.getImage(imageId);
           const backingSnapshotIds = parseBackingSnapshotIds(

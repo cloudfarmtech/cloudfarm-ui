@@ -9,8 +9,8 @@ import { FormDialog } from "@/components/patterns/FormDialog";
 
 import { useKeypairActions } from "@/hooks/use-keypair-actions";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
-import { novaErrorMessage } from "@/lib/openstack/nova";
 import { VERBS } from "@/lib/notifications";
+import { formatFault, serviceErrorMessage } from "@/lib/openstack/errors";
 
 import { KpGlyph, KP_PATH } from "@/components/icons";
 import type { KeypairType } from "./keypair-cells";
@@ -79,8 +79,8 @@ function ImportKeyPairDialogBody({ open, onClose, onImported }: ImportKeyPairDia
       onClose();
     } catch (err) {
       // Nova's message verbatim, routed to the field that owns the rejection.
-      const { message, code } = novaErrorMessage(err);
-      setError(code ? `${message} (HTTP ${code})` : message);
+      const { message, code } = serviceErrorMessage(err);
+      setError(formatFault({ message, code }));
       setErrorField(importErrorField(code));
     } finally {
       setSubmitting(false);

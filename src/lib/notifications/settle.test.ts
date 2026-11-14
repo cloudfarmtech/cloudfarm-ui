@@ -310,6 +310,25 @@ describe("settleOperation — terminal outcome", () => {
     expect(store.calls).toEqual(["fail"]);
     expect(store.failed[0].message).toBe("Volume quota exceeded.");
   });
+
+  it("a throwing onSuccess rejects the call but never re-reports the settled op as failed", async () => {
+    const store = makeStore();
+    const onError = vi.fn();
+    await expect(
+      settleOperation(store, "op-1", {
+        run: async () => "vol-1",
+        successTitle: "Created Volume data-01",
+        onSuccess: () => {
+          throw new Error("router unavailable");
+        },
+        onError,
+      }),
+    ).rejects.toThrow("router unavailable");
+
+    expect(store.calls).toEqual(["succeed"]);
+    expect(store.fail).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
 });
 
 describe("settleOperation — terminal resolution", () => {

@@ -543,3 +543,27 @@ describe("header actions", () => {
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Add listener", "Refresh", "Delete"]);
   });
 });
+
+describe("LoadBalancersDetailScreen — member dialog refreshes the member sources", () => {
+  it("calls onMemberDialogOpen when the Add member dialog opens, not before", () => {
+    const onMemberDialogOpen = vi.fn();
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LoadBalancersDetailScreen
+          view={viewWithPool(pool())}
+          admin={false}
+          pageState="ready"
+          sectionStates={{ listeners: "ready", stats: "ready" }}
+          session={{ projectId: undefined, isAdmin: false }}
+          onBack={vi.fn()}
+          actions={actionsStub()}
+          onMemberDialogOpen={onMemberDialogOpen}
+        />
+      </QueryClientProvider>,
+    );
+    expect(onMemberDialogOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: /Add member/ })[0]);
+    expect(onMemberDialogOpen).toHaveBeenCalledTimes(1);
+  });
+});

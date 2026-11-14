@@ -15,7 +15,7 @@
  * No render of the dialog, no live network — `deleteServerGroup` is MOCKED to
  * resolve/reject per id. PARTIAL mock of
  * @/lib/openstack/nova (importOriginal): only `deleteServerGroup` is replaced;
- * the REAL `formatNovaError` (+ ApiError from @/lib/api) stay so the failed
+ * the REAL `formatServiceError` (+ ApiError from @/lib/api) stay so the failed
  * error strings are the genuine verbatim rendering.
  */
 

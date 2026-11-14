@@ -181,6 +181,17 @@ describe("listSecrets", () => {
     expect(secrets).toHaveLength(100);
   });
 
+  test("throws at the page cap instead of returning a short list", async () => {
+    // A server that keeps handing back `next` would otherwise end in a list
+    // that looks complete but is not.
+    mockApiFetch.mockResolvedValue({ secrets: fullPage(0), total: 9999, next: "https://h/next" });
+
+    await expect(listSecrets()).rejects.toThrow(
+      "Couldn’t list every secret: stopped after 1000 pages.",
+    );
+    expect(mockApiFetch).toHaveBeenCalledTimes(1000);
+  });
+
   test("survives a response with no `secrets` array", async () => {
     mockApiFetch.mockResolvedValueOnce({ total: 0 });
     const { secrets, total } = await listSecrets();
@@ -308,6 +319,14 @@ describe("listContainers", () => {
     expect(mockApiFetch).toHaveBeenNthCalledWith(2, `${BASE}/containers?limit=100&offset=100`);
     expect(containers).toHaveLength(130);
     expect(total).toBe(130);
+  });
+
+  test("throws at the page cap instead of returning a short list", async () => {
+    mockApiFetch.mockResolvedValue({ containers: [container("c")], total: 9999, next: "https://h/next" });
+
+    await expect(listContainers()).rejects.toThrow(
+      "Couldn’t list every secret container: stopped after 1000 pages.",
+    );
   });
 
   test("survives a response with no `containers` array", async () => {

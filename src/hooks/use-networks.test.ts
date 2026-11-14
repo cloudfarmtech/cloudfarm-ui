@@ -76,16 +76,9 @@ describe("toNetworkRow — mapping fidelity", () => {
     );
   });
 
-  it("networkType falls back to legacy `provider_network_type` when the colon key is absent", () => {
-    const n = mkNetwork({ provider_network_type: "flat" });
-    delete (n as unknown as Record<string, unknown>)["provider:network_type"];
-    expect(toNetworkRow(n).networkType).toBe("flat");
-  });
-
   it("networkType is BLANK (undefined) for the non-admin case — never a fabricated placeholder", () => {
     const n = mkNetwork();
     delete (n as unknown as Record<string, unknown>)["provider:network_type"];
-    delete (n as unknown as Record<string, unknown>).provider_network_type;
     const row = toNetworkRow(n);
     expect(row.networkType).toBeUndefined();
     // not coerced to a placeholder string

@@ -10,8 +10,16 @@ import { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import zlib from "node:zlib";
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSkylineProxy, isReservedSkylineAuthPath, skylineApiTarget, skylineApiUrl, skylineHost } from "./skyline-proxy";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  BACKEND_UNREACHABLE,
+  createSkylineProxy,
+  isReservedSkylineAuthPath,
+  logUnreachable,
+  skylineApiTarget,
+  skylineApiUrl,
+  skylineHost,
+} from "./skyline-proxy";
 import { TOKEN_COOKIE } from "./session-cookie";
 
 /** What the upstream saw, so the test asserts on the wire rather than on intent. */
@@ -195,17 +203,57 @@ describe("forwarding", () => {
     expect(cookies[1]).toContain("time_expired=1788956245");
   });
 
-  it("answers 502 with the reason when the backend cannot be reached", async () => {
-    // A port nothing listens on: the deployment is misconfigured, and the operator
-    // needs to be told that rather than shown a blank failure.
+  it("answers 502 with a fixed sentence and logs the transport detail server-side", async () => {
+    // A port nothing listens on: the deployment is misconfigured. The browser
+    // gets a plain sentence; the reason, which names the upstream host, goes
+    // to the server log only.
     process.env.SKYLINE_HOST = "http://127.0.0.1:1";
-    const proxy = createSkylineProxy("/api/openstack", () => `${skylineHost()}/api/openstack`);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const proxy = createSkylineProxy("/api/openstack", () => `${skylineHost()}/api/openstack`);
 
-    const res = await proxy(request("/api/openstack/RegionOne/nova/servers"));
-    expect(res.status).toBe(502);
-    await expect(res.json()).resolves.toMatchObject({
-      error: expect.stringContaining("Couldn’t reach the OpenStack backend"),
-    });
+      const res = await proxy(request("/api/openstack/RegionOne/nova/servers"));
+      expect(res.status).toBe(502);
+      const body = await res.text();
+      expect(JSON.parse(body)).toEqual({ error: BACKEND_UNREACHABLE });
+      expect(body).not.toContain("127.0.0.1");
+      expect(body).not.toContain("fetch failed");
+      // The socket reason sits on `cause`; "fetch failed" alone tells the operator nothing.
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringMatching(/^skyline-proxy: backend unreachable: fetch failed; cause: \S/),
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+describe("logUnreachable", () => {
+  it("logs the code and message of the error and its cause, and nothing else", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const cause = Object.assign(new Error("getaddrinfo ENOTFOUND skyline.internal"), {
+        code: "ENOTFOUND",
+        headers: { "x-auth-token": "secret-token" },
+      });
+      logUnreachable("auth-exchange", new TypeError("fetch failed", { cause }));
+      expect(logged).toHaveBeenCalledWith(
+        "auth-exchange: backend unreachable: fetch failed; cause: ENOTFOUND getaddrinfo ENOTFOUND skyline.internal",
+      );
+      expect(String(logged.mock.calls[0][0])).not.toContain("secret-token");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("logs a thrown non-Error value as text", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      logUnreachable("skyline-proxy", "socket hang up");
+      expect(logged).toHaveBeenCalledWith("skyline-proxy: backend unreachable: socket hang up");
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

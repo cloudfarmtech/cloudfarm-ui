@@ -7,7 +7,8 @@
  * Neutron through the OpenStack proxy (`/api/openstack/<region>/neutron/v2.0/...`
  * + X-Auth-Token); there is NO skyline security-group endpoint and none is used.
  * The Associated-ports surface additionally resolves each port's source name from
- * Nova (`GET /servers/{id}`) / Neutron (`GET /routers/{id}`).
+ * Nova (`GET /servers`, the shared server directory, plus `GET /servers/{id}` for an
+ * instance it does not hold) / Neutron (`GET /routers/{id}`).
  *
  * Transport mocked (mirrors use-security-groups / use-security-group-detail /
  * use-security-group-ports / use-security-group-actions / use-security-group-detail-actions
@@ -24,7 +25,8 @@
  *     GET    /ports?security_groups={id}      → { ports }            (associated ports — lazy)
  *     GET    /routers/{id}                    → { router }           (router-port source name)
  *   NOVA (direct, proxy `/api/openstack/<region>/nova/v2.1`)
- *     GET    /servers/{id}                    → { server }           (instance-port source name)
+ *     GET    /servers                         → { servers }          (instance-port source names)
+ *     GET    /servers/{id}                    → { server } | 404     (an instance the list lacks)
  */
 import type { Page, Route } from "@playwright/test";
 
@@ -349,6 +351,9 @@ export interface SgMockCtx {
     deleteGroup: string[];
     addRulePost: Array<Record<string, unknown>>;
     deleteRule: string[];
+    /** `GET /servers` — the server directory the instance names come from. */
+    serverList: string[];
+    /** `GET /servers/{id}` — only for an instance the directory does not hold. */
     serverGet: string[];
     routerGet: string[];
   };
@@ -415,7 +420,7 @@ export async function installSecurityGroupsMock(
     },
     calls: {
       list: 0, detail: 0, ports: 0, createPost: [], editPut: [],
-      deleteGroup: [], addRulePost: [], deleteRule: [], serverGet: [], routerGet: [],
+      deleteGroup: [], addRulePost: [], deleteRule: [], serverList: [], serverGet: [], routerGet: [],
     },
   };
 
@@ -436,6 +441,14 @@ export async function installSecurityGroupsMock(
 
     /* ----------------------------- NOVA ------------------------------------ */
     if (path.includes("/nova/")) {
+      // The server directory — every instance-port source name from one read;
+      // an id absent from `serverNames` is absent here, so it falls back to the id.
+      if (method === "GET" && /\/servers$/.test(path)) {
+        ctx.calls.serverList.push(req.url());
+        return json(route, {
+          servers: Object.entries(ctx.serverNames).map(([id, name]) => ({ id, name })),
+        });
+      }
       if (method === "GET" && /\/servers\/([^/]+)$/.test(path)) {
         const id = idOf(/\/servers\/([^/]+)$/);
         ctx.calls.serverGet.push(id);

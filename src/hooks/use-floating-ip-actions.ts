@@ -33,26 +33,6 @@ import type { ReleaseTarget } from "@/app/[type]/_components/floating-ip-config"
 import { qk } from "@/lib/query-keys";
 import { runPool } from "@/lib/run-pool";
 
-/* ------------------------------- error parsing ---------------------------- */
-
-/**
- * Extract Neutron's message VERBATIM from a thrown `ApiError` so the Associate
- * dialog can surface a 400/404 exactly as Neutron worded it (never swallowed).
- * Neutron wraps faults as `{ "NeutronError": { message } }`; some endpoints use
- * `{ "error": { message } }`. Falls back to the raw body, then the generic
- * message. Pure — exported for unit tests.
- */
-export function neutronErrorMessage(err: unknown): string {
-  // Delegate envelope parsing to the canonical parser, but keep this extractor's
-  // contract: an ApiError with no usable body/message yields "" (so
-  // `fipFailedDetail` renders just the status), and a raw non-Error throw is
-  // stringified. The "" fallback keeps parseOpenStackError from substituting its
-  // generic default here.
-  if (err instanceof ApiError) return parseOpenStackError(err, "").message;
-  if (err instanceof Error) return err.message;
-  return String(err);
-}
-
 /* --------------------------------- inputs --------------------------------- */
 
 export interface AllocateInput {
@@ -81,7 +61,7 @@ export interface FipReleaseResult {
 export function fipFailedDetail(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409) return "failed — in use";
-    const msg = neutronErrorMessage(err);
+    const msg = parseOpenStackError(err, "").message;
     return `failed — ${err.status}${msg ? " " + msg : ""}`;
   }
   const msg = err instanceof Error ? err.message : String(err);
@@ -129,10 +109,8 @@ export function useFloatingIpActions(): UseFloatingIpActionsResult {
   const allocate = useCallback(
     async (input: AllocateInput): Promise<neutron.FloatingIp> => {
       const { floatingip } = await neutron.createFloatingIp({
-        floatingip: {
-          floating_network_id: input.floatingNetworkId,
-          ...(input.description ? { description: input.description } : {}),
-        },
+        floating_network_id: input.floatingNetworkId,
+        ...(input.description ? { description: input.description } : {}),
       });
       invalidate();
       return floatingip;

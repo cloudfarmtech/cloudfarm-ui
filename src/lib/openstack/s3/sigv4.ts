@@ -46,6 +46,11 @@ export const S3_SERVICE = "s3";
  */
 export const MAX_PRESIGN_EXPIRY_SECONDS = 604800;
 
+/** The refusal for an expiry outside 1 second to `MAX_PRESIGN_EXPIRY_SECONDS`. */
+const EXPIRY_OUT_OF_RANGE = `A presigned URL must expire between 1 second and ${
+  MAX_PRESIGN_EXPIRY_SECONDS / 86_400
+} days.`;
+
 /** The empty-payload hash, which is every GET's `x-amz-content-sha256`. */
 export const EMPTY_PAYLOAD_SHA256 =
   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -128,8 +133,7 @@ export function encodeS3Path(segments: string[]): string {
  * real separators, while any other reserved character in a segment is encoded.
  */
 export function objectPath(bucket: string, key?: string): string {
-  if (!key) return encodeS3Path([bucket]);
-  return encodeS3Path([bucket, ...key.split("/")]);
+  return encodeS3Path(key ? [bucket, ...key.split("/")] : [bucket]);
 }
 
 /** `{ amzDate, dateStamp }` in the two formats SigV4 wants. */
@@ -151,6 +155,10 @@ export function canonicalQueryString(params: Record<string, string>): string {
     .sort()
     .map((k) => `${rfc3986(k)}=${rfc3986(params[k])}`)
     .join("&");
+}
+
+function credentialScope(dateStamp: string, region: string, service: string): string {
+  return `${dateStamp}/${region}/${service}/aws4_request`;
 }
 
 /* -------------------------------- signing ---------------------------------- */
@@ -199,7 +207,7 @@ export async function calculateSignature({
     .sort();
   const signedHeaderList = names.join(";");
   const canonicalHeaders = names
-    .map((n) => `${n}:${String(signedHeaders[n] ?? signedHeaders[n.toLowerCase()]).trim()}\n`)
+    .map((n) => `${n}:${String(signedHeaders[n]).trim()}\n`)
     .join("");
 
   const canonicalRequest = [
@@ -211,11 +219,11 @@ export async function calculateSignature({
     payloadHash,
   ].join("\n");
 
-  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+  const scope = credentialScope(dateStamp, region, service);
   const stringToSign = [
     "AWS4-HMAC-SHA256",
     amzDate,
-    credentialScope,
+    scope,
     await sha256Hex(canonicalRequest),
   ].join("\n");
 
@@ -228,7 +236,7 @@ export async function calculateSignature({
   return {
     signature: toHex(await hmac(key, stringToSign)),
     signedHeaderList,
-    credentialScope,
+    credentialScope: scope,
   };
 }
 
@@ -268,7 +276,7 @@ export async function signRequest({
 
   // Re-canonicalise whatever the caller passed, so the signature is computed
   // over the sorted form regardless of how the query was assembled.
-  const params = Object.fromEntries(new URLSearchParams(query).entries());
+  const params = Object.fromEntries(new URLSearchParams(query));
   const canonicalQuery = canonicalQueryString(params);
 
   const signedHeaders = {
@@ -334,20 +342,16 @@ export async function presignGetUrl({
   region = S3_SIGNING_REGION,
   now = new Date(),
 }: PresignGetUrlInput): Promise<string> {
-  if (!Number.isInteger(expiresIn) || expiresIn < 1) {
-    throw new Error("A share link needs an expiry of at least one second.");
-  }
-  if (expiresIn > MAX_PRESIGN_EXPIRY_SECONDS) {
-    throw new Error("A share link can last at most 7 days.");
+  if (!Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > MAX_PRESIGN_EXPIRY_SECONDS) {
+    throw new Error(EXPIRY_OUT_OF_RANGE);
   }
 
   const { amzDate, dateStamp } = amzDates(now);
   const host = new URL(origin).host;
-  const credentialScope = `${dateStamp}/${region}/${S3_SERVICE}/aws4_request`;
 
   const params: Record<string, string> = {
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
-    "X-Amz-Credential": `${credentials.accessKey}/${credentialScope}`,
+    "X-Amz-Credential": `${credentials.accessKey}/${credentialScope(dateStamp, region, S3_SERVICE)}`,
     "X-Amz-Date": amzDate,
     "X-Amz-Expires": String(expiresIn),
     "X-Amz-SignedHeaders": "host",
@@ -361,10 +365,11 @@ export async function presignGetUrl({
   }
 
   const path = objectPath(bucket, key);
+  const query = canonicalQueryString(params);
   const { signature } = await calculateSignature({
     method: "GET",
     canonicalUri: path,
-    canonicalQuery: canonicalQueryString(params),
+    canonicalQuery: query,
     signedHeaders: { host },
     // Query auth signs no body at all.
     payloadHash: UNSIGNED_PAYLOAD,
@@ -374,5 +379,5 @@ export async function presignGetUrl({
     dateStamp,
   });
 
-  return `${origin}${path}?${canonicalQueryString(params)}&X-Amz-Signature=${signature}`;
+  return `${origin}${path}?${query}&X-Amz-Signature=${signature}`;
 }

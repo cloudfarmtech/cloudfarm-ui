@@ -8,8 +8,9 @@
  * Transport: resource data is read DIRECT from the OpenStack services via the
  * proxy + X-Auth-Token, NOT skyline `/extension/*`:
  *   - cinder GET /volumes/detail            → all volumes (every status)
- *   - nova   GET /servers/detail            → instance NAME JOIN for the
- *                                             "Attached to" column
+ *   - nova   GET /servers                   → instance NAME JOIN for the
+ *                                             "Attached to" column, through the
+ *                                             shared server directory
  *   - cinder GET /snapshots/detail          → has-snapshots flag (drives the
  *                                             revert eligibility / delete reason)
  *
@@ -29,10 +30,14 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import * as cinder from "@/lib/openstack/cinder";
-import * as nova from "@/lib/openstack/nova";
+import {
+  fetchServerDirectory,
+  serverNameMap,
+  type ServerDirectoryScope,
+} from "@/lib/server-directory";
 import { useScope } from "@/hooks/use-overview";
 import { isProgress } from "@/app/[type]/_components/volume-actions";
 import {
@@ -118,25 +123,24 @@ interface VolumesReads {
   withSnaps: Set<string>;
 }
 
-async function fetchVolumesReads(): Promise<VolumesReads> {
+async function fetchVolumesReads(
+  client: QueryClient,
+  scope: ServerDirectoryScope,
+): Promise<VolumesReads> {
   // Volumes are the authoritative read — if it throws, the whole query errors
   // (the list shows its error state). The name-join and snapshot enrichment are
   // best-effort: a failure there degrades honestly (raw id / revert hidden), it
   // never blocks the list.
   const [volsRes, serversRes, snapsRes] = await Promise.allSettled([
     cinder.listVolumes(),
-    nova.listServers(),
+    fetchServerDirectory(client, scope),
     cinder.listSnapshots(),
   ]);
 
   if (volsRes.status === "rejected") throw volsRes.reason;
 
-  const serverNames = new Map<string, string>();
-  if (serversRes.status === "fulfilled") {
-    for (const s of serversRes.value.servers) {
-      if (s.id) serverNames.set(s.id, s.name?.trim() || s.id);
-    }
-  }
+  const serverNames =
+    serversRes.status === "fulfilled" ? serverNameMap(serversRes.value) : new Map<string, string>();
 
   const withSnaps = new Set<string>();
   if (snapsRes.status === "fulfilled") {
@@ -171,10 +175,11 @@ export function anyVolumeTransitioning(volumes: cinder.Volume[] | undefined): bo
  */
 export function useVolumeList(autoRefreshMs: number | null = null): UseVolumeListResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: qk.volumes.list(projectId, region),
-    queryFn: fetchVolumesReads,
+    queryFn: () => fetchVolumesReads(queryClient, { projectId, region }),
     enabled: projectId != null,
     refetchOnMount: "always",
     refetchInterval: transitionRefetch(

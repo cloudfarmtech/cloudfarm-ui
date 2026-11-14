@@ -245,10 +245,12 @@ describe("presignGetUrl", () => {
     // would surface a fault with nothing in it. Refuse locally instead.
     await expect(
       presignGetUrl({ ...base, expiresIn: MAX_PRESIGN_EXPIRY_SECONDS + 1 }),
-    ).rejects.toThrow(/7 days/i);
+    ).rejects.toThrow("A presigned URL must expire between 1 second and 7 days.");
   });
 
   it("refuses a non-positive expiry", async () => {
-    await expect(presignGetUrl({ ...base, expiresIn: 0 })).rejects.toThrow(/expiry/i);
+    await expect(presignGetUrl({ ...base, expiresIn: 0 })).rejects.toThrow(
+      "A presigned URL must expire between 1 second and 7 days.",
+    );
   });
 });

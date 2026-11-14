@@ -33,13 +33,14 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api";
 import type { PanelState } from "@/lib/async-state";
 import * as neutron from "@/lib/openstack/neutron";
 import * as nova from "@/lib/openstack/nova";
 import { useScope } from "@/hooks/use-overview";
+import { fetchServerDirectory } from "@/lib/server-directory";
 import { qk, STALE } from "@/lib/query-keys";
 import {
   buildTakenFixedIpsByPort,
@@ -261,7 +262,7 @@ export interface UseFipForwardingCandidatesResult {
  *   - neutron GET /v2.0/networks   → the network name in each option's title
  *   - neutron GET /v2.0/floatingips→ one read answers "already bound" for every
  *       candidate; per-port it would be an N+1
- *   - nova    GET /servers/detail  → the instance name in each option's title
+ *   - nova    GET /servers         → the instance name in each option's title
  *
  * Every read is best-effort: a failed join degrades a NAME (an id shows instead),
  * while a failed `/ports` leaves nothing to pick and surfaces as the picker's own
@@ -274,6 +275,7 @@ export function useFipForwardingCandidates(
   enabled: boolean,
 ): UseFipForwardingCandidatesResult {
   const { projectId, region } = useScope();
+  const queryClient = useQueryClient();
   const on = enabled && projectId != null && Boolean(externalNetworkId);
 
   const query = useQuery({
@@ -286,7 +288,7 @@ export function useFipForwardingCandidates(
         neutron.listRouters().catch(() => ({ routers: [] })),
         neutron.listNetworks().catch(() => ({ networks: [] })),
         neutron.listFloatingIps().catch(() => ({ floatingips: [] })),
-        nova.listServers().catch(() => ({ servers: [] })),
+        fetchServerDirectory(queryClient, { projectId, region }).catch(() => ({ servers: [] })),
       ]);
       return {
         ports: ports.ports,

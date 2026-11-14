@@ -11,7 +11,6 @@ vi.mock("@/lib/openstack/cinder", async (orig) => ({
   addMetadataItem: vi.fn(),
   updateMetadataItem: vi.fn(),
   removeMetadataItem: vi.fn(),
-  formatCinderError: (e: unknown) => String((e as Error)?.message ?? e),
 }));
 
 function wrapper({ children }: { children: React.ReactNode }) {

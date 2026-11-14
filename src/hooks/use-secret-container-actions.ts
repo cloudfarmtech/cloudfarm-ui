@@ -19,9 +19,10 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { deleteContainer, formatBarbicanError } from "@/lib/openstack/barbican";
+import { deleteContainer } from "@/lib/openstack/barbican";
 import { runConfirmedBulkDelete } from "@/lib/notifications";
 import { qk } from "@/lib/query-keys";
+import { formatServiceError } from "@/lib/openstack/errors";
 
 /** The id to call with, plus the label to name it by in the toast. They differ
  *  for a nameless container, which is why this is a pair. */
@@ -50,7 +51,7 @@ export function useSecretContainerActions(): UseSecretContainerActionsResult {
         label: (t) => t.label,
         deleteOne: (t) => deleteContainer(t.id),
         // Verbatim Barbican message, e.g. "Secrets container not found."
-        fault: formatBarbicanError,
+        fault: formatServiceError,
         plural: "secret containers",
         describe: (n) =>
           n === 1 ? "Removing the secret container…" : `Removing ${n} secret containers…`,

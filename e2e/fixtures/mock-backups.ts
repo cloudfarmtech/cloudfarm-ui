@@ -15,7 +15,7 @@
  *   POST   /cinder/v3/backups/{id}/restore    restore → new {name} | existing {volume_id}
  *   GET    /cinder/v3/volumes/detail          source-volume name JOIN + Create/Restore pickers
  *   GET    /cinder/v3/volumes/{id}            restore-target poll (restoring→available)
- *   GET    /nova/v2.1/servers (+detail)       in-use volume's attached-server name
+ *   GET    /nova/v2.1/servers                 in-use volume's attached-server name
  *
  * The handler records every write so specs can assert the exact POST/PUT/DELETE
  * fan-out and bodies (force/incremental flags, the restore inner body, per-id
@@ -33,7 +33,7 @@ const REGION = "eu1";
 
 /**
  * The Cinder dependent-backups 400 message — surfaced VERBATIM by the delete flow
- * (formatCinderError appends "(HTTP 400)"). Exported so the spec asserts the exact
+ * (formatServiceError appends "(HTTP 400)"). Exported so the spec asserts the exact
  * wording without duplicating the literal.
  */
 export const DEPENDENT_400_MESSAGE =
@@ -415,7 +415,7 @@ export async function installBackupsMock(
 
     /* -------------------------------- NOVA -------------------------------- */
     // Attached-server name resolution (best-effort) — return the seeded servers.
-    if (path.includes("/nova/") && method === "GET" && /\/servers(\/detail)?$/.test(path)) {
+    if (path.includes("/nova/") && method === "GET" && /\/servers$/.test(path)) {
       return json(route, { servers: ctx.servers });
     }
 

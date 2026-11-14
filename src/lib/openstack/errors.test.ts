@@ -17,7 +17,7 @@
 import { describe, it, expect } from "vitest";
 
 import { ApiError } from "@/lib/api";
-import { parseOpenStackError, formatFault } from "./errors";
+import { parseOpenStackError, formatFault, formatServiceError, serviceErrorMessage } from "./errors";
 
 const apiErr = (status: number, body?: string, message = `Request failed (${status}).`) =>
   new ApiError(message, status, "unknown", body);
@@ -112,6 +112,16 @@ describe("parseOpenStackError — Magnum Pecan/WSME errors array", () => {
     expect(f.faultClass).toBe("server");
   });
 
+  it("falls through when the first entry is null, not an object", () => {
+    const f = parseOpenStackError(apiErr(500, JSON.stringify({ errors: [null] })));
+    expect(f).toEqual({ message: "Request failed (500)." });
+  });
+
+  it("falls through when the first entry is a bare string", () => {
+    const f = parseOpenStackError(apiErr(400, JSON.stringify({ errors: ["text"] })));
+    expect(f).toEqual({ message: "Request failed (400)." });
+  });
+
   it("falls back to the HTTP status when the entry omits a numeric `status`", () => {
     const body = JSON.stringify({ errors: [{ code: "client", title: "Bad request" }] });
     expect(parseOpenStackError(apiErr(400, body)).code).toBe(400);
@@ -146,6 +156,43 @@ describe("parseOpenStackError — Keystone/generic error", () => {
 });
 
 /* ----------------------- Glance / Swift — non-JSON ------------------------ */
+
+describe("parseOpenStackError — this console's own flat { error } envelope", () => {
+  it("reads a top-level string `error` with the HTTP status as its code", () => {
+    const f = parseOpenStackError(apiErr(502, JSON.stringify({ error: "Couldn’t reach the cloud backend." })));
+    expect(f).toEqual({ message: "Couldn’t reach the cloud backend.", code: 502 });
+  });
+
+  it("ignores a blank string `error`", () => {
+    expect(parseOpenStackError(apiErr(500, JSON.stringify({ error: "  " }))).message).toBe(
+      "Request failed (500).",
+    );
+  });
+
+  it("still reads the object form `{ error: { message } }`", () => {
+    const body = JSON.stringify({ error: { message: "Nested wins.", code: 409 } });
+    expect(parseOpenStackError(apiErr(409, body))).toMatchObject({ message: "Nested wins.", code: 409 });
+  });
+});
+
+describe("parseOpenStackError — Glance flat { message } envelope", () => {
+  it("reads a top-level string `message` with the HTTP status as its code", () => {
+    expect(parseOpenStackError(apiErr(403, JSON.stringify({ message: "Image is protected." })))).toEqual({
+      message: "Image is protected.",
+      code: 403,
+    });
+  });
+
+  it("lets a nested envelope win over a top-level `message`", () => {
+    const body = JSON.stringify({ message: "outer", badRequest: { message: "inner", code: 400 } });
+    expect(parseOpenStackError(apiErr(400, body)).message).toBe("inner");
+  });
+
+  it("ignores a blank or non-string `message`", () => {
+    expect(parseOpenStackError(apiErr(500, JSON.stringify({ message: "  " }))).message).toBe("Request failed (500).");
+    expect(parseOpenStackError(apiErr(500, JSON.stringify({ message: 42 }))).message).toBe("Request failed (500).");
+  });
+});
 
 describe("parseOpenStackError — non-JSON bodies degrade gracefully", () => {
   it("strips HTML from a Glance/webob error page", () => {
@@ -309,5 +356,75 @@ describe("formatFault", () => {
 
   it("returns the bare message when no code is present", () => {
     expect(formatFault({ message: "Request failed (500)." })).toBe("Request failed (500).");
+  });
+
+  // A network failure is an ApiError with status 0 — there is no HTTP code to show.
+  it("never prints a code of 0", () => {
+    expect(formatFault({ message: "The service is temporarily unavailable.", code: 0 })).toBe(
+      "The service is temporarily unavailable.",
+    );
+  });
+
+  it("does not repeat a status a webob page's text already opens with", () => {
+    expect(formatFault({ message: "409 Conflict Image is in use.", code: 409 })).toBe("409 Conflict Image is in use.");
+    // Only the same code at the very start counts.
+    expect(formatFault({ message: "Quota 409 reached.", code: 409 })).toBe("Quota 409 reached. (HTTP 409)");
+    expect(formatFault({ message: "4090 objects", code: 409 })).toBe("4090 objects (HTTP 409)");
+  });
+
+  it("does not repeat the code the generic sentence already carries", () => {
+    expect(formatFault({ message: "Request failed (409).", code: 409 })).toBe("Request failed (409).");
+  });
+});
+
+/* ---------------------------- formatServiceError --------------------------- */
+
+describe("formatServiceError", () => {
+  it("renders the parsed message with the body's code", () => {
+    const body = JSON.stringify({ conflictingRequest: { message: "Key pair 'k' already exists.", code: 409 } });
+    expect(formatServiceError(apiErr(409, body))).toBe("Key pair 'k' already exists. (HTTP 409)");
+  });
+
+  it("uses the HTTP status when the body carries no code", () => {
+    expect(formatServiceError(apiErr(409, "<html><body>Image is in use.</body></html>"))).toBe(
+      "Image is in use. (HTTP 409)",
+    );
+  });
+
+  it("does not double the code on a bodiless ApiError", () => {
+    expect(formatServiceError(apiErr(409))).toBe("Request failed (409).");
+  });
+
+  it("leaves the code off a network failure", () => {
+    const err = new ApiError("The service is temporarily unavailable.", 0, "unavailable");
+    expect(formatServiceError(err)).toBe("The service is temporarily unavailable.");
+  });
+
+  it("shows the code for a Barbican flat envelope", () => {
+    const body = JSON.stringify({ code: 404, title: "Not Found", description: "Secret not found." });
+    expect(formatServiceError(apiErr(404, body))).toBe("Secret not found. (HTTP 404)");
+  });
+
+  it("passes a plain Error through with no code", () => {
+    expect(formatServiceError(new Error("network down"))).toBe("network down");
+  });
+
+  it("uses the caller's fallback for a throw carrying nothing usable", () => {
+    expect(formatServiceError(apiErr(500, undefined, ""), "Could not delete.")).toBe(
+      "Could not delete. (HTTP 500)",
+    );
+    expect(formatServiceError(undefined, "Could not delete.")).toBe("Could not delete.");
+  });
+});
+
+describe("serviceErrorMessage", () => {
+  it("carries the HTTP status as the code when the body has none", () => {
+    expect(serviceErrorMessage(apiErr(500, "plain text fault"))).toEqual({ message: "plain text fault", code: 500 });
+  });
+
+  it("gives a non-Error throw the generic sentence, as a toast does", () => {
+    expect(serviceErrorMessage("just a string")).toEqual({
+      message: "We couldn't complete that request. Please try again.",
+    });
   });
 });
