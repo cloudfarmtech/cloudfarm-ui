@@ -120,7 +120,6 @@ export function S3AccessDialog({
               {
                 label: "List this bucket",
                 value: `aws s3 ls s3://${bucket.name} --endpoint-url ${endpoint}`,
-                copyLabel: "Copy command",
               },
             ]
           : undefined

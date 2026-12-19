@@ -280,11 +280,11 @@ test.describe("guards", () => {
 
     const hint = dlg.getByText("Enter a name for the secret container");
     await expect(hint).toBeVisible();
-    // Under the field, and wired to it — the control points at the hint.
-    const describedBy = await name
-      .locator("xpath=ancestor::*[@aria-describedby][1]")
-      .getAttribute("aria-describedby");
-    expect(describedBy).toBe(await hint.getAttribute("id"));
+    // Under the field, and wired to it — the focused control itself names the
+    // hint, so a screen reader announces it.
+    const describedBy = (await name.getAttribute("aria-describedby")) ?? "";
+    expect(describedBy.split(/\s+/)).toContain(await hint.getAttribute("id"));
+    await expect(name).toHaveAccessibleDescription(/Enter a name for the secret container/);
 
     // Said once: the submit is held without repeating the sentence.
     await expect(dlg.getByRole("button", { name: "Create" })).toBeDisabled();

@@ -196,7 +196,8 @@ test.describe("Databases create — network preconditions (mock)", () => {
   test("a project with no networks gets its own message and destination", async ({ page }) => {
     await gotoCreate(page, { networks: [], routedNetworkIds: [] });
     await expect(page.getByText("This project has no networks")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Create a network" })).toBeVisible();
+    // Networks are created from a dialog on the list; there is no /networks/new.
+    await expect(page.getByRole("link", { name: "Open Networks" })).toHaveAttribute("href", "/networks");
     await expect(page.getByText("No network can host a database")).toHaveCount(0);
   });
 });

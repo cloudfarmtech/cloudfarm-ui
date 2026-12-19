@@ -17,10 +17,6 @@
  */
 import type * as React from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
+export { Skeleton as InlineSkeleton } from "@/components/ui/skeleton";
 
 export type InlineSkeletonProps = React.HTMLAttributes<HTMLDivElement>;
-
-export function InlineSkeleton(props: InlineSkeletonProps) {
-  return <Skeleton {...props} />;
-}

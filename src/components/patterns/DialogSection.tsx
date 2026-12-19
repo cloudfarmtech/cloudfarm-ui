@@ -129,6 +129,12 @@ const ICON_CLASS = {
   neutral: styles.iconNeutral,
 } as const;
 
+const NOTE_CLASS: Record<HintTone, string | undefined> = {
+  info: undefined,
+  warning: styles.rowNoteWarning,
+  error: styles.rowNoteError,
+};
+
 export function DialogSection({
   title,
   icon,
@@ -153,71 +159,63 @@ export function DialogSection({
         ) : null}
       </div>
 
-      {items?.length
-        ? items.map((item, i) => (
-            // Names are not unique (Nova allows duplicate instance names), so the
-            // row identity is positional.
-            <div className={styles.row} key={i}>
-              <div className={styles.rowMain}>
-                <DialogIdentity
-                  icon={item.icon}
-                  name={item.name}
-                  href={item.href}
-                  title={item.title}
-                  muted={item.missing}
-                />
-                {item.sub || item.note ? (
-                  <div className={item.icon ? styles.rowSubIndent : undefined}>
-                    {item.sub ? <div className={styles.rowSub}>{item.sub}</div> : null}
-                    {item.note ? (
-                      <div
-                        className={cn(
-                          styles.rowNote,
-                          item.noteTone === "warning" && styles.rowNoteWarning,
-                          item.noteTone === "error" && styles.rowNoteError,
-                        )}
-                      >
-                        {item.note}
-                      </div>
-                    ) : null}
+      {items?.map((item, i) => (
+        // Names are not unique (Nova allows duplicate instance names), so the
+        // row identity is positional.
+        <div className={styles.row} key={i}>
+          <div className={styles.rowMain}>
+            <DialogIdentity
+              icon={item.icon}
+              name={item.name}
+              href={item.href}
+              title={item.title}
+              muted={item.missing}
+            />
+            {item.sub || item.note ? (
+              <div className={item.icon ? styles.rowSubIndent : undefined}>
+                {item.sub ? <div className={styles.rowSub}>{item.sub}</div> : null}
+                {item.note ? (
+                  <div className={cn(styles.rowNote, NOTE_CLASS[item.noteTone ?? "info"])}>
+                    {item.note}
                   </div>
                 ) : null}
               </div>
-              {item.meta != null ? <div className={styles.rowMeta}>{item.meta}</div> : null}
-              {item.action ? (
-                item.action.icon ? (
-                  // Icon-only: the label becomes the accessible name. No
-                  // chevron — that marks a navigation, and this repeats on
-                  // every row as an operation on it.
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={disabled}
-                    aria-label={item.action.label}
-                    title={item.action.label}
-                    onClick={item.action.onClick}
-                  >
-                    {item.action.icon}
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={disabled}
-                    iconRight={<Glyph name="arrowRight" size={13} strokeWidth={1.8} />}
-                    onClick={item.action.onClick}
-                  >
-                    {item.action.label}
-                  </Button>
-                )
-              ) : item.actionFallback ? (
-                <span className={styles.rowActionFallback}>{item.actionFallback}</span>
-              ) : null}
-            </div>
-          ))
-        : null}
+            ) : null}
+          </div>
+          {item.meta != null ? <div className={styles.rowMeta}>{item.meta}</div> : null}
+          {item.action ? (
+            item.action.icon ? (
+              // Icon-only: the label becomes the accessible name. No
+              // chevron — that marks a navigation, and this repeats on
+              // every row as an operation on it.
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                aria-label={item.action.label}
+                title={item.action.label}
+                onClick={item.action.onClick}
+              >
+                {item.action.icon}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                iconRight={<Glyph name="arrowRight" size={13} strokeWidth={1.8} />}
+                onClick={item.action.onClick}
+              >
+                {item.action.label}
+              </Button>
+            )
+          ) : item.actionFallback ? (
+            <span className={styles.rowActionFallback}>{item.actionFallback}</span>
+          ) : null}
+        </div>
+      ))}
 
       {!items?.length && emptyText ? (
         <p className={cn(styles.empty, clear && styles.emptyClear)}>{emptyText}</p>

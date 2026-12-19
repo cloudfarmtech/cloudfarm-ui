@@ -143,7 +143,7 @@ describe("validateSecretCreate", () => {
     expect(v.expirationReason).toBe("Enter a valid date and time");
   });
 
-  test("bit length must be a whole number inside Barbican's SMALLINT bounds", () => {
+  test("bit length must be an integer inside Barbican's SMALLINT bounds", () => {
     expect(validateSecretCreate(form({ bitLength: "" })).bitLengthBad).toBe(false);
     expect(validateSecretCreate(form({ bitLength: "256" })).bitLengthBad).toBe(false);
     expect(validateSecretCreate(form({ bitLength: "0" })).bitLengthBad).toBe(true);

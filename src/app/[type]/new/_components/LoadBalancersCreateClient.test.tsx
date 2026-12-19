@@ -229,9 +229,7 @@ describe("LoadBalancersCreateClient", () => {
   /* ---------------------------------------------------------------------- *
    * Port, delay and timeout are marked on the field at fault.               *
    * ---------------------------------------------------------------------- */
-  // `abc` is not in this list because a `type="number"` input cannot hold it —
-  // the DOM sanitizes it to "", which is the required-field case below.
-  it.each(["0", "-1", "1.5", "65536", "70000"])(
+  it.each(["abc", "0", "-1", "1.5", "65536", "70000"])(
     "marks the listener Port field for %s", (value) => {
       render(<LoadBalancersCreateClient />);
       fillNames();
@@ -253,6 +251,22 @@ describe("LoadBalancersCreateClient", () => {
     await user.click(cta());
 
     expect(wiredError(listenerPortField())).toBe("Port is required");
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+
+  it("marks a non-numeric Connection limit instead of creating the listener unlimited", async () => {
+    const user = userEvent.setup();
+    render(<LoadBalancersCreateClient />);
+    fillNames();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    const limit = screen.getByLabelText(/^Connection limit/);
+    setValue(limit, "abc");
+
+    expect(limit).toHaveValue("abc");
+    expect(wiredError(limit)).toBe("Connection limit must be an integer");
+    expect(cta()).toBeDisabled();
+    await user.click(cta());
     expect(launchMock).not.toHaveBeenCalled();
   });
 

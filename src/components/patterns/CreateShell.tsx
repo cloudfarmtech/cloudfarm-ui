@@ -91,6 +91,8 @@ function SectionCard({
   const collapsible = !!section.collapsible;
   const hasError = !!section.error;
 
+  const body = <div className={styles.body}>{section.body}</div>;
+
   // The header row itself is a mouse-convenience click target only (not
   // exposed as a `button` — the rail already has one real button per section
   // by this same label; a second same-named button here would be a
@@ -98,47 +100,41 @@ function SectionCard({
   // chevron is the one real, keyboard-reachable toggle — its accessible name
   // stays generic ("Collapse section"/"Expand section") rather than repeating
   // the section label, which is already announced by the heading beside it.
-  const header = (
-    <div className={styles.sectionHeader} onClick={collapsible ? onToggle : undefined}>
-      {section.icon ? <span className={styles.sectionIcon}>{section.icon}</span> : null}
-      <span className={styles.sectionLabel}>{section.label}</span>
-      {section.subtitle ? <span className={styles.sectionSubtitle}>{section.subtitle}</span> : null}
-      <span className={styles.headerSpacer} />
-      {hasError ? (
-        <span className={styles.errorIcon}>
-          <Glyph name="alert" size={17} strokeWidth={1.8} />
-        </span>
-      ) : null}
-      {collapsible ? (
-        <button
-          type="button"
-          className={isOpen ? styles.chevronOpen : styles.chevron}
-          aria-label={isOpen ? "Collapse section" : "Expand section"}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle();
-          }}
-        >
-          <Glyph name="chevronDown" size={18} strokeWidth={2} />
-        </button>
-      ) : null}
-    </div>
-  );
-
   return (
     <section
       id={"grp-" + section.id}
       className={hasError ? styles.sectionCardError : styles.sectionCard}
     >
-      {header}
+      <div className={styles.sectionHeader} onClick={collapsible ? onToggle : undefined}>
+        {section.icon ? <span className={styles.sectionIcon}>{section.icon}</span> : null}
+        <span className={styles.sectionLabel}>{section.label}</span>
+        {section.subtitle ? <span className={styles.sectionSubtitle}>{section.subtitle}</span> : null}
+        <span className={styles.headerSpacer} />
+        {hasError ? (
+          <span className={styles.errorIcon}>
+            <Glyph name="alert" size={17} strokeWidth={1.8} />
+          </span>
+        ) : null}
+        {collapsible ? (
+          <button
+            type="button"
+            className={isOpen ? styles.chevronOpen : styles.chevron}
+            aria-label={isOpen ? "Collapse section" : "Expand section"}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+          >
+            <Glyph name="chevronDown" size={18} strokeWidth={2} />
+          </button>
+        ) : null}
+      </div>
       {collapsible ? (
         <div className={isOpen ? styles.bodyWrapOpen : styles.bodyWrap}>
-          <div className={styles.bodyClip}>
-            <div className={styles.body}>{section.body}</div>
-          </div>
+          <div className={styles.bodyClip}>{body}</div>
         </div>
       ) : (
-        <div className={styles.body}>{section.body}</div>
+        body
       )}
     </section>
   );
@@ -158,7 +154,7 @@ export function CreateShell({
   ctaLabel,
   onSubmit,
 }: CreateShellProps) {
-  const sectionIds = React.useMemo(() => sections.map((s) => s.id), [sections]);
+  const sectionIds = sections.map((s) => s.id);
   const { active, goTo } = useCreateScrollSpy(sectionIds);
 
   // The footer is the tier's ONE aggregate: it states how many sections are
@@ -224,29 +220,24 @@ export function CreateShell({
     if (!submitAttempted.current) return;
     if (!ctaDisabled || !ctaReason) return;
     submitAttempted.current = false;
-    const active = document.activeElement;
-    // Browsers blur an element the moment it becomes `disabled` (active ===
-    // <body>); jsdom leaves it focused (active === the button). Anything else
+    const focused = document.activeElement;
+    // Browsers blur an element the moment it becomes `disabled` (focused ===
+    // <body>); jsdom leaves it focused (focused === the button). Anything else
     // means the user has already moved on — leave their focus alone.
-    if (active !== document.body && active !== ctaRef.current) return;
+    if (focused !== document.body && focused !== ctaRef.current) return;
     reasonRef.current?.focus();
   }, [ctaReason, ctaDisabled]);
 
-  const steps = React.useMemo(
-    () =>
-      sections.map((s) => ({
-        id: s.id,
-        label: s.label,
-        description: s.railDescription ?? (s.optional ? "optional" : undefined),
-        status: s.error ? ("warning" as const) : undefined,
-      })),
-    [sections],
-  );
+  const steps = sections.map((s) => ({
+    id: s.id,
+    label: s.label,
+    description: s.railDescription ?? (s.optional ? "optional" : undefined),
+    status: s.error ? ("warning" as const) : undefined,
+  }));
   const railCurrent = Math.max(0, sectionIds.indexOf(active));
 
   const handleRailClick = (i: number) => {
     const section = sections[i];
-    if (!section) return;
     if (section.collapsible) onOpenChange(section.id, true);
     goTo(section.id);
   };
@@ -268,7 +259,7 @@ export function CreateShell({
               <SectionCard
                 key={section.id}
                 section={section}
-                isOpen={section.collapsible ? !!open[section.id] : true}
+                isOpen={!!open[section.id]}
                 onToggle={() => onOpenChange(section.id, !open[section.id])}
               />
             ))}
@@ -294,8 +285,12 @@ export function CreateShell({
             Cancel
           </Link>
           <span className={styles.footerEnd}>
-            {footprint ? <span className={styles.footprint}>{footprint}</span> : null}
-            {footprint ? <span className={styles.divider} /> : null}
+            {footprint ? (
+              <>
+                <span className={styles.footprint}>{footprint}</span>
+                <span className={styles.divider} />
+              </>
+            ) : null}
             <Button
               ref={ctaRef}
               variant="primary"

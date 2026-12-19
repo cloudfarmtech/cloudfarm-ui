@@ -27,7 +27,7 @@ export function BackupStatusCell({ status, failReason }: { status: string; failR
       : isBackupError(status)
         ? "error"
         : "success";
-  const chip = <StatusIndicator kind={kind} label={backupMeta(status).label} size="sm" />;
+  const chip = <StatusIndicator kind={kind} label={backupMeta(status).label} />;
   if (isBackupError(status) && failReason) {
     return (
       <ReasonTooltip reason={`The service reported: ${failReason}`}>

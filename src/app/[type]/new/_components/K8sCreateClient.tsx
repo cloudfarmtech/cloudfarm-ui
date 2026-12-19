@@ -538,7 +538,9 @@ export function K8sCreateClient() {
         </div>
         <div className={styles.col6}>
           {/* The rule enforces a floor and a ceiling, and `error` drives both the message
-              and `aria-invalid` on the input. */}
+              and `aria-invalid` on the input. Every count and size on this screen is
+              `numeric` (text + inputMode), not `type="number"`: the native number input
+              drops `abc` before React sees it, so the rule would only ever see blank. */}
           <FormField
             legacyCreateSpacing
             label={autoscale ? "Desired count" : "Worker count"}
@@ -546,7 +548,7 @@ export function K8sCreateClient() {
             required
             error={fieldErr("nodeCount")}
           >
-            <Input id={nodeCountFieldId} value={nodeCount} type="number" onChange={(e) => setNodeCount(e.target.value)} />
+            <Input id={nodeCountFieldId} value={nodeCount} numeric onChange={(e) => setNodeCount(e.target.value)} />
           </FormField>
         </div>
       </div>
@@ -561,12 +563,12 @@ export function K8sCreateClient() {
           <div className={styles.grid12} style={{ marginTop: 16 }}>
             <div className={styles.col6}>
               <FormField legacyCreateSpacing label="Minimum nodes" htmlFor={minNodesFieldId} error={fieldErr("minNodes")}>
-                <Input id={minNodesFieldId} value={minNodes} type="number" onChange={(e) => setMinNodes(e.target.value)} />
+                <Input id={minNodesFieldId} value={minNodes} numeric onChange={(e) => setMinNodes(e.target.value)} />
               </FormField>
             </div>
             <div className={styles.col6}>
               <FormField legacyCreateSpacing label="Maximum nodes" htmlFor={maxNodesFieldId} error={fieldErr("maxNodes")}>
-                <Input id={maxNodesFieldId} value={maxNodes} type="number" onChange={(e) => setMaxNodes(e.target.value)} />
+                <Input id={maxNodesFieldId} value={maxNodes} numeric onChange={(e) => setMaxNodes(e.target.value)} />
               </FormField>
             </div>
           </div>
@@ -835,7 +837,7 @@ export function K8sCreateClient() {
               <div className={styles.grid12} style={{ marginTop: 16 }}>
                 <div className={styles.col6}>
                   <FormField legacyCreateSpacing label="etcd volume size (GB)" htmlFor={etcdSizeFieldId} error={fieldErr("etcdSize")}>
-                    <Input id={etcdSizeFieldId} value={etcdSize} type="number" onChange={(e) => setEtcdSize(e.target.value)} />
+                    <Input id={etcdSizeFieldId} value={etcdSize} numeric onChange={(e) => setEtcdSize(e.target.value)} />
                   </FormField>
                 </div>
                 <div className={styles.col6}>
@@ -920,7 +922,7 @@ export function K8sCreateClient() {
             <Input
               id={bootSizeFieldId}
               value={bootSize}
-              type="number"
+              numeric
               onChange={(e) => { setBootSize(e.target.value); setBootSizeTouched(true); }}
             />
           </FormField>

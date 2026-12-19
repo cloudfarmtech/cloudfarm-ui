@@ -168,10 +168,10 @@ function DropdownItem({
 
 export function Dropdown({
   trigger,
-  items = [],
+  items,
   align = "right",
   width = 200,
-  fullWidth = false,
+  fullWidth,
   label = "Actions",
 }: DropdownProps) {
   const [open, setOpen] = React.useState(false);
@@ -183,19 +183,19 @@ export function Dropdown({
   // reasons — see the long comments at each call site below.
   const suppressCloseFocusRef = React.useRef(false);
 
-  /** Focus the trigger — the menu's single focus-return path, used by
-   *  Escape, Tab and item selection alike. `asChild` on `Trigger` puts the
+  /** Focus the trigger synchronously on item selection (Escape and Tab use
+   *  Radix's own close-time restore). `asChild` on `Trigger` puts the
    *  ref directly on the real focusable element for both the default dots
    *  trigger and a consumer's own (a Button, a link); the `querySelector`
    *  fallback covers a consumer who wraps their trigger in something else. */
-  const focusTrigger = React.useCallback(() => {
+  const focusTrigger = () => {
     const el = triggerRef.current;
     if (!el) return;
     const focusable = el.matches('button, [href], [tabindex]')
       ? el
       : el.querySelector<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])');
     (focusable ?? el).focus();
-  }, []);
+  };
 
   // Radix has no scroll listener of its own — floating-ui's `autoUpdate`
   // would silently REPOSITION the menu on scroll rather than closing it,
@@ -205,7 +205,8 @@ export function Dropdown({
   React.useEffect(() => {
     if (!open) return;
     const onScroll = (e: Event) => {
-      if (contentRef.current?.contains(e.target as Node)) return;
+      // A resize event's target is `window`, which `contains` refuses.
+      if (e.target instanceof Node && contentRef.current?.contains(e.target)) return;
       // Nothing was selected on this path, and Radix's own
       // `hasInteractedOutsideRef` isn't set either (a wheel scroll is not a
       // pointerdown or focusin outside the layer), so without this,
@@ -226,36 +227,33 @@ export function Dropdown({
     };
   }, [open]);
 
-  const onItemSelect = React.useCallback(
-    (onClick: (() => void) | undefined) => () => {
-      // Return focus to the trigger BEFORE running the item's handler.
-      //
-      // This is what makes a row-kebab action keyboard-survivable, and the
-      // order is the whole point. Radix's own default `onCloseAutoFocus`
-      // also restores focus to the trigger — but it fires on CLOSE, after
-      // `onSelect` has already run, which is too late: if the handler opens
-      // a dialog synchronously (a setState scheduling it), that dialog reads
-      // `document.activeElement` DURING ITS OWN RENDER to decide what to
-      // restore focus to on close. If Radix's async restore hasn't happened
-      // yet, the dialog captures a return target that's about to be
-      // unmounted (the menu item), and closing the dialog drops the user at
-      // <body> — the same failure `dialog.tsx`/`popover.tsx` guard against for
-      // Radix's FocusScope re-capture, in a different shape here.
-      //
-      // So focus is moved here — synchronously, on a trigger that is still
-      // mounted — before the handler runs. `suppressCloseFocusRef` then
-      // tells `onCloseAutoFocus` (below) to stand down: Radix's own restore
-      // would fire AFTER the handler, and by then a dialog may have already
-      // taken focus deliberately. Re-focusing the trigger at that point
-      // would yank focus back out of it.
-      //
-      // Pinned in `dropdown.focus.test.tsx`.
-      suppressCloseFocusRef.current = true;
-      focusTrigger();
-      onClick?.();
-    },
-    [focusTrigger],
-  );
+  const selectItem = (onClick: (() => void) | undefined) => {
+    // Return focus to the trigger BEFORE running the item's handler.
+    //
+    // This is what makes a row-kebab action keyboard-survivable, and the
+    // order is the whole point. Radix's own default `onCloseAutoFocus`
+    // also restores focus to the trigger — but it fires on CLOSE, after
+    // `onSelect` has already run, which is too late: if the handler opens
+    // a dialog synchronously (a setState scheduling it), that dialog reads
+    // `document.activeElement` DURING ITS OWN RENDER to decide what to
+    // restore focus to on close. If Radix's async restore hasn't happened
+    // yet, the dialog captures a return target that's about to be
+    // unmounted (the menu item), and closing the dialog drops the user at
+    // <body> — the same failure `dialog.tsx`/`popover.tsx` guard against for
+    // Radix's FocusScope re-capture, in a different shape here.
+    //
+    // So focus is moved here — synchronously, on a trigger that is still
+    // mounted — before the handler runs. `suppressCloseFocusRef` then
+    // tells `onCloseAutoFocus` (below) to stand down: Radix's own restore
+    // would fire AFTER the handler, and by then a dialog may have already
+    // taken focus deliberately. Re-focusing the trigger at that point
+    // would yank focus back out of it.
+    //
+    // Pinned in `dropdown.focus.test.tsx`.
+    suppressCloseFocusRef.current = true;
+    focusTrigger();
+    onClick?.();
+  };
 
   return (
     <DropdownMenuPrimitive.Root open={open} onOpenChange={setOpen} modal={false}>
@@ -289,7 +287,7 @@ export function Dropdown({
             (first ?? contentRef.current)?.focus();
           }}
           onCloseAutoFocus={(e) => {
-            // Suppress on item selection (see `onItemSelect` above) and on
+            // Suppress on item selection (see `selectItem` above) and on
             // scroll/resize dismissal (see the scroll effect above) — both
             // set `suppressCloseFocusRef`. Escape, Tab and outside-click all
             // fall through to Radix's own restore, which already
@@ -321,7 +319,7 @@ export function Dropdown({
           }}
         >
           {items.map((item, i) =>
-            item && item.divider ? (
+            item.divider ? (
               <DropdownMenuPrimitive.Separator
                 key={i}
                 style={{
@@ -332,7 +330,7 @@ export function Dropdown({
                 }}
               />
             ) : (
-              <DropdownItem key={i} item={item} onSelect={onItemSelect(item.onClick)} />
+              <DropdownItem key={i} item={item} onSelect={() => selectItem(item.onClick)} />
             ),
           )}
         </DropdownMenuContent>

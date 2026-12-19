@@ -34,7 +34,6 @@ import {
   type FormDialogGroup,
 } from "@/components/patterns/FormDialog";
 import type { DialogRoleSize } from "@/components/patterns/DialogShell";
-import { focusAsDialog } from "@/components/patterns/dialog-focus";
 import { VERBS, type Verb } from "@/lib/notifications";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -804,15 +803,12 @@ export function ParamDialog({
   // so a sighted keyboard user lands where the message is instead of having to
   // go find it. `role="alert"` on the message itself (FormDialog's `Field`)
   // covers the screen-reader announcement independently of where focus goes.
-  //
-  // Sent as the DIALOG (`focusAsDialog`), not as the operator: for a `flavor`
-  // field that id belongs to a `ChoiceList`'s `Combobox` input, whose plain
-  // `.focus()` opens the option panel straight over the error message that
-  // moving focus here is meant to reveal.
+  // For a `flavor` field that id is a `ChoiceList`'s `Combobox` input, which
+  // stays closed on focus, so the error message stays in view.
   React.useEffect(() => {
     const key = Object.keys(fieldErrors)[0];
     if (!key) return;
-    focusAsDialog(document.getElementById(`dlg-${key}`));
+    document.getElementById(`dlg-${key}`)?.focus();
   }, [fieldErrors]);
 
   // Block submit while a VISIBLE live picker is loading / errored / (required &)

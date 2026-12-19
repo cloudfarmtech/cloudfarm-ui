@@ -13,7 +13,7 @@
  * supplies the icon set; restyles land in the CSS.
  */
 
-import * as React from "react";
+import type { CSSProperties } from "react";
 import { Toaster as SonnerToaster, toast } from "sonner";
 
 export { toast };
@@ -85,7 +85,7 @@ export function Toaster() {
         loading: LoadingIcon,
       }}
       toastOptions={{ duration: 4500 }}
-      style={{ "--width": "360px" } as React.CSSProperties}
+      style={{ "--width": "360px" } as CSSProperties}
     />
   );
 }

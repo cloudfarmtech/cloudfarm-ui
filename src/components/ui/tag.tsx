@@ -3,14 +3,11 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Glyph } from "@/components/icons";
 
-// Bordered chip for technologies, regions, filters (props: dot, active, onRemove).
+// Bordered chip for technologies, regions, filters.
 // Lower-key than Badge: hairline border, sentence-case.
 //
-// `onRemove` renders the removable-chip ✕ affordance: padding tightens to
-// 4px 6px 4px 11px (from the read-only 5px 12px) to make room for the trailing
-// remove button. This is the single removable-chip shape — filter-bar active-filter
-// tokens, the K8s CIDR allowlist and the create-form chip lists all use it
-// instead of drawing their own ✕ button.
+// This is the single removable-chip shape: every removable chip uses `onRemove`
+// instead of drawing its own ✕ button.
 export interface TagProps extends React.HTMLAttributes<HTMLSpanElement> {
   /** Show a leading status dot. */
   dot?: boolean;
@@ -24,8 +21,8 @@ export interface TagProps extends React.HTMLAttributes<HTMLSpanElement> {
 
 /**
  * A read-only wrapped row of `Tag` chips — what a review step prints for a tag
- * set. It replaces `tags.join(", ")`, which re-encodes a set the editor has just
- * decoded and goes wrong the moment a tag contains a space or a comma.
+ * set. Each tag is its own chip, so a tag that contains a space or a comma
+ * stays unambiguous.
  */
 export function TagList({ tags, className }: { tags: string[]; className?: string }) {
   return (
@@ -38,14 +35,15 @@ export function TagList({ tags, className }: { tags: string[]; className?: strin
 }
 
 export function Tag({
-  dot = false,
-  active = false,
+  dot,
+  active,
   onRemove,
   removeLabel,
   className,
   children,
   ...props
 }: TagProps) {
+  const label = removeLabel || "Remove";
   return (
     <span
       className={cn(
@@ -69,8 +67,8 @@ export function Tag({
         <button
           type="button"
           onClick={onRemove}
-          title={removeLabel || "Remove"}
-          aria-label={removeLabel || "Remove"}
+          title={label}
+          aria-label={label}
           className="inline-flex items-center justify-center rounded-full border-none bg-transparent p-0.5 text-[var(--text-muted)] cursor-pointer"
         >
           <Glyph name="close" size={12} strokeWidth={1.9} />

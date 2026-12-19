@@ -197,11 +197,11 @@ function CreateDatabaseConfigurationDialogBody({
           value={versionId}
           disabled={!datastore}
           onChange={(e) => setVersionId(e.target.value)}
+          // "Select a version", not "Select a datastore first": the field is
+          // already disabled, which is what says it is waiting, and every unfilled
+          // picker carries the same "Select a <thing>" placeholder.
+          placeholder="Select a version"
         >
-          {/* "Select a version", not "Select a datastore first": the field is
-              already disabled, which is what says it is waiting, and every unfilled
-              picker carries the same "Select a <thing>" placeholder. */}
-          {!versionId ? <option value="">Select a version</option> : null}
           {versions.map((ver) => <option key={ver.id} value={ver.id}>{ver.name}</option>)}
         </Select>
       ),

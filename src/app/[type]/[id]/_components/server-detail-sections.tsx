@@ -901,7 +901,7 @@ function SnapshotStatusPill({ status, imageStatus }: { status: CompoundStatusKey
   // volumeStatusLabel. The `unknown` bucket shows the raw Glance status
   // verbatim, never the synthesized word "Unknown" (same helper, same rule).
   const meta = compoundStatusMeta({ compoundStatus: status, imageStatus });
-  return <StatusIndicator kind={meta.kind} label={meta.label} size="sm" />;
+  return <StatusIndicator kind={meta.kind} label={meta.label} />;
 }
 
 function SnapshotsSection({
@@ -1059,20 +1059,20 @@ function ActionLogSection({ view }: { view: ServerDetailView }) {
 }
 
 /**
- * Skeleton-only column geometry — key + preset only, mirroring each section's
- * REAL `SubColumn[]` (defined above, inside each section function so its
- * cells can close over section-local callbacks) so ServerDetailClient's
- * generic per-section `SectionState` wrapper can size a table-shaped loading
- * skeleton without duplicating any render logic. Any drift between one of
- * these and its section's real columns only affects the loading placeholder's
- * shape, never a rendered value.
+ * Skeleton-only column geometry — key, preset and any sizing override (share,
+ * floor), mirroring each section's REAL `SubColumn[]` (defined above, inside
+ * each section function so its cells can close over section-local callbacks)
+ * so ServerDetailClient's generic per-section `SectionState` wrapper can size a
+ * table-shaped loading skeleton without duplicating any render logic. Any drift
+ * between one of these and its section's real columns only affects the loading
+ * placeholder's shape, never a rendered value.
  */
 export const NETWORKS_SKELETON_COLUMNS: ColumnLike[] = [
-  { key: "port", preset: "primaryName" },
+  { key: "port", preset: "primaryName", share: 1.3 },
   { key: "fixed", preset: "ip" },
   { key: "subnet", preset: "text" },
   { key: "cidr", preset: "cidr" },
-  { key: "floatingIp", preset: "ip" },
+  { key: "floatingIp", preset: "ip", minWidth: 150, share: 1.5 },
   { key: "network", preset: "text" },
   { key: "mac", preset: "text" },
 ];

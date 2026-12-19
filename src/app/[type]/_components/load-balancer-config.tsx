@@ -52,11 +52,9 @@ export function lbOperatingLabel(status: string): string {
   return LB_OPERATING_STATUS[status]?.label ?? status;
 }
 
-/** `size` defaults to the list/tree's "sm" — the detail header's StatusPair
- *  passes "md" (the DS step every detail-header status chip renders at). */
-export function OperatingStatusCell({ status, size = "sm" }: { status: string; size?: "sm" | "md" }) {
+export function OperatingStatusCell({ status }: { status: string }) {
   const present = LB_OPERATING_STATUS[status] ?? { kind: "neutral" as const, label: status };
-  return <StatusIndicator kind={present.kind} label={present.label} size={size} />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
 /**
@@ -77,22 +75,17 @@ export function lbProvisioningLabel(status: string): string {
 }
 
 /**
- * `size` defaults to the list/tree's "sm" — the detail header's StatusPair
- * passes "md" (the DS step every detail-header status chip renders at).
- *
  * The chip says exactly what Octavia says. A transition that has run a long
  * time is still that transition: the product never times one client-side and
  * never restyles or annotates a status because a clock ran out.
  */
 export function ProvisioningStatusCell({
   status,
-  size = "sm",
 }: {
   status: string;
-  size?: "sm" | "md";
 }) {
   const present = LB_PROVISIONING_STATUS[status] ?? { kind: "neutral" as const, label: status };
-  return <StatusIndicator kind={present.kind} label={present.label} size={size} />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
 const PENDING_PROVISIONING = new Set(["PENDING_CREATE", "PENDING_UPDATE", "PENDING_DELETE"]);

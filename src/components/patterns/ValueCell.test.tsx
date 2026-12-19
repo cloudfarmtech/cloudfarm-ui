@@ -253,3 +253,20 @@ describe("MidClip boundary space", () => {
     expect(view.container.textContent).toBe("Attach volume");
   });
 });
+
+describe("copy affordance — only for a value that has text to copy", () => {
+  it("copies a string or number value", () => {
+    render(<ValueMono value="abc-123" copyable copyLabel="Copy id" />);
+    expect(screen.getByRole("button", { name: "Copy id" })).toBeInTheDocument();
+    render(<ValueText value={42} copyable copyLabel="Copy count" />);
+    expect(screen.getByRole("button", { name: "Copy count" })).toBeInTheDocument();
+  });
+
+  it("renders an element value without a copy button, never copying '[object Object]'", () => {
+    render(<ValueMono value={<b>abc</b>} copyable copyLabel="Copy mono" />);
+    render(<ValueText value={<i>name</i>} copyable copyLabel="Copy text" />);
+    expect(screen.getByText("abc")).toBeInTheDocument();
+    expect(screen.getByText("name")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copy (mono|text)/ })).toBeNull();
+  });
+});

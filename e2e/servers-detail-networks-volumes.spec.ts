@@ -381,6 +381,8 @@ test.describe("Instance detail — attach volume has no Device field (mock)", ()
 
 test.describe("Instance detail — header ID copy (mock)", () => {
   test("copying swaps to a checkmark with NO 'Copied' pill", async ({ page }) => {
+    // The checkmark follows a write that landed, so the clipboard must accept it.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await gotoDetail(page);
     await expect(heading(page)).toBeVisible();
 

@@ -70,7 +70,7 @@ export function ClusterStatusCell({ status, health }: { status: string; health?:
   // and Health section take their wording from `HEALTH_MAP` in
   // `k8s-detail-view.ts`.
   const note = p.kind === "success" && health && health !== "HEALTHY" ? "Unhealthy" : undefined;
-  return <StatusIndicator kind={note ? "warning" : p.kind} label={p.label} note={note} size="sm" />;
+  return <StatusIndicator kind={note ? "warning" : p.kind} label={p.label} note={note} />;
 }
 
 /* --------------------------------- cells ----------------------------------- */

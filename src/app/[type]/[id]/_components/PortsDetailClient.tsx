@@ -552,7 +552,7 @@ function PortsDetailScreen({
         title={title}
         id={view.id}
         idNoun="port"
-        statusSlot={<PortStatusCell status={view.status} size="md" />}
+        statusSlot={<PortStatusCell status={view.status} />}
         actions={actionBar}
       />
 

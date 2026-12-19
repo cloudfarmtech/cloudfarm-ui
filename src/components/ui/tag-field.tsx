@@ -24,6 +24,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { useLatestRef } from "@/hooks/use-latest-ref";
 import { Tag } from "@/components/ui/tag";
 import { ClipTooltip, useClipped } from "@/components/patterns/clip-tooltip";
 import styles from "./tag-field.module.css";
@@ -134,31 +135,26 @@ export function TagField({
    * component's.
    * ---------------------------------------------------------------------- */
   const [queue, setQueue] = React.useState<string[]>([]);
+  // Read through a ref so the drain runs once per queue change, not per `onAdd`.
+  const onAddRef = useLatestRef(onAdd);
   React.useEffect(() => {
     if (queue.length === 0) return;
-    const [head, ...rest] = queue;
-    onAdd?.(head);
-    setQueue(rest);
-    // `onAdd` is deliberately not a dependency: this must run once per queue
-    // change, and the closure is already the current render's.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue]);
+    onAddRef.current?.(queue[0]);
+    setQueue(queue.slice(1));
+  }, [queue, onAddRef]);
 
   /** The ruleset's verdict on ONE candidate, against the tags it would join. */
-  const ruleError = React.useCallback(
-    (value: string, against: string[]): string | null => {
-      if (against.includes(value)) return `That ${noun} is already in the list.`;
-      if (validate) return validate(value) ?? null;
-      if (rules !== "tag") return null;
-      if (value.length > TAG_MAX_LENGTH) {
-        return `A ${noun} must be 1–${TAG_MAX_LENGTH} characters.`;
-      }
-      // A comma is a COMMIT key here, not a rejection, so it is not checked.
-      if (value.includes("/")) return `A ${noun} can’t contain a slash.`;
-      return null;
-    },
-    [noun, rules, validate],
-  );
+  const ruleError = (value: string, against: string[]): string | null => {
+    if (against.includes(value)) return `That ${noun} is already in the list.`;
+    if (validate) return validate(value) ?? null;
+    if (rules !== "tag") return null;
+    if (value.length > TAG_MAX_LENGTH) {
+      return `A ${noun} must be 1–${TAG_MAX_LENGTH} characters.`;
+    }
+    // A comma is a COMMIT key here, not a rejection, so it is not checked.
+    if (value.includes("/")) return `A ${noun} can’t contain a slash.`;
+    return null;
+  };
 
   /* ------------------------------- the commit ---------------------------- *
    * Validate from the first character. A rejected draft is NEITHER committed
@@ -172,56 +168,45 @@ export function TagField({
    * Blur REFUSES an invalid draft rather than silently committing it. Blur
    * still commits a VALID draft.
    * ---------------------------------------------------------------------- */
-  const commit = React.useCallback(
-    (raw: string) => {
-      const parts = rules === "tag" ? raw.split(",") : [raw];
-      const accepted: string[] = [];
-      let rejectedAt = -1;
-      let message: string | null = null;
+  const commit = (raw: string) => {
+    const parts = rules === "tag" ? raw.split(",") : [raw];
+    const accepted: string[] = [];
+    let rejectedAt = -1;
+    let message: string | null = null;
 
-      for (let i = 0; i < parts.length; i++) {
-        const value = parts[i].trim();
-        // An empty part — a trailing comma, or an all-whitespace draft — is
-        // skipped, not refused. Committing nothing is not an error.
-        if (value === "") continue;
-        if (cap != null && used + accepted.length >= cap) {
-          rejectedAt = i;
-          message = capMessage(cap, noun);
-          break;
-        }
-        const err = ruleError(value, [...tags, ...accepted]);
-        if (err) {
-          rejectedAt = i;
-          message = err;
-          break;
-        }
-        accepted.push(value);
+    for (let i = 0; i < parts.length; i++) {
+      const value = parts[i].trim();
+      // An empty part — a trailing comma, or an all-whitespace draft — is
+      // skipped, not refused. Committing nothing is not an error.
+      if (value === "") continue;
+      const err =
+        cap != null && used + accepted.length >= cap
+          ? capMessage(cap, noun)
+          : ruleError(value, [...tags, ...accepted]);
+      if (err) {
+        rejectedAt = i;
+        message = err;
+        break;
       }
+      accepted.push(value);
+    }
 
-      // The FIRST accepted tag is emitted SYNCHRONOUSLY; only the rest are
-      // queued. The queue exists to serialise MULTIPLE onAdd calls — with one
-      // tag there is nothing to serialise, and deferring it by a tick loses the
-      // draft on the commonest path there is: type a tag, click Save. The blur
-      // that the click itself causes has to have applied the tag before the
-      // submit handler reads the list.
-      if (accepted.length > 0) {
-        onAdd?.(accepted[0]);
-        if (accepted.length > 1) setQueue((q) => [...q, ...accepted.slice(1)]);
-      }
-      setDraft(rejectedAt === -1 ? "" : parts.slice(rejectedAt).join(","));
-      setDraftError(message);
-      return rejectedAt === -1;
-    },
-    [cap, noun, onAdd, rules, ruleError, tags, used],
-  );
+    // The FIRST accepted tag is emitted SYNCHRONOUSLY; only the rest are
+    // queued. The queue exists to serialise MULTIPLE onAdd calls — with one
+    // tag there is nothing to serialise, and deferring it by a tick loses the
+    // draft on the commonest path there is: type a tag, click Save. The blur
+    // that the click itself causes has to have applied the tag before the
+    // submit handler reads the list.
+    if (accepted.length > 0) {
+      onAdd?.(accepted[0]);
+      if (accepted.length > 1) setQueue((q) => [...q, ...accepted.slice(1)]);
+    }
+    setDraft(rejectedAt === -1 ? "" : parts.slice(rejectedAt).join(","));
+    setDraftError(message);
+  };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commit(draft);
-      return;
-    }
-    if (e.key === "," && rules === "tag") {
+    if (e.key === "Enter" || (e.key === "," && rules === "tag")) {
       e.preventDefault();
       commit(draft);
       return;
@@ -236,9 +221,11 @@ export function TagField({
     }
   };
 
-  const capText = atCap ? capMessage(cap!, noun) : null;
+  const capText = atCap ? capMessage(cap, noun) : null;
   const shownError = error ?? draftError;
   const showInvalid = invalid || !!shownError;
+  const hasMessage = !!(shownError || capText);
+  const msgId = `${id ?? "cf-tag-field"}-msg`;
 
   return (
     <div className={styles.wrap}>
@@ -251,7 +238,7 @@ export function TagField({
         )}
       >
         {tags.map((t) => (
-          <TagChip key={t} value={t} disabled={disabled} onRemove={() => onRemove?.(t)} />
+          <TagChip key={t} value={t} onRemove={disabled ? undefined : () => onRemove?.(t)} />
         ))}
         <input
           id={id}
@@ -263,7 +250,7 @@ export function TagField({
           disabled={disabled || atCap}
           placeholder={atCap ? "Limit reached" : (placeholder ?? `Add a ${noun}…`)}
           aria-invalid={showInvalid || undefined}
-          aria-describedby={shownError || capText ? `${id ?? "cf-tag-field"}-msg` : undefined}
+          aria-describedby={hasMessage ? msgId : undefined}
           onChange={(e) => {
             setDraft(e.target.value);
             // Live from the first character: a correction clears the refusal
@@ -285,11 +272,11 @@ export function TagField({
           }}
         />
       </div>
-      {(shownError || capText || showCounter) && (
+      {(hasMessage || showCounter) && (
         <div className={styles.footer}>
-          {(shownError || capText) && (
+          {hasMessage && (
             <p
-              id={`${id ?? "cf-tag-field"}-msg`}
+              id={msgId}
               className={cn(
                 styles.message,
                 shownError ? styles.messageError : styles.messageHint,
@@ -326,18 +313,10 @@ function capMessage(cap: number, noun: string): string {
  * clip tooltip — not a `title` attribute, which is invisible to the keyboard
  * and fires whether or not anything is actually cut off.
  */
-function TagChip({
-  value,
-  disabled,
-  onRemove,
-}: {
-  value: string;
-  disabled: boolean;
-  onRemove: () => void;
-}) {
+function TagChip({ value, onRemove }: { value: string; onRemove?: () => void }) {
   const [ref, clipped] = useClipped<HTMLSpanElement>(value);
   return (
-    <Tag onRemove={disabled ? undefined : onRemove} removeLabel={`Remove ${value}`}>
+    <Tag onRemove={onRemove} removeLabel={`Remove ${value}`}>
       <ClipTooltip text={value} clipped={clipped}>
         <span ref={ref} className={styles.chipText}>
           {value}

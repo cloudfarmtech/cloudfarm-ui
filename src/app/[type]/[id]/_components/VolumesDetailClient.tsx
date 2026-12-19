@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Dropdown, type DropdownItemSpec } from "@/components/ui/dropdown";
 import { cn } from "@/lib/utils";
-import { copyToClipboard } from "@/lib/clipboard";
+import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 import { formatDateTime } from "@/lib/format";
 import { qk } from "@/lib/query-keys";
 import { SubResourceTable, type SubColumn } from "@/components/patterns/SubResourceTable";
@@ -182,21 +182,12 @@ function SpecNodeRow({ k, children, first }: { k: string; children: React.ReactN
   );
 }
 
-const COPY_REVERT_MS = 1400;
-
 /** Copyable mono identifier — the transfer ID affordance. Click copies the value
- *  and flips to a check glyph for ~1.4s (mirrors DetailHeader's copy behaviour,
+ *  and flips to a check glyph (`useCopyFeedback`, as DetailHeader does,
  *  reusing the single `copy` glyph home). */
 function CopyId({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = React.useState(false);
-  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  React.useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const copy = () => {
-    copyToClipboard(value);
-    setCopied(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPY_REVERT_MS);
-  };
+  const { copied, copy: copyValue } = useCopyFeedback();
+  const copy = () => void copyValue(value);
   return (
     <span className="inline-flex items-center gap-[var(--space-2)]">
       <span className={vstyles.specValueMono}>{value}</span>

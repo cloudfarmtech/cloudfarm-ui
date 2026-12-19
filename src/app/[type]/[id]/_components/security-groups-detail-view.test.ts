@@ -39,6 +39,11 @@ describe("portRangeLabel", () => {
     expect(portRangeLabel(rng({ protocol: "icmpv6", portMin: null, portMax: null }))).toBe("Type Any / Code Any");
   });
 
+  it("renders type/code for the `ipv6-icmp` Neutron stores and returns for ICMPv6", () => {
+    expect(portRangeLabel(rng({ protocol: "ipv6-icmp", portMin: 128, portMax: 0 }))).toBe("Type 128 / Code 0");
+    expect(portRangeLabel(rng({ protocol: "ipv6-icmp", portMin: null, portMax: null }))).toBe("Type Any / Code Any");
+  });
+
   it("never says 'port' for an ICMP rule", () => {
     expect(portRangeLabel(rng({ protocol: "icmp", portMin: 8, portMax: 0 })).toLowerCase()).not.toContain("port");
   });

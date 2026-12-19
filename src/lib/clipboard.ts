@@ -1,11 +1,15 @@
 /**
- * Fire-and-forget clipboard write. Swallows unavailability (non-secure
- * context, denied permission, jsdom) — the copy affordance is best-effort.
+ * Clipboard write that reports whether it landed. Resolves `false`, never
+ * rejects, when the clipboard is unavailable (non-secure context, jsdom) or
+ * the write is refused (denied permission), so a caller shows "Copied" only
+ * for a value that is really on the clipboard.
  */
-export function copyToClipboard(value: string): void {
+export async function copyToClipboard(value: string): Promise<boolean> {
   try {
-    void navigator.clipboard?.writeText(value);
+    if (!navigator.clipboard) return false;
+    await navigator.clipboard.writeText(value);
+    return true;
   } catch {
-    /* clipboard unavailable */
+    return false;
   }
 }

@@ -50,7 +50,7 @@ describe("SelectableCard — control geometry matches the primitives", () => {
     expect(dot.style.height).toBe("18px");
   });
 
-  it("gives both controls the shared radius token, never a literal", () => {
+  it("gives the checkbox the shared radius token, never a literal", () => {
     render(<SelectableCard multi title="project-net" selected />);
     expect(control().style.borderRadius).toBe("var(--radius-sm)");
   });

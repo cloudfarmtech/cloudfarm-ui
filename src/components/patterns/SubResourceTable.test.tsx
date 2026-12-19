@@ -8,6 +8,7 @@ import { SubResourceTable, type SubColumn } from "./SubResourceTable";
 import styles from "./SubResourceTable.module.css";
 import valueCellStyles from "./ValueCell.module.css";
 import { ResourceLink, MonoLink } from "./cells";
+import { buildAutoTemplate } from "@/lib/table-layout";
 
 /**
  * The empty-row container is exactly ONE definition, here — never a second
@@ -158,6 +159,23 @@ describe("SubResourceTable — drag-to-resize", () => {
   // via subgrid, so it is applied once — here — not per row.
   const scrollInnerOf = (container: HTMLElement) =>
     headerCells(container)[0].parentElement?.parentElement as HTMLElement;
+
+  it("honours a column's explicit share and floor overrides, exactly as the skeleton resolver does", () => {
+    const cols: SubColumn<Row>[] = [
+      { key: "name", header: "Name", cell: (r) => r.name, preset: "primaryName", share: 1.3 },
+      { key: "cidr", header: "CIDR", cell: (r) => r.cidr, preset: "ip", minWidth: 150, share: 1.5 },
+    ];
+    const { container } = render(<SubResourceTable columns={cols} rows={ROWS} empty="none" />);
+    expect(scrollInnerOf(container).style.gridTemplateColumns).toBe(
+      buildAutoTemplate(
+        [
+          { key: "name", preset: "primaryName", share: 1.3 },
+          { key: "cidr", preset: "ip", minWidth: 150, share: 1.5 },
+        ],
+        0,
+      ),
+    );
+  });
 
   it("renders a handle on every data column; only a trailing action track is exempt; none in the empty state", () => {
     // No actions track: BOTH data columns are resizable — 2 columns → 2 handles

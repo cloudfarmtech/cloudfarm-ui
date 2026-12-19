@@ -61,6 +61,18 @@ describe("Button", () => {
     expect(getByRole("button").className).toContain("active:bg-[var(--color-danger-strong)]");
   });
 
+  it("strips the link variant's box model while keeping the size's font step", () => {
+    const { getByRole } = render(
+      <Button variant="link" size="sm">
+        Add pool
+      </Button>,
+    );
+    const classes = getByRole("button").className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["p-0", "min-h-0", "text-[13px]"]));
+    expect(classes).toContain("font-[family-name:var(--font-body)]");
+    expect(classes.filter((c) => /^(px|py)-|^min-h-\[|^font-\[family-name:var\(--font-heading/.test(c))).toEqual([]);
+  });
+
   it("applies the regular scale+y press feedback while held, then clears it", async () => {
     const { getByRole } = render(<Button>Save</Button>);
     const btn = getByRole("button");

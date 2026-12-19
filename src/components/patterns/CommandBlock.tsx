@@ -19,6 +19,8 @@
 //   would have fit — a command shown verbatim cannot lose a token boundary.
 //   `anywhere` still keeps one un-spaced token (a UUID, an endpoint URL) from
 //   overflowing.
+import { cn } from "@/lib/utils";
+
 import { CopyButton } from "./CopyButton";
 import styles from "./CommandBlock.module.css";
 
@@ -34,7 +36,7 @@ export interface CommandBlockProps {
 
 export function CommandBlock({ value, copyable = true, copyLabel = "command", className }: CommandBlockProps) {
   return (
-    <div className={className ? `${styles.block} ${className}` : styles.block}>
+    <div className={cn(styles.block, className)}>
       <pre className={copyable ? styles.textWithCopy : styles.text}>{value}</pre>
       {copyable ? <CopyButton value={value} label={copyLabel} floating /> : null}
     </div>

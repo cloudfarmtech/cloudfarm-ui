@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SecretField } from "./SecretField";
@@ -28,8 +28,8 @@ describe("SecretField — mask → reveal → hide", () => {
 });
 
 describe("SecretField — copy", () => {
-  it("copies the value and flips to the Copied affordance", () => {
-    const writeText = vi.fn();
+  it("copies the value and flips to the Copied affordance", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText },
@@ -37,7 +37,35 @@ describe("SecretField — copy", () => {
     render(<SecretField value="AKIA7F3K9QODCLOUDFARM" label="Secret key" />);
     fireEvent.click(screen.getByRole("button", { name: /copy secret key/i }));
     expect(writeText).toHaveBeenCalledWith("AKIA7F3K9QODCLOUDFARM");
-    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("does not claim Copied when the clipboard refuses the write", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<SecretField value="AKIA7F3K9QODCLOUDFARM" label="Secret key" />);
+    fireEvent.click(screen.getByRole("button", { name: /copy secret key/i }));
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Copied" })).not.toBeInTheDocument();
+  });
+
+  it("drops the pending Copied revert when it unmounts", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<SecretField value="AKIA7F3K9QODCLOUDFARM" label="Secret key" />);
+      fireEvent.click(screen.getByRole("button", { name: /copy secret key/i }));
+      // The revert timer starts once the clipboard write lands.
+      await act(async () => {});
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  * side (not the time to settle), so a low `bounce` lands snappy without
  * wobbling.
  */
-const THUMB_SPRING: Transition = {
+export const THUMB_SPRING: Transition = {
   type: "spring",
   visualDuration: 0.22,
   bounce: 0.2,
@@ -59,9 +59,10 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
     const generatedLabelId = React.useId();
     // When a visible label is present but no explicit aria-label is passed,
     // associate the label to the button so the switch is never nameless.
-    const hasAriaLabel = props["aria-label"] != null;
     const labelId =
-      label != null && !hasAriaLabel ? generatedLabelId : undefined;
+      label != null && props["aria-label"] == null
+        ? generatedLabelId
+        : undefined;
 
     const inert = disabled || readOnly;
     const reduced = useReducedMotion();
@@ -73,8 +74,9 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
 
     const toggle = () => {
       if (inert) return;
-      onChange?.(!checked);
-      onCheckedChange?.(!checked);
+      const next = !checked;
+      onChange?.(next);
+      onCheckedChange?.(next);
     };
 
     const control = (

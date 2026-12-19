@@ -2,26 +2,23 @@
 
 /**
  * SecurityGroupDisclosure — the row chrome shared by every "attached security
- * groups" list on a detail page: shield glyph · name link · rule summary ·
+ * groups" list on a detail page: shield glyph · name link · description ·
  * rule-count badge · chevron trigger, expanding to a per-group rule table.
  *
- * Shared by Instance detail's `SecuritySection` and Port detail's
- * `PortSecurityGroups`, so the identical row shape is defined once and the two
- * screens cannot drift apart one edit at a time.
+ * Shared by Instance detail's `SecuritySection`, Port detail's
+ * `PortSecurityGroups` and Load Balancer detail's `LoadBalancerSecurityGroups`,
+ * so the identical row shape is defined once and the screens cannot drift
+ * apart one edit at a time.
  *
- * Only the ROW is shared. The rule TABLE that expands under it stays with each
- * caller: the Server rule shape carries 4 already-formatted string fields,
- * the Port rule shape carries the richer `SecurityGroupRule` (ether type,
- * numeric port bounds, a typed `remote`) — different columns, different cell
- * treatments, so the body is always supplied as `children`.
+ * Only the ROW is shared. The rule table that expands under it is supplied as
+ * `children`: Instance detail renders its own `SubResourceTable` of
+ * pre-formatted rules, Port and Load Balancer detail render the shared
+ * `SecurityGroupRuleTable`.
  *
- * The two screens keep their own ROW rhythm (the instance page's rows breathe
- * more than the port page's) — that difference is not this component's business
- * to erase, so `itemClassName` / `rowClassName` /
- * `countClassName` let a caller layer its own spacing on top of the shared
- * structure without forking it. The gap between the row and its rule table is
- * NOT one of those: it is one decision for every screen and lives in
- * `.body` — see the note there.
+ * Each screen keeps its own row rhythm through `itemClassName` /
+ * `rowClassName` / `countClassName`, layered on top of the shared structure.
+ * The gap between the row and its rule table is not one of those; it lives in
+ * `.body`.
  */
 
 import * as React from "react";
@@ -57,8 +54,8 @@ export function SecurityGroupDisclosure({
    *  resolve to an id (e.g. shared from another project) never gets a dead
    *  link. */
   href?: string;
-  /** The one-line rule summary beside the name (e.g. "80 ingress"). Omitted
-   *  when the caller has none to show. */
+  /** The group's one-line description beside the name. Omitted when the
+   *  caller has none to show. */
   summary?: string;
   ruleCount: number;
   /** True for the first row in the list — suppresses its own top border. */
@@ -72,6 +69,7 @@ export function SecurityGroupDisclosure({
    *  screens' column shapes differ. */
   children: React.ReactNode;
 }) {
+  const countLabel = pluralize(ruleCount, "rule");
   return (
     <Collapsible className={cn(styles.item, first && styles.itemFirst, itemClassName)}>
       {/* Name → its own page, summary beside it, and ONLY the count + chevron
@@ -97,9 +95,9 @@ export function SecurityGroupDisclosure({
             rule summary beside the name would never render at any viewport. */}
         <CollapsibleTrigger
           className={cn("w-auto", styles.toggle)}
-          aria-label={`${pluralize(ruleCount, "rule")} — toggle rules for ${name}`}
+          aria-label={`${countLabel} — toggle rules for ${name}`}
         >
-          <span className={cn(styles.count, countClassName)}>{pluralize(ruleCount, "rule")}</span>
+          <span className={cn(styles.count, countClassName)}>{countLabel}</span>
           <CollapsibleChevron className={styles.chevron} closedAngle={0} openAngle={180}>
             <Glyph name="chevronDown" size={16} strokeWidth={1.8} />
           </CollapsibleChevron>

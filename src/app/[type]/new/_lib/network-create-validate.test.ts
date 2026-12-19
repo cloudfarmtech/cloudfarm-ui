@@ -282,7 +282,7 @@ describe("validateNetworkCreate — MTU", () => {
   it("refuses a fractional MTU rather than rounding it", () => {
     const v = validateNetworkCreate(form({ mtu: "1500.5" }));
     expect(v.mtuBad).toBe(true);
-    expect(v.messages.mtu).toBe("MTU must be a whole number");
+    expect(v.messages.mtu).toBe("MTU must be an integer");
   });
 
   it("mtuBad surfaces in the network error group and the CTA reason", () => {

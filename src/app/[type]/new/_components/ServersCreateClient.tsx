@@ -103,11 +103,11 @@ import { parseFlavorSeed } from "@/app/[type]/new/_lib/flavor-seed-params";
 import { parseBootImageSeed } from "@/app/[type]/new/_lib/boot-image-seed-params";
 import { parseBackingBdm } from "@/lib/openstack/instance-snapshot";
 import { nextRowId } from "@/lib/utils";
+import { numberRangeError, requiredError } from "@/lib/validation/field-rules";
 import { useServerCreateLauncher, type CreateServerOpts } from "@/hooks/use-create-server";
 import {
   instanceCountError,
   validateCreateFields,
-  MAX_INSTANCE_COUNT,
   type ServerFieldId,
   type ValidateContext,
 } from "@/app/[type]/new/_lib/validate";
@@ -143,7 +143,7 @@ export type GroupId = (typeof GROUP_ORDER)[number];
  * the three this screen owns on its own (the key pair, the per-network fixed
  * IP, the floating-IP external network).
  */
-type FieldId = ServerFieldId | "keypair" | "fixedIp" | "fipNetwork";
+type FieldId = ServerFieldId | "keypair" | "fixedIp" | "fipNetwork" | "dataVolumeSize";
 
 /**
  * Which section card owns each field. A field knows its own home: ownership is
@@ -162,7 +162,15 @@ const GROUP_FOR_FIELD: Record<FieldId, GroupId> = {
   fixedIp: "networks",
   fipNetwork: "networks",
   keypair: "security",
+  dataVolumeSize: "advanced",
 };
+
+/** The two size fields' visible labels, so a message names what the user sees. */
+const BOOT_VOL_SIZE_LABEL = "Boot volume size (GB)";
+const DATA_VOL_SIZE_LABEL = "Volume size (GB)";
+/** Cinder's 1 GB floor. No ceiling: that is the project's quota, whose verbatim
+ *  fault is the right answer. */
+const VOLUME_SIZE_RULE = { min: 1, integer: true } as const;
 
 interface FormError {
   field: FieldId;
@@ -680,6 +688,20 @@ export function ServersCreateClient() {
     gate("networks", portsQ.isError ? "error" : portsQ.isPending ? "loading" : "ready", "ports");
   gate("keypair", keypairState, "key pairs");
 
+  // The two volume sizes, on the RAW string for the same reason as Count:
+  // `parseInt` reads `abc` as 0 (or the data volume's 100 GB fallback) and `1.5`
+  // as 1, so no rule over the coerced number can see what was typed. Ahead of
+  // the boot-volume floor, so `abc` reads as not a whole number rather than as
+  // too small. Blank waits for a blocked submit; any other refusal is live.
+  if (effectiveBootSource === "image") {
+    block("bootVolumeSize", requiredError(bootVolSize, BOOT_VOL_SIZE_LABEL), false);
+    block("bootVolumeSize", numberRangeError(bootVolSize, VOLUME_SIZE_RULE, BOOT_VOL_SIZE_LABEL), true);
+  }
+  if (attachVol) {
+    block("dataVolumeSize", requiredError(volSize, DATA_VOL_SIZE_LABEL), false);
+    block("dataVolumeSize", numberRangeError(volSize, VOLUME_SIZE_RULE, DATA_VOL_SIZE_LABEL), true);
+  }
+
   // 2. The pure form rules. A `refused` value is shown at once; an unmade
   //    required choice and a two-choice conflict wait for the first blocked
   //    submit (see `FormError.live`).
@@ -885,7 +907,10 @@ export function ServersCreateClient() {
               <Input
                 id={bootVolSizeFieldId}
                 value={bootVolSize}
-                type="number"
+                // `numeric`, not `type="number"`: the native number input drops
+                // `abc` before React sees it. Every numeric field on this screen
+                // is `numeric` for the same reason.
+                numeric
                 onChange={(e) => { setBootVolSize(e.target.value); setBootVolSizeTouched(true); }}
               />
             </FormField>
@@ -1257,8 +1282,8 @@ export function ServersCreateClient() {
           </FormField>
         </div>
         <div className={styles.col2}>
-          {/* `min`/`max`/`step` state the same rule natively; the message
-              under the field is the rule the form actually enforces. */}
+          {/* `instanceCountError` owns the floor, the ceiling and the
+              whole-number rule; the message under the field states it. */}
           <FormField
             legacyCreateSpacing
             label="Count"
@@ -1268,10 +1293,7 @@ export function ServersCreateClient() {
             <Input
               id={countFieldId}
               value={count}
-              type="number"
-              min={1}
-              max={MAX_INSTANCE_COUNT}
-              step={1}
+              numeric
               onChange={(e) => setCount(e.target.value)}
             />
           </FormField>
@@ -1427,8 +1449,14 @@ export function ServersCreateClient() {
             <div className={styles.stack16}>
               <div className={styles.grid12}>
                 <div className={styles.col4}>
-                  <FormField legacyCreateSpacing label="Volume size (GB)" htmlFor={volSizeFieldId}>
-                    <Input id={volSizeFieldId} value={volSize} type="number" onChange={(e) => setVolSize(e.target.value)} />
+                  <FormField
+                    legacyCreateSpacing
+                    label={DATA_VOL_SIZE_LABEL}
+                    htmlFor={volSizeFieldId}
+                    required
+                    error={fieldError("dataVolumeSize")}
+                  >
+                    <Input id={volSizeFieldId} value={volSize} numeric onChange={(e) => setVolSize(e.target.value)} />
                   </FormField>
                 </div>
               </div>

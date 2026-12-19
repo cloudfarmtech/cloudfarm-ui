@@ -41,7 +41,7 @@ import {
   type Verb,
 } from "@/lib/notifications";
 
-import { DialogShell, DialogSpinner, type DialogRoleSize } from "./DialogShell";
+import { DISMISS_ATTR, DialogShell, DialogSpinner, type DialogRoleSize } from "./DialogShell";
 import { DialogSection, type DialogSectionProps } from "./DialogSection";
 import type { HintTone } from "./hint-tone";
 import { useBlockedReason } from "./blocked-reason";
@@ -166,6 +166,22 @@ function FactsBand({ facts }: { facts: ConfirmFact[] }) {
   );
 }
 
+/** One muted, text-only hint line — the consequence and the teardown-order hint. */
+function Hint({ text, tone }: { text?: string; tone: HintTone }) {
+  if (!text) return null;
+  return (
+    <p
+      className={cn(
+        styles.hint,
+        tone === "warning" && styles.hintWarning,
+        tone === "error" && styles.hintError,
+      )}
+    >
+      {text}
+    </p>
+  );
+}
+
 const LEDE_ICON_CLASS = {
   destructive: styles.ledeIconDestructive,
   neutral: styles.ledeIconNeutral,
@@ -215,8 +231,10 @@ export function ConfirmDialog({
   // actually run. Both are derivable only if the label counts the RUNNABLE
   // subset while the name list keeps everything. A screen therefore passes every
   // selected row in `targets` and names the excluded ones in `skipped`.
-  const runnable = Math.max(1, count - (skipped?.length ?? 0));
-  const isBlocker = !!preflight?.length;
+  const skippedList = skipped ?? [];
+  const runnable = Math.max(1, count - skippedList.length);
+  const sections = preflight ?? [];
+  const isBlocker = sections.length > 0;
   const expected = confirmGate(targets);
   const gateOpen = !gate || typed.trim() === expected;
   const blocked = confirmDisabled || !gateOpen || pending;
@@ -246,8 +264,9 @@ export function ConfirmDialog({
   const destructive = tone === "destructive";
   const ledeTone = isBlocker ? "action" : tone;
   const one = targets[0];
-  const typeLower = lowerKeepingAcronyms(typeLabel(resourceType));
-  const pluralLower = lowerKeepingAcronyms(pluralize(typeLabel(resourceType)));
+  const label = typeLabel(resourceType);
+  const typeLower = lowerKeepingAcronyms(label);
+  const pluralLower = lowerKeepingAcronyms(pluralize(label));
 
   let lede: React.ReactNode;
   if (isBlocker) {
@@ -279,19 +298,17 @@ export function ConfirmDialog({
   const handleConfirm = () => {
     if (blocked) return;
     onConfirm();
-    if (!keepOpenOnConfirm && !pending) onOpenChange(false);
+    if (!keepOpenOnConfirm) onOpenChange(false);
   };
 
-  const shownSkipped = skipped?.slice(0, SKIP_CAP) ?? [];
-  const moreSkipped = (skipped?.length ?? 0) - shownSkipped.length;
+  const shownSkipped = skippedList.slice(0, SKIP_CAP);
+  const moreSkipped = skippedList.length - shownSkipped.length;
 
   const confirmGlyph = pending ? (
     <DialogSpinner />
   ) : (
     (confirmIcon ??
-      (destructive && isDeletionVerb(verb) ? (
-        <Glyph name="trash" size={14} strokeWidth={1.8} />
-      ) : undefined))
+      (destructive && isDeletionVerb(verb) && <Glyph name="trash" size={14} strokeWidth={1.8} />))
   );
 
   return (
@@ -324,7 +341,7 @@ export function ConfirmDialog({
             variant="outline"
             size="sm"
             disabled={pending}
-            data-dialog-dismiss=""
+            {...DISMISS_ATTR}
             onClick={() => onOpenChange(false)}
           >
             {isBlocker && secondary ? "Close" : "Cancel"}
@@ -357,7 +374,7 @@ export function ConfirmDialog({
         <p className={styles.targets}>{targets.map((t) => t.name).join(", ")}</p>
       ) : null}
 
-      {shownSkipped.length ? (
+      {skippedList.length > 0 ? (
         <div className={styles.skipped}>
           {/* A wrapping div carries the margin, an inline span carries the
               text. A `display: block` span with its own margin-bottom looks
@@ -365,7 +382,7 @@ export function ConfirmDialog({
               wrapped-inline version, compounding into every row below it. */}
           <div className={styles.skippedTitleWrap}>
             <span className={styles.skippedTitle}>
-              {skipped!.length} {skipped!.length === 1 ? typeLower : pluralLower} will be skipped
+              {skippedList.length} {skippedList.length === 1 ? typeLower : pluralLower} will be skipped
             </span>
           </div>
           <ul className={styles.skippedList}>
@@ -382,37 +399,16 @@ export function ConfirmDialog({
 
       {isBlocker ? (
         <div className={styles.preflight}>
-          {preflight!.map((section, i) => (
+          {sections.map((section, i) => (
             <DialogSection key={i} {...section} disabled={pending} />
           ))}
         </div>
       ) : null}
 
-      {teardownHint ? (
-        <p
-          className={cn(
-            styles.hint,
-            teardownHintTone === "warning" && styles.hintWarning,
-            teardownHintTone === "error" && styles.hintError,
-          )}
-        >
-          {teardownHint}
-        </p>
-      ) : null}
+      <Hint text={teardownHint} tone={teardownHintTone} />
+      <Hint text={consequence} tone={consequenceTone} />
 
-      {consequence ? (
-        <p
-          className={cn(
-            styles.hint,
-            consequenceTone === "warning" && styles.hintWarning,
-            consequenceTone === "error" && styles.hintError,
-          )}
-        >
-          {consequence}
-        </p>
-      ) : null}
-
-      {facts && facts.length && !bulk && !isBlocker ? <FactsBand facts={facts} /> : null}
+      {facts?.length && !bulk && !isBlocker ? <FactsBand facts={facts} /> : null}
 
       {option ? (
         <label className={cn(styles.lede, styles.optionLede)}>

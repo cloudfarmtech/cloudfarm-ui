@@ -37,6 +37,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  // `next dev` does not write its managed documentation-rules block for coding agents.
+  agentRules: false,
   // The Next.js dev server blocks HMR/asset requests whose Origin isn't
   // localhost. allowedDevOrigins only matches exact hostnames, not CIDR ranges,
   // so list each extra origin explicitly in DEV_ALLOWED_ORIGINS

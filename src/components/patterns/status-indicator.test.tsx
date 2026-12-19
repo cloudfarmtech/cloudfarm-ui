@@ -11,7 +11,7 @@ import { StatusIndicator } from "./status-indicator";
 describe("StatusIndicator — warning (action-required) renders a dot + note, not a pill", () => {
   it("renders the warning dot, the label, and the note — never the amber pill / glyph", () => {
     const { container } = render(
-      <StatusIndicator kind="warning" label="Action required" note="Verify or revert the resize" size="md" />,
+      <StatusIndicator kind="warning" label="Action required" note="Verify or revert the resize" />,
     );
     expect(container.querySelector('[class*="dotWarning"]')).not.toBeNull();
     // No amber pill (alertBadge) and no icon.
@@ -23,7 +23,7 @@ describe("StatusIndicator — warning (action-required) renders a dot + note, no
   });
 
   it("renders just the label when no note is supplied", () => {
-    const { container } = render(<StatusIndicator kind="warning" label="Paused" size="md" />);
+    const { container } = render(<StatusIndicator kind="warning" label="Paused" />);
     expect(container.querySelector('[class*="dotWarning"]')).not.toBeNull();
     expect(container.textContent).toContain("Paused");
     expect(container.textContent).not.toContain("·");
@@ -32,7 +32,7 @@ describe("StatusIndicator — warning (action-required) renders a dot + note, no
 
 describe("StatusIndicator — neutral renders the grey dot", () => {
   it("neutral ⇒ dotNeutral, no spinner, no success dot", () => {
-    const { container } = render(<StatusIndicator kind="neutral" label="frobnicated" size="sm" />);
+    const { container } = render(<StatusIndicator kind="neutral" label="frobnicated" />);
     expect(container.querySelector('[class*="dotNeutral"]')).not.toBeNull();
     expect(container.querySelector('[class*="spinner"]')).toBeNull();
     expect(container.querySelector('[class*="dotSuccess"]')).toBeNull();
@@ -48,7 +48,7 @@ describe("StatusIndicator — neutral renders the grey dot", () => {
 describe("StatusIndicator — raw (unrecognized status) branch", () => {
   it("raw ⇒ mono class present on the dot path", () => {
     const { container } = render(
-      <StatusIndicator kind="neutral" label="SOME_UNMAPPED_STATE" size="sm" raw />,
+      <StatusIndicator kind="neutral" label="SOME_UNMAPPED_STATE" raw />,
     );
     expect(container.querySelector('[class*="raw"]')).not.toBeNull();
     expect(container.textContent).toContain("SOME_UNMAPPED_STATE");
@@ -56,14 +56,14 @@ describe("StatusIndicator — raw (unrecognized status) branch", () => {
 
   it("raw ⇒ mono class also present on the progress (spinner) path", () => {
     const { container } = render(
-      <StatusIndicator kind="progress" label="SOME_UNMAPPED_STATE" size="sm" raw />,
+      <StatusIndicator kind="progress" label="SOME_UNMAPPED_STATE" raw />,
     );
     expect(container.querySelector('[class*="spinner"]')).not.toBeNull();
     expect(container.querySelector('[class*="raw"]')).not.toBeNull();
   });
 
   it("omitting raw (default false) keeps the resolved-label heading treatment", () => {
-    const { container } = render(<StatusIndicator kind="neutral" label="Off" size="sm" />);
+    const { container } = render(<StatusIndicator kind="neutral" label="Off" />);
     expect(container.querySelector('[class*="raw"]')).toBeNull();
   });
 });

@@ -1,31 +1,33 @@
 /**
- * NotAvailableNotice — the honest "this surface is not available yet" page.
+ * NotAvailableNotice — the centred page notice for an address with nothing
+ * behind it.
  *
- * `/[type]` and `/[type]/new` both fall through to it for a resource whose list
- * or create surface does not exist yet: it is never linked, so it is reached by
- * typing a URL. It is still a PAGE, and a page's title belongs to the pattern
- * tier — a route drawing its own `<h1>` for it would fork the pattern. Both
- * routes share this one home.
+ * `src/app/not-found.tsx` renders it for every 404: a URL that matches no
+ * route, and a `/[type]`, `/[type]/[id]` or `/[type]/new` slug with no surface
+ * behind it. It is a PAGE, and a page's title belongs to the pattern tier — a
+ * route drawing its own `<h1>` for it would fork the pattern.
  *
- * Copy stays with the caller — the two routes name different surfaces ("create
- * form" vs "resource list") and this component invents no wording.
+ * Copy stays with the caller; this component invents no wording.
  */
 import type * as React from "react";
 
 import styles from "./NotAvailableNotice.module.css";
 
 export interface NotAvailableNoticeProps {
-  /** Page title, e.g. "Not available yet". */
+  /** Page title, e.g. "Page not found". */
   title: string;
   /** One line naming what is missing. */
   message: React.ReactNode;
+  /** Optional way out, rendered under the message (e.g. a link home). */
+  action?: React.ReactNode;
 }
 
-export function NotAvailableNotice({ title, message }: NotAvailableNoticeProps) {
+export function NotAvailableNotice({ title, message, action }: NotAvailableNoticeProps) {
   return (
     <div className={styles.notice}>
       <h1 className={styles.title}>{title}</h1>
       <p className={styles.text}>{message}</p>
+      {action ? <div className={styles.action}>{action}</div> : null}
     </div>
   );
 }

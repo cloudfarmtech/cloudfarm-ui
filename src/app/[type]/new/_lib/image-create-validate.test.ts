@@ -210,16 +210,16 @@ describe("validateImageCreate — Min disk / Min RAM", () => {
 
   it("refuses a fraction before submit", () => {
     const v = validateImageCreate(form({ minDisk: "1.5" }));
-    expect(v.minDiskError).toBe("Min disk must be a whole number");
+    expect(v.minDiskError).toBe("Min disk must be an integer");
     expect(v.formBad).toBe(true);
     expect(validateImageCreate(form({ minRam: "1.5" })).minRamError).toBe(
-      "Min RAM must be a whole number",
+      "Min RAM must be an integer",
     );
   });
 
   it("refuses a non-numeric value", () => {
     expect(validateImageCreate(form({ minDisk: "abc" })).minDiskError).toBe(
-      "Min disk must be a whole number",
+      "Min disk must be an integer",
     );
   });
 
@@ -242,7 +242,7 @@ describe("validateImageCreate — Min disk / Min RAM", () => {
 
   it("both numeric messages reach the footer's reason list", () => {
     const v = validateImageCreate(form({ minDisk: "-1", minRam: "1.5" }));
-    expect(v.reasons).toEqual(["Min disk must be at least 0", "Min RAM must be a whole number"]);
+    expect(v.reasons).toEqual(["Min disk must be at least 0", "Min RAM must be an integer"]);
   });
 });
 

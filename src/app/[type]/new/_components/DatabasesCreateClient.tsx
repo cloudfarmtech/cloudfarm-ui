@@ -281,7 +281,10 @@ export function DatabasesCreateScreen({
       >
         <Input
           id="db-volume"
-          type="number"
+          // `numeric`, not `type="number"`: the native number input drops `abc`
+          // before React sees it, so the field would read as blank and state
+          // "is required" over a value the user did type.
+          numeric
           value={form.volume}
           aria-invalid={fieldError("volume") ? true : undefined}
           onChange={(e) => set({ volume: e.target.value })}
@@ -398,8 +401,8 @@ export function DatabasesCreateScreen({
       emptyPanel(
         "This project has no networks",
         "A managed database needs a network with a subnet attached to a router. Create the network, attach its subnet to a router, then return here.",
-        "Create a network",
-        "/networks/new",
+        "Open Networks",
+        "/networks",
       )
     ) : precondition === "none-routed" ? (
       <div className={styles.stack}>

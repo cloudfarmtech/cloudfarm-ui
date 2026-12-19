@@ -126,7 +126,9 @@ export function EditNetworkDialog({
               control: (
                 <Input
                   id="cf-net-mtu"
-                  type="number"
+                  // `numeric`, not `type="number"`: the native number input drops
+                  // `abc` before React sees it, so the field would read as blank.
+                  numeric
                   value={mtu}
                   aria-invalid={!!mtuError || undefined}
                   onChange={(e) => setMtu(e.target.value)}

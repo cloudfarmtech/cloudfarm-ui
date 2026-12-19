@@ -922,6 +922,32 @@ describe("FormDialog — the field controls it ships", () => {
 });
 
 describe("a field-level hint", () => {
+  it("is the focused control's accessible description, merged with any it already names", () => {
+    render(
+      <FormDialog
+        {...base}
+        onOpenChange={() => {}}
+        onSubmit={() => {}}
+        groups={[
+          {
+            fields: [
+              { id: "preset", label: "Preset", hint: "Prefills the fields below.", control: <input id="preset" /> },
+              {
+                id: "port",
+                label: "Port",
+                hint: "1–65535.",
+                error: "Too high.",
+                control: <input id="port" aria-describedby="port-error" />,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText("Preset")).toHaveAccessibleDescription("Prefills the fields below.");
+    expect(screen.getByLabelText("Port")).toHaveAccessibleDescription(/Too high\.\s*1–65535\.|1–65535\.\s*Too high\./);
+  });
+
   it("renders guidance about ONE control BENEATH the control by default", () => {
     render(
       <FormDialog
@@ -1342,7 +1368,7 @@ describe("ChoiceList", () => {
     render(<ChoiceList id="img" options={options} value="a" onChange={() => {}} />);
     // The Combobox is a filterable text trigger over a listbox; focusing it
     // opens the panel.
-    fireEvent.focus(document.getElementById("img") as HTMLInputElement);
+    fireEvent.click(document.getElementById("img") as HTMLInputElement);
     expect(screen.getByText("Needs 40 GiB")).toBeInTheDocument();
   });
 

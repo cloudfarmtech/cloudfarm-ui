@@ -25,6 +25,7 @@ import type { LbProvider } from "@/lib/openstack/octavia";
 import {
   astralCharError,
   cidrError,
+  integerError,
   ipv4InCidr,
   isValidIpv4,
   isValidIpv6,
@@ -83,6 +84,11 @@ export type LbFieldKey =
   | "vipAddress"
   | "listenerName"
   | "listenerPort"
+  | "listenerConnLimit"
+  | "listenerTimeoutClient"
+  | "listenerTimeoutInspect"
+  | "listenerTimeoutConnect"
+  | "listenerTimeoutData"
   | "poolName"
   | "cookieName"
   | "members"
@@ -122,6 +128,15 @@ export interface LbCreateValidationInput {
   /** Listener TLS, present only when the wizard is on a terminating protocol.
    *  Absent means "this form has no TLS", not "TLS is empty". */
   listenerTls?: ListenerTlsInput;
+  /** Listener tuning, present only when the provider takes it (amphora). Each
+   *  is OPTIONAL — blank means Octavia's default — and a whole number when set. */
+  listenerAdvanced?: {
+    connectionLimit: string;
+    timeoutClientData: string;
+    timeoutTcpInspect: string;
+    timeoutMemberConnect: string;
+    timeoutMemberData: string;
+  };
   poolIncluded: boolean;
   pool: { name: string; algorithm: string; sessionPersistence?: string; cookieName?: string };
   /** Pool re-encryption; absent for the same reason. */
@@ -182,6 +197,11 @@ const SECTION_FIELDS: Record<
     "tlsVersions",
     "tlsAlpn",
     "tlsCiphers",
+    "listenerConnLimit",
+    "listenerTimeoutClient",
+    "listenerTimeoutInspect",
+    "listenerTimeoutConnect",
+    "listenerTimeoutData",
   ],
   pool: [
     "poolName",
@@ -266,6 +286,17 @@ export function validateLbCreate(input: LbCreateValidationInput): LbCreateValida
     fail("listenerName", astralCharError(input.listener.name, "Name"));
     fail("listenerPort", requiredError(input.listener.protocolPort, "Port"), "blank");
     fail("listenerPort", numberRangeError(input.listener.protocolPort, PORT_RANGE, "Port"));
+  }
+
+  // Integrality only: the bounds on these five are Octavia's to state, and a
+  // fraction or `abc` would otherwise reach the body as `NaN` or be truncated.
+  const adv = input.listenerAdvanced;
+  if (input.listenerIncluded && adv) {
+    fail("listenerConnLimit", integerError(adv.connectionLimit, "Connection limit"));
+    fail("listenerTimeoutClient", integerError(adv.timeoutClientData, "Client data timeout"));
+    fail("listenerTimeoutInspect", integerError(adv.timeoutTcpInspect, "TCP inspect timeout"));
+    fail("listenerTimeoutConnect", integerError(adv.timeoutMemberConnect, "Member connect timeout"));
+    fail("listenerTimeoutData", integerError(adv.timeoutMemberData, "Member data timeout"));
   }
 
   // TLS errors are already field-attributed by lb-tls-rules. Most of them

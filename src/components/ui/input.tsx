@@ -45,7 +45,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
    *
    * `type="text"` + `inputMode="numeric"` keeps the numeric keypad on touch and
    * hands the raw string to the validator, which already owns the grammar
-   * ("<label> must be a whole number"). No `pattern`: native constraint
+   * ("<label> must be an integer"). No `pattern`: native constraint
    * validation would refuse `-1` and `1.5` in the browser's own voice instead of
    * letting the shared rule state why they are wrong. Same shape as
    * `AddRuleDialog`'s protocol/ICMP fields and `FormDialog`'s stepper.
@@ -57,7 +57,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   (
-    { className, type = "text", mono = false, numeric = false, inputMode, autoComplete, ...props },
+    { className, type = "text", mono, numeric, inputMode, autoComplete, ...props },
     ref,
   ) => (
     <input

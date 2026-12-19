@@ -13,6 +13,7 @@
 // ("Node count must be at least 1.", `validateAddNodegroup` below).
 
 import { isValidClusterName } from "@/app/[type]/new/_lib/k8s-create-validate";
+import { integerError } from "@/lib/validation/field-rules";
 import { K8S_MIN_VCPUS, isK8sEligibleFlavor } from "@/app/[type]/new/_lib/k8s-flavors";
 
 const NODE_COUNT_MIN = "Node count must be at least 1.";
@@ -40,9 +41,11 @@ export function nodeCountHint(groupName: string, min: number, max: number | null
 }
 
 /** Resize count field validator, bound to the SELECTED node group's own
- *  bounds. Empty or non-numeric input reads "Enter a node count."; out of range names the
- *  group and its range ("gpu-pool accepts 0 or more nodes."). The caller must
- *  show this error IN PLACE of `nodeCountHint`'s helper line, never both. */
+ *  bounds. Empty input reads "Enter a node count."; anything that is not a
+ *  whole number (`abc`, `3abc`, `1.5`) reads the shared whole-number rule; out
+ *  of range names the group and its range ("gpu-pool accepts 0 or more
+ *  nodes."). The caller must show this error IN PLACE of `nodeCountHint`'s
+ *  helper line, never both. */
 export function validateNodeCountInRange(
   raw: string,
   groupName: string,
@@ -50,8 +53,10 @@ export function validateNodeCountInRange(
   max: number | null,
 ): string | null {
   const trimmed = raw.trim();
-  const n = Number.parseInt(raw, 10);
-  if (!trimmed || Number.isNaN(n)) return "Enter a node count.";
+  if (!trimmed) return "Enter a node count.";
+  const wholeError = integerError(raw, "Node count");
+  if (wholeError) return wholeError;
+  const n = Number(trimmed);
   if (n < min || (max != null && n > max)) return `${groupName} accepts ${nodeCountRangeText(min, max)}.`;
   return null;
 }

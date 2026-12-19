@@ -5,15 +5,9 @@ import { cn } from "@/lib/utils";
 
 // Status / category pill (tone, size). Soft tinted fills keyed to semantic
 // tokens.
-// `leading-[1.4]` lives at the END of each `size` string, not in this shared
-// base string — the same `tailwind-merge` conflict-group gotcha documented in
-// `button.tsx` ("`leading-none` lives at the END of each `size` string"):
-// `text-*` (any variant) and `leading-*` share a conflict group, and
-// `tailwind-merge` keeps only whichever appears LAST in the merged class
-// string. With `leading-[1.4]` in `base` (concatenated BEFORE `size`'s
-// `text-[…]`), it would silently lose that conflict on every Badge render and
-// `getComputedStyle(...).lineHeight` would be "normal" (~1.2 × the font size)
-// instead of the intended 1.4.
+// `leading-[1.4]` follows the font-size class in each `size` string:
+// `tailwind-merge` drops a `leading-*` that precedes a font-size class, so in
+// the base string it would be removed on every render.
 const badgeVariants = cva(
   "inline-flex items-center gap-[6px] whitespace-nowrap rounded-full font-[family-name:var(--font-heading)] font-semibold",
   {
@@ -25,7 +19,6 @@ const badgeVariants = cva(
         warning: "bg-[var(--color-warning-tint)] text-[var(--color-warning-fg)]",
         danger: "bg-[var(--color-danger-tint)] text-[var(--color-danger-fg)]",
       },
-      // Size scale: sm = 2px 8px / 0.6875rem, md = 4px 10px / 0.75rem.
       size: {
         sm: "px-2 py-[2px] text-[0.6875rem] leading-[1.4]",
         md: "px-[10px] py-[4px] text-[0.75rem] leading-[1.4]",

@@ -109,7 +109,7 @@ const ROUTER_STATUS: Record<string, { kind: StatusKind; label: string }> = {
 function StatusPill({ state }: { state: "ACTIVE" | "DOWN" | "ERROR" }) {
   // The same map the header reads.
   const v = ROUTER_STATUS[state];
-  return <StatusIndicator kind={v.kind} label={v.label} size="sm" />;
+  return <StatusIndicator kind={v.kind} label={v.label} />;
 }
 
 /* ================================ screen ================================== */

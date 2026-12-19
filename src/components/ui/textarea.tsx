@@ -19,15 +19,12 @@ interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement
    *  `--fs-control-mono` (14): `Input` carries a single short value (an ID,
    *  a CIDR) that has to hold its own inline, while this is a multi-line
    *  block of pasted machine material, where the denser, unemphasised
-   *  setting reads as the payload it is instead of as shouted prose.
-   *  Deliberately NOT `--fs-control-mono` (14): that step is for a single-line
-   *  field whose value has to hold its own inline, and raising this block to
-   *  meet it would reverse the reasoning above. */
+   *  setting reads as the payload it is instead of as shouted prose. */
   mono?: boolean;
 }
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, rows = 4, mono = false, ...props }, ref) => (
+  ({ className, rows = 4, mono, ...props }, ref) => (
     <textarea
       ref={ref}
       rows={rows}

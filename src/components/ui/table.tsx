@@ -2,9 +2,9 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-// Data-table primitives (TanStack-shaped column defs render through these). The
-// card chrome (border, radius, shadow) lives on TableCard; the table itself is
-// dependency-free.
+// Table primitives. TableCard carries the card chrome (border, radius, shadow)
+// that the list states render inside. DataTable draws its own table and does
+// not use Table, TableRow, TableHead or TableCell.
 
 export function TableCard({
   className,

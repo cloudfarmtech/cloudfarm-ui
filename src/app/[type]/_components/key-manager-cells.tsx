@@ -59,7 +59,7 @@ export function SecretStatusCell({
     <StatusIndicator
       kind={STATUS_KIND[bucket]}
       label={unknown ? raw : STATUS_LABEL[bucket]}
-      size="sm"
+
       raw={unknown}
     />
   );

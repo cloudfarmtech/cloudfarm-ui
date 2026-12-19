@@ -302,10 +302,10 @@ function K8sDetailScreen({
       <StatusIndicator
         kind={applying ? "progress" : view.statusKind}
         label={applying ? "Applying changes" : view.statusLabel}
-        size="md"
+
       />
       {showHealth ? (
-        <StatusIndicator kind={view.healthKind} label={view.healthLabel} size="md" />
+        <StatusIndicator kind={view.healthKind} label={view.healthLabel} />
       ) : null}
     </span>
   );
@@ -567,7 +567,7 @@ function K8sDetailScreen({
                 <div className={k.healthBody}>
                   <div className={k.healthHead}>
                     <span className={k.healthLabel}>{c.label}</span>
-                    <StatusIndicator kind={d.kind} label={d.label} size="sm" />
+                    <StatusIndicator kind={d.kind} label={d.label} />
                   </div>
                   {showReason ? (
                     <span className={cn(k.healthReason, isError && k.healthReasonError)}>{c.reason}</span>
@@ -697,7 +697,7 @@ function K8sDetailScreen({
         </>
       ),
     },
-    { key: "status", header: "Status", preset: "status", minWidth: 84, cell: (r) => <StatusIndicator kind={r.statusKind} label={r.statusLabel} size="sm" /> },
+    { key: "status", header: "Status", preset: "status", minWidth: 84, cell: (r) => <StatusIndicator kind={r.statusKind} label={r.statusLabel} /> },
   ];
 
   // A failed node group's real cause rides the row (`statusReason`) and is

@@ -118,6 +118,19 @@ describe("CreateNetworkDialog — MTU default", () => {
     const payload = mockLaunch.mock.calls[0][0];
     expect(payload.network.mtu).toBe(1400);
   });
+
+  it("refuses a non-numeric MTU instead of creating the network on the default", () => {
+    render(<CreateNetworkDialog open onClose={() => {}} />);
+
+    fillMinimalValidForm();
+    fireEvent.click(screen.getByRole("button", { name: /advanced/i }));
+    fireEvent.change(screen.getByLabelText(/^mtu/i), { target: { value: "abc" } });
+
+    expect(statedRule("cf-net-mtu")).toBe("MTU must be an integer");
+    expect(createBtn()).toBeDisabled();
+    fireEvent.click(createBtn());
+    expect(mockLaunch).not.toHaveBeenCalled();
+  });
 });
 
 describe("CreateNetworkDialog — error preserves the form", () => {

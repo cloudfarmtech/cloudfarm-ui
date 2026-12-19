@@ -193,7 +193,21 @@ describe("K8sCreateClient", () => {
 
     setValue(workerCountField(), "1.5");
 
-    expect(wiredError(workerCountField())).toBe("Worker count must be a whole number");
+    expect(wiredError(workerCountField())).toBe("Worker count must be an integer");
+    expect(cta()).toBeDisabled();
+    await user.click(cta());
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+
+  it("names `abc` in Worker count as not a whole number instead of reading it as blank", async () => {
+    const user = userEvent.setup();
+    render(<K8sCreateClient />);
+    await user.type(nameField(), "vt-k8s");
+
+    setValue(workerCountField(), "abc");
+
+    expect(workerCountField()).toHaveValue("abc");
+    expect(wiredError(workerCountField())).toBe("Worker count must be an integer");
     expect(cta()).toBeDisabled();
     await user.click(cta());
     expect(launchMock).not.toHaveBeenCalled();
@@ -206,7 +220,7 @@ describe("K8sCreateClient", () => {
 
     setValue(bootSizeField(), "1.5");
 
-    expect(wiredError(bootSizeField())).toBe("Boot volume size (GB) must be a whole number");
+    expect(wiredError(bootSizeField())).toBe("Boot volume size (GB) must be an integer");
     expect(cta()).toBeDisabled();
     await user.click(cta());
     expect(launchMock).not.toHaveBeenCalled();

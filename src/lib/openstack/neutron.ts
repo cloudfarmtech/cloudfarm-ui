@@ -75,6 +75,13 @@ export interface SecurityGroupRule {
   security_group_id?: string;
 }
 
+/** True when a rule's two range fields carry ICMP type and code, not ports.
+ *  Neutron accepts `icmpv6` on write and returns `ipv6-icmp` on read, so both
+ *  spellings count. */
+export function isIcmpProtocol(protocol: string | null | undefined): boolean {
+  return protocol === "icmp" || protocol === "icmpv6" || protocol === "ipv6-icmp";
+}
+
 export interface FixedIp {
   subnet_id: string;
   ip_address: string;

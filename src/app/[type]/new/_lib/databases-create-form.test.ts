@@ -82,7 +82,7 @@ describe("volume bounds — the backend refuses an oversized volume, so the form
     "rejects %s as not a whole number",
     (v) => {
       expect(validateDatabaseCreate(form({ volume: v }), true).fields.volume).toBe(
-        "Volume size must be a whole number",
+        "Volume size must be an integer",
       );
     },
   );

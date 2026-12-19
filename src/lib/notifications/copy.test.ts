@@ -429,10 +429,13 @@ describe("nothingDeletableReason (per-resource, consequence-naming, no service n
     expect(nothingDeletableReason("images")).toBe(
       "All selected images are protected. Unprotect them first.",
     );
+    expect(nothingDeletableReason("instance-snapshots")).toBe(
+      "All selected instance snapshots are protected or busy. Unprotect them, or wait for them to finish.",
+    );
   });
 
   it("never leaks an API token / HTTP code", () => {
-    for (const type of ["networks", "routers", "security-groups", "images"]) {
+    for (const type of ["networks", "routers", "security-groups", "images", "instance-snapshots"]) {
       const r = nothingDeletableReason(type);
       expect(r).not.toMatch(/409|SecurityGroupInUse|HTTP|Neutron|Cinder|Glance/);
     }

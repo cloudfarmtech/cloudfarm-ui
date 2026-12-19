@@ -72,7 +72,7 @@ describe("DropdownMenu — focus return on item selection", () => {
   it("still registers the trigger when a consumer forwards its own ref", async () => {
     // Consumers style and instrument the trigger (`data-action-more` on the
     // instance action bar); a forwarded ref must not displace the menu's own
-    // registration, or `focusTrigger` has nowhere to send focus.
+    // registration, or the item has nowhere to send focus.
     const user = userEvent.setup();
     const ownRef = React.createRef<HTMLButtonElement>();
     const focusedWhenHandlerRan = vi.fn();

@@ -221,7 +221,7 @@ describe("validateAddRule — custom protocol number", () => {
 
   it("flags a blank / non-numeric custom protocol", () => {
     expect(validateAddRule(customProto("")).customProto).toBe("Protocol number is required");
-    expect(validateAddRule(customProto("xx")).customProto).toBe("Protocol number must be a whole number");
+    expect(validateAddRule(customProto("xx")).customProto).toBe("Protocol number must be an integer");
   });
 
   it("does NOT check the custom-proto number when the protocol is a named one", () => {

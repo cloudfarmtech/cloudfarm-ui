@@ -24,7 +24,7 @@ per-screen copy.
   **Middle-truncation (`head…tail`) is exclusive to this header title** — never in table cells
   (see `docs/UI-CONVENTIONS.md`).
 - `ConfirmDialog` — destructive/confirm dialog (Sonner-owned lifecycle).
-- `ViewDialog` + `FieldRow` — read-only detail-in-a-dialog (banded chrome) + its label/value cell.
+- `ViewDialog` — read-only detail-in-a-dialog (banded chrome) with its label/value rows.
 - `FormDialog` + `FormField` — modal create/edit form shell + its label/control/error cell.
 - `SubResourceTable` + `SectionState` + `ResourceLink`/`MonoLink` — the detail-page section table
   (typed cells, ID-driven links, action column, empty) + its per-section loading/error wrapper +
@@ -42,9 +42,9 @@ per-screen copy.
   row — the unit carries the meaning, so units must be self-describing, and a second line would
   change the footer height `CreateShell` keeps fixed. `countMetric`/`gaugeMetric` own the
   pluralisation and thousands separators.
-- `NotAvailableNotice` — the page for a route whose surface is not available yet (`/[type]` and
-  `/[type]/new` for a resource with no list or create surface). Owns the page `<h1>`; the
-  caller supplies the copy.
+- `NotAvailableNotice` — the centred page notice behind the app's 404 (`src/app/not-found.tsx`),
+  reached by an unmatched URL or a `/[type]` slug with no list, detail or create surface. Owns
+  the page `<h1>`; the caller supplies the copy and an optional action.
 - `SettingsSectionCard` — the bordered card a Settings section's collection sits in, and the
   three read states drawn inside it (skeleton · titled error + Retry · titled empty + create).
   Not `SectionState` (no card, no empty, a one-line error) and not `ListError`, which may not be

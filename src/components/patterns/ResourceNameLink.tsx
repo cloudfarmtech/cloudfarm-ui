@@ -32,8 +32,6 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { cn } from "@/lib/utils";
-
 import { ClipTooltip, useClipped } from "./clip-tooltip";
 
 /** The list-table name treatment: Sans at the cell size, --fw-link weight
@@ -59,8 +57,9 @@ export function ResourceNameLink({
   /** Rendered text, when it differs from `name` (an unnamed row falling back to
    *  a short id). Pair it with `ariaLabel` so the accessible name stays whole. */
   children?: React.ReactNode;
-  /** Replaces the default treatment wholesale — for the one cell that renders
-   *  its identity in the mono face. Must still include `cf-resource-link`. */
+  /** Replaces the default treatment wholesale — for a cell with its own module
+   *  typography (the mono face, the sub-table cross-links). Must still include
+   *  `cf-resource-link`. */
   className?: string;
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   /**
@@ -71,7 +70,8 @@ export function ResourceNameLink({
    */
   ariaLabel?: string;
 }) {
-  const [ref, clipped] = useClipped<HTMLAnchorElement>(children ?? name);
+  const content = children ?? name;
+  const [ref, clipped] = useClipped<HTMLAnchorElement>(content);
   return (
     <ClipTooltip text={name} clipped={clipped}>
       <Link
@@ -79,9 +79,9 @@ export function ResourceNameLink({
         href={href}
         aria-label={ariaLabel}
         onClick={onClick}
-        className={cn(className ?? RESOURCE_NAME_CLASS)}
+        className={className ?? RESOURCE_NAME_CLASS}
       >
-        {children ?? name}
+        {content}
       </Link>
     </ClipTooltip>
   );

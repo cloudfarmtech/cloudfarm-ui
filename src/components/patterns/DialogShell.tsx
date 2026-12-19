@@ -20,8 +20,7 @@ import * as React from "react";
 import { Glyph } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { MidClip } from "./ValueCell";
-import { focusAsDialog } from "./dialog-focus";
+import { MidClip, midClipSplits } from "./ValueCell";
 
 import styles from "./DialogShell.module.css";
 
@@ -31,18 +30,6 @@ import styles from "./DialogShell.module.css";
  * word-shaped suffix ("-staging", "-replica") rather than a hex fragment.
  */
 const MID_CLIP_TAIL = 8;
-
-/**
- * Whether `MidClip` will actually SPLIT this title, mirroring its own floor: at
- * or under `tail + 4` it renders one un-split span, because there is nothing
- * left to keep on the right. Only a split title takes the hover `title` and the
- * pinned `aria-label` — a heading short enough that no panel can truncate it
- * gains no tooltip repeating what is already fully visible, and needs no
- * author-supplied name to protect a boundary that does not exist.
- */
-function willSplit(text: string): boolean {
-  return text.length > MID_CLIP_TAIL + 4;
-}
 
 /**
  * The header title, one line, truncated in the MIDDLE when it is long —
@@ -79,20 +66,24 @@ function willSplit(text: string): boolean {
  * same path; `MidClip` renders anything too short to be worth splitting as a
  * single un-split span anyway, and a title that fits shows no ellipsis at all.
  *
+ * Only a title `MidClip` actually SPLITS (`midClipSplits`) takes the hover
+ * `title` and the pinned `aria-label` — a heading short enough that no panel
+ * can truncate it gains no tooltip repeating what is already fully visible, and
+ * needs no author-supplied name to protect a boundary that does not exist.
+ *
  * A non-string title (a ReactNode a screen composed itself) is passed straight
  * through: there is no text to split, and it is not this shell's to reshape.
  */
 function HeaderTitle({ title }: { title: React.ReactNode }) {
-  const text = typeof title === "string" ? title : null;
-  if (text == null) return <DialogTitle className={styles.title}>{title}</DialogTitle>;
-  const split = willSplit(text);
+  if (typeof title !== "string") return <DialogTitle className={styles.title}>{title}</DialogTitle>;
+  const split = midClipSplits(title, MID_CLIP_TAIL);
   return (
     <DialogTitle
       className={cn(styles.title, split && styles.titleClipped)}
-      title={split ? text : undefined}
-      aria-label={split ? text : undefined}
+      title={split ? title : undefined}
+      aria-label={split ? title : undefined}
     >
-      <MidClip text={text} tail={MID_CLIP_TAIL} />
+      <MidClip text={title} tail={MID_CLIP_TAIL} />
     </DialogTitle>
   );
 }
@@ -108,7 +99,8 @@ const SIZE_CLASS: Record<DialogRoleSize, string> = {
 };
 
 /** Marks the dismiss action, so focus can fall back to it when a body has no control. */
-export const DISMISS_ATTR = { "data-dialog-dismiss": "" } as const;
+const DISMISS_KEY = "data-dialog-dismiss";
+export const DISMISS_ATTR = { [DISMISS_KEY]: "" } as const;
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -204,27 +196,17 @@ export function DialogShell({
     const panel = event.currentTarget as HTMLElement | null;
     const target =
       bodyRef.current?.querySelector<HTMLElement>(FOCUSABLE) ??
-      panel?.querySelector<HTMLElement>("[data-dialog-dismiss]:not([disabled])") ??
+      panel?.querySelector<HTMLElement>(`[${DISMISS_KEY}]:not([disabled])`) ??
       panel;
     if (!target) return;
     event.preventDefault();
-    // The dialog's OWN opening focus, not the operator's — `focusAsDialog`
-    // marks the dispatch so a `ChoiceList`/`Combobox` landed on here keeps its
-    // panel closed instead of painting it over the rest of the dialog. Every
-    // later focus — a real Tab, a re-focus after the operator interacts
-    // elsewhere — carries no marker and opens as always.
-    focusAsDialog(target);
+    // A `Combobox` landed on here stays closed: focus alone never opens it.
+    target.focus();
   };
 
   const keepOpen = (event: { preventDefault: () => void }) => {
     if (locked) event.preventDefault();
   };
-
-  const body = (
-    <div ref={bodyRef} className={styles.body}>
-      {children}
-    </div>
-  );
 
   const footer = (secondary ?? footerLead ?? actions) ? (
     <div data-slot="dialog-footer" className={styles.footer}>
@@ -235,6 +217,15 @@ export function DialogShell({
       </div>
     </div>
   ) : null;
+
+  const content = (
+    <>
+      <div ref={bodyRef} className={styles.body}>
+        {children}
+      </div>
+      {footer}
+    </>
+  );
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : dismiss())}>
@@ -278,14 +269,10 @@ export function DialogShell({
 
         {onSubmit ? (
           <form onSubmit={onSubmit} className={styles.form}>
-            {body}
-            {footer}
+            {content}
           </form>
         ) : (
-          <>
-            {body}
-            {footer}
-          </>
+          content
         )}
       </DialogContent>
     </Dialog>

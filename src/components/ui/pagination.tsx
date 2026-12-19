@@ -22,8 +22,7 @@ export interface PaginationProps {
   style?: React.CSSProperties;
 }
 
-const fsToken = (size: "sm" | "md") =>
-  size === "sm" ? "0.8125rem" : "var(--fs-sm)";
+type RangeItem = number | "l-dots" | "r-dots";
 
 function Chevron({ dir }: { dir: "left" | "right" }) {
   return (
@@ -58,7 +57,7 @@ function cellBase(size: "sm" | "md"): React.CSSProperties {
     boxSizing: "border-box",
     fontFamily: "var(--font-heading)",
     fontWeight: "var(--fw-semibold)" as React.CSSProperties["fontWeight"],
-    fontSize: fsToken(size),
+    fontSize: size === "sm" ? "0.8125rem" : "var(--fs-sm)",
     borderRadius: "var(--radius-md)",
     border: "1px solid transparent",
     background: "transparent",
@@ -103,9 +102,9 @@ function NavButton({
         cursor: enabled ? "pointer" : "not-allowed",
       }}
     >
-      {dir === "left" ? <Chevron dir="left" /> : null}
+      {dir === "left" && <Chevron dir="left" />}
       <span>{label}</span>
-      {dir === "right" ? <Chevron dir="right" /> : null}
+      {dir === "right" && <Chevron dir="right" />}
     </button>
   );
 }
@@ -174,14 +173,13 @@ export function Pagination({
   hasPrev,
   hasNext,
   size = "md",
-  style = {},
+  style,
 }: PaginationProps) {
-  const go = (p: number) => onPageChange?.(p);
   const cursor = mode === "cursor";
   const canPrev = cursor ? !!hasPrev : page > 1;
   const canNext = cursor ? !!hasNext : page < pageCount;
 
-  const range = React.useMemo<(number | "l-dots" | "r-dots")[]>(() => {
+  const range = ((): RangeItem[] => {
     if (cursor) return [];
     const total = Math.max(1, pageCount);
     const totalShown = siblingCount * 2 + 5;
@@ -191,7 +189,7 @@ export function Pagination({
     const right = Math.min(page + siblingCount, total);
     const showLeftDots = left > 2;
     const showRightDots = right < total - 1;
-    const out: (number | "l-dots" | "r-dots")[] = [1];
+    const out: RangeItem[] = [1];
     if (showLeftDots) out.push("l-dots");
     for (
       let i = showLeftDots ? left : 2;
@@ -202,7 +200,7 @@ export function Pagination({
     if (showRightDots) out.push("r-dots");
     out.push(total);
     return out;
-  }, [page, pageCount, siblingCount, cursor]);
+  })();
 
   return (
     <nav
@@ -214,28 +212,27 @@ export function Pagination({
         label="Previous"
         enabled={canPrev}
         size={size}
-        onClick={() => (cursor ? go(-1) : go(page - 1))}
+        onClick={() => onPageChange?.(cursor ? -1 : page - 1)}
       />
-      {!cursor &&
-        range.map((item, i) =>
-          item === "l-dots" || item === "r-dots" ? (
-            <Ellipsis key={item + String(i)} size={size} />
-          ) : (
-            <PageCell
-              key={item}
-              n={item}
-              page={page}
-              size={size}
-              onClick={() => go(item)}
-            />
-          ),
-        )}
+      {range.map((item) =>
+        item === "l-dots" || item === "r-dots" ? (
+          <Ellipsis key={item} size={size} />
+        ) : (
+          <PageCell
+            key={item}
+            n={item}
+            page={page}
+            size={size}
+            onClick={() => onPageChange?.(item)}
+          />
+        ),
+      )}
       <NavButton
         dir="right"
         label="Next"
         enabled={canNext}
         size={size}
-        onClick={() => (cursor ? go(1) : go(page + 1))}
+        onClick={() => onPageChange?.(cursor ? 1 : page + 1)}
       />
     </nav>
   );

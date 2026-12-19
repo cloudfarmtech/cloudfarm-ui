@@ -198,8 +198,9 @@ identically in every dialog.
     (`cipherListError`, which mirrors upstream Octavia's own pattern) and the obsolete TLS
     versions the amphora refuses to serve, which the forms do not offer. A rule added under
     this carve-out cites the evidence that the value is not honoured.
-- Numeric fields that must be whole numbers say so and refuse a fraction. Never silently round:
-  the user gets what they typed or a message, never a different resource.
+- Numeric fields that must be whole numbers say so ("<Label> must be an integer") and refuse a
+  fraction. Never silently round: the user gets what they typed or a message, never a different
+  resource.
 
 ### Hint tone
 

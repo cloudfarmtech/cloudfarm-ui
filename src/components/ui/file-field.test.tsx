@@ -3,9 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { FileField } from "./file-field";
 
-function makeFile(name: string, size: number, type = "application/x-pkcs12") {
-  const file = new File(["x".repeat(size)], name, { type });
-  return file;
+function makeFile(name: string, size: number) {
+  return new File(["x".repeat(size)], name, { type: "application/x-pkcs12" });
 }
 
 describe("FileField", () => {
@@ -49,8 +48,7 @@ describe("FileField", () => {
   });
 
   it("disables the remove control and the target when disabled", () => {
-    const onChange = vi.fn();
-    render(<FileField id="ff" file={{ name: "bundle.p12", size: 100 }} disabled onChange={onChange} />);
+    render(<FileField id="ff" file={{ name: "bundle.p12", size: 100 }} disabled onChange={() => {}} />);
     const remove = screen.getByRole("button", { name: "Remove bundle.p12" });
     expect(remove).toBeDisabled();
   });

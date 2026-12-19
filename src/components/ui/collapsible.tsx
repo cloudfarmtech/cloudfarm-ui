@@ -7,15 +7,15 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import {
   DISCLOSURE_CHEVRON_TURN,
-  DISCLOSURE_COLLAPSE,
-  DISCLOSURE_EXPAND,
+  DISCLOSURE_CLOSED,
+  DISCLOSURE_CLOSING,
+  DISCLOSURE_OPEN,
   DISCLOSURE_NO_MOTION,
 } from "@/components/ui/disclosure-motion";
 
-// Single show/hide disclosure. Used for the instance Fault traceback, the
-// Security-group rule tables and the dialog-tier "Details" disclosures. The
-// trigger and content are styled per-screen; this primitive owns open/close,
-// and the expand/collapse motion.
+// Single show/hide disclosure. The trigger and content are styled per-screen;
+// this primitive owns open/close, and the expand/collapse motion, whose timing
+// lives in `ui/disclosure-motion`, shared with `ui/accordion`.
 
 /**
  * Whether the disclosure is open, shared from `Collapsible` down to
@@ -27,20 +27,11 @@ import {
  * `forceMount`ed and `AnimatePresence` decides when it goes away, so that the
  * collapse has frames to run in.
  *
- * Mirrored here rather than threaded through props because two consumers
- * (the instance Fault traceback, the port Security-group rows) drive the
- * disclosure UNCONTROLLED — they pass no `open` at all and let Radix hold the
- * state. Reading `open ?? selfOpen` covers both.
+ * Mirrored here rather than threaded through props because consumers may
+ * drive the disclosure UNCONTROLLED — they pass no `open` at all. Reading
+ * `open ?? selfOpen` covers both.
  */
 const CollapsibleOpenContext = React.createContext(false);
-
-/* ----------------------------- disclosure motion ---------------------------
- *
- * How a disclosure expands and collapses is not decided here. It lives in
- * `ui/disclosure-motion`, shared with `ui/accordion`, so that a "Details"
- * group inside a dialog and a section on a detail page open on exactly the
- * same clock.
- */
 
 function Collapsible({
   open,
@@ -49,9 +40,6 @@ function Collapsible({
   ...props
 }: React.ComponentProps<typeof CollapsiblePrimitive.Root>) {
   // Mirror the uncontrolled case so `isOpen` is true whoever owns the state.
-  // Radix stays the one that decides — `onOpenChange` fires either way, and the
-  // Root is still driven by `isOpen` — this only makes the answer readable to
-  // our own content and chevron.
   const [selfOpen, setSelfOpen] = React.useState(defaultOpen ?? false);
   const isOpen = open ?? selfOpen;
   const handleOpenChange = (next: boolean) => {
@@ -87,8 +75,6 @@ function CollapsibleTrigger({
   );
 }
 
-type CollapsibleContentProps = React.ComponentProps<typeof CollapsiblePrimitive.Content>;
-
 /**
  * The animated content.
  *
@@ -121,7 +107,11 @@ type CollapsibleContentProps = React.ComponentProps<typeof CollapsiblePrimitive.
  * back the SAME element and motion retargets it from wherever it currently is,
  * rather than mounting a second copy alongside the one still leaving.
  */
-function CollapsibleContent({ className, children, ...props }: CollapsibleContentProps) {
+function CollapsibleContent({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof CollapsiblePrimitive.Content>) {
   const open = React.useContext(CollapsibleOpenContext);
   const reduced = useReducedMotion();
 
@@ -149,9 +139,9 @@ function CollapsibleContent({ className, children, ...props }: CollapsibleConten
             key="collapsible-content"
             data-slot="collapsible-content"
             className="overflow-hidden"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1, transition: DISCLOSURE_EXPAND }}
-            exit={{ height: 0, opacity: 0, transition: DISCLOSURE_COLLAPSE }}
+            initial={DISCLOSURE_CLOSED}
+            animate={DISCLOSURE_OPEN}
+            exit={DISCLOSURE_CLOSING}
           >
             <div className={className}>{children}</div>
           </motion.div>
@@ -179,7 +169,6 @@ function CollapsibleContent({ className, children, ...props }: CollapsibleConten
  */
 function CollapsibleChevron({
   className,
-  children,
   closedAngle = -90,
   openAngle = 0,
   ...props
@@ -202,9 +191,7 @@ function CollapsibleChevron({
       animate={{ rotate: open ? openAngle : closedAngle }}
       transition={reduced ? DISCLOSURE_NO_MOTION : DISCLOSURE_CHEVRON_TURN}
       {...props}
-    >
-      {children}
-    </motion.span>
+    />
   );
 }
 

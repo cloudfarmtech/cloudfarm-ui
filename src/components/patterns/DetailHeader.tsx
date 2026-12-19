@@ -13,18 +13,16 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { copyToClipboard } from "@/lib/clipboard";
+import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 import { Glyph } from "@/components/icons";
 import { StatusIndicator, type StatusKind } from "@/components/patterns/status-indicator";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import styles from "./DetailHeader.module.css";
 
-const COPIED_TIMEOUT_MS = 1400;
-
 /** Internal copy affordance — dedupes the name-copy and id-copy behaviour:
- *  click copies `value`, flips to a "Copied" state (check glyph) for
- *  ~1400ms, then reverts. Used for both the name and the ID. */
+ *  click copies `value` and flips to a "Copied" state (check glyph) for the
+ *  shared `useCopyFeedback` window. Used for both the name and the ID. */
 function CopyButton({
   value,
   label,
@@ -34,19 +32,8 @@ function CopyButton({
   label: string;
   glyphSize: number;
 }) {
-  const [copied, setCopied] = React.useState(false);
-  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  React.useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  const copy = () => {
-    copyToClipboard(value);
-    setCopied(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_TIMEOUT_MS);
-  };
+  const { copied, copy: copyValue } = useCopyFeedback();
+  const copy = () => void copyValue(value);
 
   const text = copied ? "Copied" : label;
 
@@ -108,16 +95,17 @@ export function DetailHeader({
    */
   showNameCopy?: boolean;
 }) {
-  const tail = title.length > TAIL ? title.slice(-TAIL) : title;
-  const head = title.length > TAIL ? title.slice(0, -TAIL) : "";
+  // A title of TAIL chars or fewer yields head "" and tail = the whole title.
+  const head = title.slice(0, -TAIL);
+  const tail = title.slice(-TAIL);
 
   const titleStartRef = React.useRef<HTMLSpanElement>(null);
   const [truncated, setTruncated] = React.useState(false);
+  const [tooltipOpen, setTooltipOpen] = React.useState(false);
 
   React.useEffect(() => {
     const el = titleStartRef.current;
-    if (!el) return;
-    if (typeof ResizeObserver === "undefined") return;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const check = () => setTruncated(el.scrollWidth > el.clientWidth);
     check();
     const ro = new ResizeObserver(check);
@@ -147,25 +135,23 @@ export function DetailHeader({
         <div className={styles.titleRow}>
           <span className={styles.icon}>{icon}</span>
           <div className={styles.nameGroup}>
-            {truncated ? (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>{heading}</TooltipTrigger>
-                  {/* `side="bottom"` is the placement for a trigger in a header, not
-                      a redundant restatement of the default — top would cover
-                      the very title it reveals. Keep it explicit. */}
-                  <TooltipContent side="bottom">{title}</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            ) : (
-              heading
-            )}
-            {showNameCopy ? <CopyButton value={title} label="Copy name" glyphSize={15} /> : null}
+            {/* The Tooltip wraps the heading whether or not the title is clipped,
+                and only opens while it is. Wrapping it conditionally would
+                remount the <h1> on every toggle, leaving the ResizeObserver
+                above watching a detached span. */}
+            <Tooltip open={truncated && tooltipOpen} onOpenChange={setTooltipOpen}>
+              <TooltipTrigger asChild>{heading}</TooltipTrigger>
+              {/* `side="bottom"` is the placement for a trigger in a header, not
+                  a redundant restatement of the default — top would cover
+                  the very title it reveals. Keep it explicit. */}
+              <TooltipContent side="bottom">{title}</TooltipContent>
+            </Tooltip>
+            {showNameCopy && <CopyButton value={title} label="Copy name" glyphSize={15} />}
           </div>
           {statusSlot ? (
             statusSlot
           ) : statusKind && statusLabel ? (
-            <StatusIndicator kind={statusKind} label={statusLabel} note={statusNote} size="md" />
+            <StatusIndicator kind={statusKind} label={statusLabel} note={statusNote} />
           ) : null}
         </div>
         <div className={styles.idLine}>

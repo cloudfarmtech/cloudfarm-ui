@@ -6,10 +6,11 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import type { TargetAndTransition, Transition } from "motion/react";
 import { XIcon } from "lucide-react";
 
+import { focusedElement } from "@/lib/focused-element";
 import { cn } from "@/lib/utils";
 
-// Modal dialog primitive. Used for the instance confirm dialogs (Rebuild,
-// Hard reboot, and the type-to-confirm Delete). Styled with the design tokens;
+// Modal dialog primitive. Every dialog except SecretReveal is built on it,
+// directly or through `patterns/DialogShell`. Styled with the design tokens;
 // focus indication uses the focus tokens, never --color-primary.
 
 /**
@@ -36,13 +37,6 @@ const DialogTriggerFocusContext = React.createContext<HTMLElement | null>(null);
  * the mount.
  */
 const DialogOpenContext = React.createContext(false);
-
-/** Whatever holds focus right now — a real element, never `<body>`. */
-function focusedTrigger(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body ? active : null;
-}
 
 function Dialog({
   open,
@@ -114,7 +108,7 @@ function Dialog({
   // while the close is being committed.
   let trigger = captured.trigger;
   if (isOpen !== captured.open) {
-    if (isOpen) trigger = focusedTrigger();
+    if (isOpen) trigger = focusedElement();
     setCaptured({ open: isOpen, trigger });
   }
 
@@ -382,10 +376,10 @@ function DialogSurfaces({
   onCloseAutoFocus,
   ...props
 }: DialogContentProps) {
-  // A caller's own handler still wins — `ServerDetailClient` passes one, and
-  // `buckets-detail-dialogs` passes `undefined` to opt out (which `??` reads as
-  // "not passed", restoring the default; that is the intended reading, since
-  // what it opted out of was Radix's broken restore, not a working one).
+  // A caller's own handler still wins — `ServerDetailClient` passes one. The
+  // pattern tier forwards its own optional `onCloseAutoFocus`, so `undefined`
+  // arrives whenever a caller passes none; `??` reads that as "not passed" and
+  // keeps this restore rather than Radix's broken one.
   const restoreTriggerFocus = useRestoreTriggerFocus();
 
   // False for the frames the close animation is playing: the dialog is on its
@@ -410,9 +404,7 @@ function DialogSurfaces({
         forceMount
         className={overlayClassName}
         style={exitingStyle}
-        initial={scrim.initial}
-        animate={scrim.animate}
-        exit={scrim.exit}
+        {...scrim}
       />
       <DialogPrimitive.Content
         asChild

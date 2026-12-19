@@ -86,6 +86,10 @@ describe("portsLabel", () => {
     expect(portsLabel(mkRule({ protocol: "icmp", port_range_min: 8, port_range_max: 0 }))).toBe("Type 8 / Code 0");
     expect(portsLabel(mkRule({ protocol: "icmpv6", port_range_min: null, port_range_max: null }))).toBe("Type Any / Code Any");
   });
+
+  it("ICMPv6 as Neutron returns it (`ipv6-icmp`) renders Type/Code, not ports", () => {
+    expect(portsLabel(mkRule({ protocol: "ipv6-icmp", port_range_min: 128, port_range_max: 0 }))).toBe("Type 128 / Code 0");
+  });
 });
 
 /* -------------------------------- remoteLabel ----------------------------- */

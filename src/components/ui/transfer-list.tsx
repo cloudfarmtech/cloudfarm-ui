@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 
+import { Glyph, PathGlyph } from "@/components/icons";
 import { CountPill } from "@/components/patterns/EligibilityCount";
 
 // Two-column "transfer" / dual-listbox: an Available column and an Attached
@@ -55,10 +56,10 @@ interface NormalizedOption {
 function normalize(
   options: TransferListProps["options"],
 ): NormalizedOption[] {
-  return (options || []).map((o) =>
+  return options.map((o) =>
     Array.isArray(o)
       ? { value: o[0], description: o[1], label: o[0] }
-      : { value: o.value, label: o.label != null ? o.label : o.value, description: o.description },
+      : { value: o.value, label: o.label ?? o.value, description: o.description },
   );
 }
 
@@ -215,19 +216,7 @@ function Row({
           flexShrink: 0,
         }}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          {attached ? <path d="M9 12h6" /> : <path d="M12 9v6m-3-3h6" />}
-        </svg>
+        <PathGlyph d={attached ? "M9 12h6" : "M12 9v6m-3-3h6"} size={16} sw={2} />
       </span>
     </motion.button>
   );
@@ -242,7 +231,7 @@ function Column({
   reduced,
 }: {
   label: string;
-  count: string;
+  count: number;
   children: React.ReactNode;
   empty: React.ReactNode;
   minHeight: number | string;
@@ -300,7 +289,7 @@ function Column({
           gap: 8,
         }}
       >
-        {React.Children.count(children) ? (
+        {count ? (
           children
         ) : (
           <div
@@ -344,7 +333,7 @@ export function TransferList({
   const [justMoved, setJustMoved] = React.useState<{ value: string; to: boolean } | null>(null);
   const move = (val: string, to: boolean) => {
     setJustMoved({ value: val, to });
-    if (onChange) onChange({ ...value, [val]: to });
+    onChange?.({ ...value, [val]: to });
   };
   const avail = opts.filter((o) => !value[o.value]);
   const att = opts.filter((o) => value[o.value]);
@@ -353,6 +342,19 @@ export function TransferList({
   // card flying between each other's columns.
   const layoutNamespace = React.useId();
   const reduced = !!useReducedMotion();
+  const rows = (list: NormalizedOption[], attached: boolean) =>
+    list.map((o) => (
+      <Row
+        key={o.value}
+        opt={o}
+        attached={attached}
+        icon={icon}
+        layoutNamespace={layoutNamespace}
+        reduced={reduced}
+        justArrived={justMoved?.value === o.value && justMoved.to === attached}
+        onMove={move}
+      />
+    ));
 
   return (
     <div style={style}>
@@ -360,58 +362,24 @@ export function TransferList({
         <div style={{ display: "flex", alignItems: "stretch", gap: 16 }}>
           <Column
             label={availableLabel}
-            count={String(avail.length)}
+            count={avail.length}
             empty={availableEmpty}
             minHeight={minHeight}
             reduced={reduced}
           >
-            {avail.map((o) => (
-              <Row
-                key={o.value}
-                opt={o}
-                attached={false}
-                icon={icon}
-                layoutNamespace={layoutNamespace}
-                reduced={reduced}
-                justArrived={justMoved?.value === o.value && justMoved.to === false}
-                onMove={move}
-              />
-            ))}
+            {rows(avail, false)}
           </Column>
           <div style={{ display: "flex", alignItems: "center", color: "var(--text-muted)" }}>
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M8 5l7 7-7 7" />
-            </svg>
+            <PathGlyph d="M8 5l7 7-7 7" size={18} sw={1.8} />
           </div>
           <Column
             label={attachedLabel}
-            count={String(att.length)}
+            count={att.length}
             empty={attachedEmpty}
             minHeight={minHeight}
             reduced={reduced}
           >
-            {att.map((o) => (
-              <Row
-                key={o.value}
-                opt={o}
-                attached={true}
-                icon={icon}
-                layoutNamespace={layoutNamespace}
-                reduced={reduced}
-                justArrived={justMoved?.value === o.value && justMoved.to === true}
-                onMove={move}
-              />
-            ))}
+            {rows(att, true)}
           </Column>
         </div>
       </LayoutGroup>
@@ -435,19 +403,7 @@ export function TransferList({
               marginTop: 1,
             }}
           >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
-            </svg>
+            <Glyph name="info" size={15} strokeWidth={1.7} />
           </span>
           <span>{helper}</span>
         </div>

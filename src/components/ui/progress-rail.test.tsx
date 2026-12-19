@@ -13,6 +13,14 @@ describe("ProgressRail", () => {
     expect(rail).toHaveAttribute("aria-valuemax", "100");
   });
 
+  it("names the progressbar itself, from aria-label or the visible label", () => {
+    const { rerender } = render(<ProgressRail value={42} aria-label="Uploading report.pdf" />);
+    expect(screen.getByRole("progressbar", { name: "Uploading report.pdf" })).toBeInTheDocument();
+
+    rerender(<ProgressRail value={42} label="report.pdf" />);
+    expect(screen.getByRole("progressbar", { name: "report.pdf" })).toBeInTheDocument();
+  });
+
   it("has NO position while indeterminate, rather than claiming zero", () => {
     // The request is away and no bytes are reported yet. Announcing "0%" would
     // state a measurement nobody has taken.

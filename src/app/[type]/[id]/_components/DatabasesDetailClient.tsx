@@ -417,6 +417,7 @@ export function DatabasesDetailScreen({
     <SectionState state={sectionStates.databases ?? "ready"} label="databases" onRetry={onRetry} columns={schemaColumns} actionCount={1} pendingNote={pendingNote("Schemas")}>
       <SubResourceTable
         tableId="databases:schemas"
+        actionCount={1}
         columns={schemaColumns}
         rows={view.databases}
         empty="No schemas yet: the instance is running but holds no database."
@@ -452,6 +453,7 @@ export function DatabasesDetailScreen({
     <SectionState state={sectionStates.users ?? "ready"} label="users" onRetry={onRetry} columns={userColumns} actionCount={1} pendingNote={pendingNote("Users")}>
       <SubResourceTable
         tableId="databases:users"
+        actionCount={1}
         columns={userColumns}
         rows={view.users}
         empty="No users yet: nothing can connect to this database."
@@ -489,6 +491,7 @@ export function DatabasesDetailScreen({
     <SectionState state={sectionStates.backups ?? "ready"} label="backups" onRetry={onRetry} columns={backupColumns} actionCount={1} pendingNote={pendingNote("Backups")}>
       <SubResourceTable
         tableId="databases:backups"
+        actionCount={1}
         columns={backupColumns}
         rows={view.backups}
         empty="No backups yet."
@@ -556,7 +559,7 @@ export function DatabasesDetailScreen({
       <DetailHeader
         icon={<DatabaseIcon size={26} strokeWidth={1.6} />}
         title={view.name}
-        statusSlot={<DatabaseStatusPair status={view.status} operatingStatus={view.operatingStatus} size="md" />}
+        statusSlot={<DatabaseStatusPair status={view.status} operatingStatus={view.operatingStatus} />}
         id={view.id}
         idNoun="database"
         badges={<Badge tone="neutral" size="sm" mono>{view.datastoreLabel}</Badge>}

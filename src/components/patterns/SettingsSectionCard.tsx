@@ -64,7 +64,11 @@ export interface SettingsSectionCardProps {
   children: React.ReactNode;
 }
 
-export function SettingsSectionCard({
+export function SettingsSectionCard(props: SettingsSectionCardProps) {
+  return <div className={styles.card}>{renderBody(props)}</div>;
+}
+
+function renderBody({
   state,
   skeletonBars,
   skeletonRows = 3,
@@ -76,48 +80,45 @@ export function SettingsSectionCard({
   emptyBody,
   emptyAction,
   children,
-}: SettingsSectionCardProps) {
-  let body: React.ReactNode;
-
-  if (state === "loading") {
-    body = (
-      <div className={styles.loading}>
-        {Array.from({ length: skeletonRows }).map((_, row) => (
-          <div key={row} className={styles.skelRow}>
-            {skeletonBars.map((bar, col) => (
-              <span key={col} className={`${styles.skel} ${bar}`} />
-            ))}
-          </div>
-        ))}
-      </div>
-    );
-  } else if (state === "error") {
-    body = (
-      <div className={styles.error}>
-        <span className={styles.errorIcon}>
-          <Glyph name="alertState" size={28} strokeWidth={1.6} />
-        </span>
-        <h3 className={styles.errorTitle}>{errorTitle}</h3>
-        <p className={styles.errorBody}>{errorBody}</p>
-        <Button variant="outline" iconLeft={<RefreshIcon size={15} strokeWidth={1.7} />} onClick={onRetry}>
-          Retry
-        </Button>
-      </div>
-    );
-  } else if (state === "empty") {
-    body = (
-      <div className={styles.empty}>
-        <span className={styles.emptyIcon}>
-          <SettingsSectionGlyph name={emptyGlyph} size={30} strokeWidth={1.5} />
-        </span>
-        <h3 className={styles.emptyTitle}>{emptyTitle}</h3>
-        <p className={styles.emptyBody}>{emptyBody}</p>
-        {emptyAction}
-      </div>
-    );
-  } else {
-    body = children;
+}: SettingsSectionCardProps): React.ReactNode {
+  switch (state) {
+    case "loading":
+      return (
+        <div className={styles.loading}>
+          {Array.from({ length: skeletonRows }).map((_, row) => (
+            <div key={row} className={styles.skelRow}>
+              {skeletonBars.map((bar, col) => (
+                <span key={col} className={`${styles.skel} ${bar}`} />
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    case "error":
+      return (
+        <div className={styles.error}>
+          <span className={styles.errorIcon}>
+            <Glyph name="alertState" size={28} strokeWidth={1.6} />
+          </span>
+          <h3 className={styles.errorTitle}>{errorTitle}</h3>
+          <p className={styles.errorBody}>{errorBody}</p>
+          <Button variant="outline" iconLeft={<RefreshIcon size={15} strokeWidth={1.7} />} onClick={onRetry}>
+            Retry
+          </Button>
+        </div>
+      );
+    case "empty":
+      return (
+        <div className={styles.empty}>
+          <span className={styles.emptyIcon}>
+            <SettingsSectionGlyph name={emptyGlyph} size={30} strokeWidth={1.5} />
+          </span>
+          <h3 className={styles.emptyTitle}>{emptyTitle}</h3>
+          <p className={styles.emptyBody}>{emptyBody}</p>
+          {emptyAction}
+        </div>
+      );
+    case "ready":
+      return children;
   }
-
-  return <div className={styles.card}>{body}</div>;
 }

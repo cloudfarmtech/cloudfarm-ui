@@ -15,7 +15,7 @@
 import * as React from "react";
 
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
-import { copyToClipboard } from "@/lib/clipboard";
+import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 
 import styles from "./SecretField.module.css";
 
@@ -92,22 +92,6 @@ function FieldButton({
   active?: boolean;
   children: React.ReactNode;
 }) {
-  const [focus, setFocus] = React.useState(false);
-  const kbd = React.useRef(false);
-  React.useEffect(() => {
-    const dn = (e: KeyboardEvent) => {
-      if (e.key === "Tab") kbd.current = true;
-    };
-    const md = () => {
-      kbd.current = false;
-    };
-    document.addEventListener("keydown", dn, true);
-    document.addEventListener("mousedown", md, true);
-    return () => {
-      document.removeEventListener("keydown", dn, true);
-      document.removeEventListener("mousedown", md, true);
-    };
-  }, []);
   return (
     <button
       type="button"
@@ -117,11 +101,6 @@ function FieldButton({
       title={label}
       className={styles.button}
       data-active={active ? "" : undefined}
-      data-focus={focus ? "" : undefined}
-      onFocus={() => {
-        if (kbd.current) setFocus(true);
-      }}
-      onBlur={() => setFocus(false)}
     >
       {children}
     </button>
@@ -148,49 +127,39 @@ export function SecretField({
   const controlled = maskedProp !== undefined;
   const [internal, setInternal] = React.useState(defaultMasked);
   const masked = revealable ? (controlled ? maskedProp : internal) : false;
-  const [copied, setCopied] = React.useState(false);
-  const tRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { copied, copy: copyValue } = useCopyFeedback();
 
   const toggle = () => {
-    const next = !masked;
-    if (!controlled) setInternal(next);
-    onReveal?.(!next); // reports revealed=true when unmasking
+    if (!controlled) setInternal(!masked);
+    onReveal?.(masked); // masked now → revealed after the toggle
   };
-  const copy = () => {
-    copyToClipboard(value);
-    setCopied(true);
-    if (tRef.current) clearTimeout(tRef.current);
-    tRef.current = setTimeout(() => setCopied(false), 1400);
-  };
+  const copy = () => void copyValue(value);
 
-  const dots = "•".repeat(maskLength);
+  const showMultiline = multiline && !masked;
+  const EyeGlyph = masked ? EyeIcon : EyeOffIcon;
   const labelText = typeof label === "string" ? label : (valueName ?? "value");
 
   return (
     <div className={styles.root} data-full={fullWidth ? "" : undefined} style={style}>
       {label ? <span className={styles.label}>{label}</span> : null}
-      <div className={styles.field} data-multiline={multiline && !masked ? "" : undefined}>
+      <div className={styles.field} data-multiline={showMultiline ? "" : undefined}>
         <span
           className={styles.value}
-          title={!masked && truncate ? String(value) : undefined}
+          title={!masked && truncate ? value : undefined}
           data-masked={masked ? "" : undefined}
           data-truncate={truncate ? "" : undefined}
-          data-multiline={multiline && !masked ? "" : undefined}
-          style={{ fontSize: monoSize, ...(multiline && !masked ? { maxHeight } : null) }}
+          data-multiline={showMultiline ? "" : undefined}
+          style={{ fontSize: monoSize, maxHeight: showMultiline ? maxHeight : undefined }}
         >
-          {masked ? dots : value}
+          {masked ? "•".repeat(maskLength) : value}
         </span>
         {revealable ? (
           <FieldButton
             onClick={toggle}
             active={!masked}
-            label={masked ? `Reveal ${labelText}` : `Hide ${labelText}`}
+            label={`${masked ? "Reveal" : "Hide"} ${labelText}`}
           >
-            {masked ? (
-              <EyeIcon size={16} strokeWidth={1.7} />
-            ) : (
-              <EyeOffIcon size={16} strokeWidth={1.7} />
-            )}
+            <EyeGlyph size={16} strokeWidth={1.7} />
           </FieldButton>
         ) : null}
         {copyable ? (

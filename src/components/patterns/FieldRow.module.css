@@ -1,7 +1,0 @@
-/* FieldRow — canonical label/value cell.
- * Layout only; value content owns its own treatment. Plain uppercase label (no icon). */
-.kv { display: grid; grid-template-columns: 140px 1fr; gap: var(--space-4); align-items: start; }
-/* No `padding-top`/`line-height`: either would inflate every `dl` row's height
-   by a few px. */
-.kvLabel { font-family: var(--font-heading); font-weight: var(--fw-semibold); font-size: var(--fs-label); letter-spacing: var(--ls-wide); text-transform: uppercase; color: var(--text-muted); }
-.kvValue { min-width: 0; font-size: var(--fs-sm); color: var(--text-body); }

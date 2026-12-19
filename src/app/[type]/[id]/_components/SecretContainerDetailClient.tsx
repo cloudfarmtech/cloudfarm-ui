@@ -361,11 +361,13 @@ export function SecretContainerDetailScreen({
       label="secrets in this container"
       onRetry={onRetry}
       columns={columns}
+      actionCount={rowActions ? 1 : 0}
     >
       <SubResourceTable
         tableId="secret-containers:references"
         columns={columns}
         rows={view.references}
+        actionCount={rowActions ? 1 : 0}
         rowActions={rowActions}
         // Reachable only for a container created outside the console: create
         // requires one reference and Remove holds the last one.

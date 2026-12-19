@@ -179,11 +179,23 @@ describe("volume size", () => {
     // The payload assertion: no coerced `size: 1`, no call.
     expect(onSubmit).not.toHaveBeenCalled();
     expect(field("db-volume")).toHaveAttribute("aria-invalid", "true");
-    expect(wiredMessage("db-volume")).toBe("Volume size must be a whole number");
+    expect(wiredMessage("db-volume")).toBe("Volume size must be an integer");
     // The summary reads back what was typed: a `parseInt` coercion would make this row say
     // "1 GB" while the field says 1.5 — the same coerced number the payload would carry.
     expect(screen.getByText("1.5 GB")).toBeTruthy();
     expect(screen.queryByText("1 GB")).toBeNull();
+  });
+
+  it("names `abc` as not a whole number instead of reading it as blank", async () => {
+    const { onSubmit, user } = setup();
+    await fillValid(user);
+    await user.clear(field("db-volume"));
+    await user.type(field("db-volume"), "abc");
+    await user.click(cta());
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field("db-volume")).toHaveValue("abc");
+    expect(wiredMessage("db-volume")).toBe("Volume size must be an integer");
   });
 
   it("refuses a volume above the 100 GB maximum", async () => {

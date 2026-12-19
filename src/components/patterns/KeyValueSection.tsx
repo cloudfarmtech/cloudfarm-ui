@@ -140,9 +140,9 @@ export function KeyValueSection({
   // (CONTRIBUTING.md, "Accessibility baseline": focus returns to its trigger
   // when a dialog closes) applied to a row that opens in place instead of in an
   // overlay. One mechanism
-  // (a ref + an effect keyed on mode/row, not three autoFocus props) drives
-  // every open — pencil, in-list "+", and the external `addOpen` — and one
-  // mechanism drives every close back to whichever control opened it.
+  // (a ref + an effect keyed on mode/row, not autoFocus props) drives every
+  // open — pencil and in-list "+" — and one mechanism drives every close back
+  // to whichever control opened it.
   const pencilRefs = React.useRef(new Map<string, HTMLButtonElement>());
   const addTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const editValueRef = React.useRef<HTMLInputElement>(null);
@@ -232,6 +232,17 @@ export function KeyValueSection({
     );
   };
 
+  /** Escape cancels and Enter commits, from every editor input. */
+  const editorKeys = (onCommit: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeEditor();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      onCommit();
+    }
+  };
+
   const commitAdd = () => {
     if (editor.mode !== "add") return;
     // Key trimmed and SENT trimmed (an identifier). Value validated on the
@@ -259,14 +270,8 @@ export function KeyValueSection({
   const actionCount = draft ? 1 : (canEdit ? 1 : 0) + (canRemove ? 1 : 0);
   const actionsW = resolveActionWidth(actionCount);
 
-  // CopyButton owns the clipboard write and its own "Copied" tick; this fires
-  // after a successful copy so the section still emits the product's copy toast
-  // (`src/app/[type]/_components/cells.tsx` is the precedent for its shape).
-  // No consumer opt-out: the copy toast (docs/UI-CONVENTIONS.md,
-  // "Notifications") is a baseline, not a per-row choice a screen can suppress.
-  const doCopy = (row: KeyValueRow) => {
-    toast.success(`Copied ${row.key}`, row.value);
-  };
+  const gated = (btn: React.ReactElement) =>
+    gate.ok ? btn : <ReasonTooltip reason={gate.reason}>{btn}</ReasonTooltip>;
 
   /**
    * The one action affordance in this section: a ghost IconButton at `sm` with a
@@ -292,7 +297,7 @@ export function KeyValueSection({
         ref={ref}
         size="sm"
         variant="ghost"
-        tone={danger && gate.ok ? "danger" : undefined}
+        tone={danger ? "danger" : undefined}
         disabled={!gate.ok}
         label={label}
         onClick={gate.ok ? onClick : undefined}
@@ -300,7 +305,7 @@ export function KeyValueSection({
         <Glyph name={glyph} size={16} strokeWidth={1.8} />
       </IconButton>
     );
-    return gate.ok ? btn : <ReasonTooltip reason={gate.reason}>{btn}</ReasonTooltip>;
+    return gated(btn);
   };
 
   const rowActions = (row: KeyValueRow) => {
@@ -339,7 +344,16 @@ export function KeyValueSection({
         </span>
         {copyable ? (
           <span className={styles.copySlot}>
-            <CopyButton text={row.value} label={`Copy ${row.key}`} onCopied={() => doCopy(row)} />
+            {/* CopyButton owns the clipboard write and its own "Copied" tick;
+                onCopied fires after a successful copy so the section still
+                emits the product's copy toast. No consumer opt-out: the copy
+                toast (docs/UI-CONVENTIONS.md, "Notifications") is a baseline,
+                not a per-row choice a screen can suppress. */}
+            <CopyButton
+              text={row.value}
+              label={`Copy ${row.key}`}
+              onCopied={() => toast.success(`Copied ${row.key}`, row.value)}
+            />
           </span>
         ) : null}
       </span>
@@ -389,99 +403,69 @@ export function KeyValueSection({
   const fieldNote = (message: string | undefined, suppressed: boolean) =>
     message && !suppressed ? <span className={styles.fieldNote}>{message}</span> : null;
 
-  const editRow = (row: KeyValueRow) => {
-    if (editor.mode !== "edit") return null;
-    return (
-      <div key={row.key} className={cn(styles.row, styles.editRow)}>
-        <span
-          title={row.key}
-          className={cn(styles.cell, styles.mono, styles.clip, styles.key, styles.keyDim, styles.keyCellTop)}
-        >
-          {row.key}
-        </span>
-        <div className={styles.editor}>
-          <div className={styles.editorFields}>
-            <Input
-              ref={editValueRef}
-              mono
-              className={styles.editorInput}
-              value={editor.draft}
-              aria-label={`Value for ${row.key}`}
-              aria-invalid={editor.error ? true : undefined}
-              aria-describedby={editor.error ? errorId : undefined}
-              disabled={editor.saving}
-              onChange={(e) => setEditor({ ...editor, draft: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  closeEditor();
-                } else if (e.key === "Enter") {
-                  e.preventDefault();
-                  commitEdit();
-                }
-              }}
-            />
-            {editorButtons(commitEdit, "Save", editor.saving)}
-          </div>
-          {fieldError(editor.error)}
-        </div>
-      </div>
-    );
-  };
-
-  const addRow = () => {
-    if (editor.mode !== "add") return null;
-    return (
-      <div className={cn(styles.addFields, !rows.length && styles.addFieldsBare)}>
+  const editRow = (row: KeyValueRow, editor: Extract<Editor, { mode: "edit" }>) => (
+    <div key={row.key} className={cn(styles.row, styles.editRow)}>
+      <span
+        title={row.key}
+        className={cn(styles.cell, styles.mono, styles.clip, styles.key, styles.keyDim, styles.keyCellTop)}
+      >
+        {row.key}
+      </span>
+      <div className={styles.editor}>
         <div className={styles.editorFields}>
           <Input
-            ref={addKeyRef}
+            ref={editValueRef}
             mono
             className={styles.editorInput}
-            placeholder={keyPlaceholder ?? "key"}
-            value={editor.k}
-            aria-label={`New ${noun} key`}
-            aria-invalid={editor.errorField === "k" ? true : undefined}
-            aria-describedby={editor.errorField === "k" ? errorId : undefined}
+            value={editor.draft}
+            aria-label={`Value for ${row.key}`}
+            aria-invalid={editor.error ? true : undefined}
+            aria-describedby={editor.error ? errorId : undefined}
             disabled={editor.saving}
-            onChange={(e) => setEditor({ ...editor, k: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                closeEditor();
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                commitAdd();
-              }
-            }}
+            onChange={(e) => setEditor({ ...editor, draft: e.target.value })}
+            onKeyDown={editorKeys(commitEdit)}
           />
-          <Input
-            mono
-            className={styles.editorValueInput}
-            placeholder={valuePlaceholder ?? "value"}
-            value={editor.v}
-            aria-label={`New ${noun} value`}
-            aria-invalid={editor.errorField === "v" ? true : undefined}
-            aria-describedby={editor.errorField === "v" ? errorId : undefined}
-            disabled={editor.saving}
-            onChange={(e) => setEditor({ ...editor, v: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                closeEditor();
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                commitAdd();
-              }
-            }}
-          />
-          {editorButtons(commitAdd, "Add", editor.saving)}
+          {editorButtons(commitEdit, "Save", editor.saving)}
         </div>
         {fieldError(editor.error)}
-        {fieldNote(spacedKeyWarning(editor.k), editor.error != null)}
       </div>
-    );
-  };
+    </div>
+  );
+
+  const addRow = (editor: Extract<Editor, { mode: "add" }>) => (
+    <div className={cn(styles.addFields, !rows.length && styles.addFieldsBare)}>
+      <div className={styles.editorFields}>
+        <Input
+          ref={addKeyRef}
+          mono
+          className={styles.editorInput}
+          placeholder={keyPlaceholder ?? "key"}
+          value={editor.k}
+          aria-label={`New ${noun} key`}
+          aria-invalid={editor.errorField === "k" ? true : undefined}
+          aria-describedby={editor.errorField === "k" ? errorId : undefined}
+          disabled={editor.saving}
+          onChange={(e) => setEditor({ ...editor, k: e.target.value })}
+          onKeyDown={editorKeys(commitAdd)}
+        />
+        <Input
+          mono
+          className={styles.editorValueInput}
+          placeholder={valuePlaceholder ?? "value"}
+          value={editor.v}
+          aria-label={`New ${noun} value`}
+          aria-invalid={editor.errorField === "v" ? true : undefined}
+          aria-describedby={editor.errorField === "v" ? errorId : undefined}
+          disabled={editor.saving}
+          onChange={(e) => setEditor({ ...editor, v: e.target.value })}
+          onKeyDown={editorKeys(commitAdd)}
+        />
+        {editorButtons(commitAdd, "Add", editor.saving)}
+      </div>
+      {fieldError(editor.error)}
+      {fieldNote(spacedKeyWarning(editor.k), editor.error != null)}
+    </div>
+  );
 
   // The "+" trigger also opens the add row internally — same restore-target
   // bookkeeping as `setEditing`, so a close (cancel or a successful add)
@@ -505,6 +489,7 @@ export function KeyValueSection({
    *  It reads as "one more pair", which is what the affordance means here. */
   const addTrigger = (bare?: boolean) => {
     const label = addLabel ?? `Add ${noun}`;
+    const onAdd = draft ? () => emit([...rows, { key: "", value: "" }]) : openAdd;
     const btn = (
       <IconButton
         ref={addTriggerRef}
@@ -512,33 +497,27 @@ export function KeyValueSection({
         variant="ghost"
         disabled={!gate.ok}
         label={label}
-        onClick={
-          gate.ok
-            ? draft
-              ? () => emit([...rows, { key: "", value: "" }])
-              : openAdd
-            : undefined
-        }
+        onClick={gate.ok ? onAdd : undefined}
       >
         <Glyph name="plus" size={16} strokeWidth={1.8} />
       </IconButton>
     );
     return (
       <div className={cn(styles.addTrigger, bare && styles.addTriggerBare)}>
-        {gate.ok ? btn : <ReasonTooltip reason={gate.reason}>{btn}</ReasonTooltip>}
+        {gated(btn)}
       </div>
     );
   };
 
-  /** Draft mode: on a create page nothing is saved yet, so every row IS the
-   *  editor — two mono inputs and a neutral remove, on the section's own
-   *  column shares, with the same "+" row at the end. No separators, no hover
-   *  wash, no empty sentence, no Save/Cancel — see the module docblock. */
   // Sentence case, matching the read-mode add row's "New metadata key" /
   // "New metadata value" (docs/UI-CONVENTIONS.md, "Copy, casing and
   // terminology" — form-field labels are sentence case).
   const nounCap = noun.charAt(0).toUpperCase() + noun.slice(1);
 
+  /** Draft mode: on a create page nothing is saved yet, so every row IS the
+   *  editor — two mono inputs and a neutral remove, on the section's own
+   *  column shares, with the same "+" row at the end. No separators, no hover
+   *  wash, no empty sentence, no Save/Cancel. */
   const draftBody = () => (
     <div className={styles.draftList}>
       {rows.map((row, i) => {
@@ -620,9 +599,9 @@ export function KeyValueSection({
     body = (
       <div className={styles.list}>
         {rows.map((row) =>
-          editor.mode === "edit" && editor.key === row.key ? editRow(row) : readRow(row),
+          editor.mode === "edit" && editor.key === row.key ? editRow(row, editor) : readRow(row),
         )}
-        {editor.mode === "add" ? addRow() : canAdd ? addTrigger() : null}
+        {editor.mode === "add" ? addRow(editor) : canAdd ? addTrigger() : null}
       </div>
     );
   }

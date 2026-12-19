@@ -34,7 +34,7 @@ export interface FootprintMetric {
  * Pass `plural` for anything the trailing "s" gets wrong.
  */
 export function countMetric(n: number, singular: string, plural = `${singular}s`): FootprintMetric {
-  return { value: formatCount(n) ?? "0", unit: n === 1 ? singular : plural };
+  return gaugeMetric(n, n === 1 ? singular : plural);
 }
 
 /** `gaugeMetric(12, "vCPU")` → a thousands-separated figure with a fixed unit. */

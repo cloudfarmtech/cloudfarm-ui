@@ -8,7 +8,7 @@
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { EditNetworkDialog, SubnetDialog } from "./networks-detail-dialogs";
 import { emptyView } from "./networks-detail-view";
@@ -57,6 +57,22 @@ describe("EditNetworkDialog — MTU", () => {
     await user.clear(screen.getByLabelText(/^MTU/));
 
     expect(screen.getByText("MTU is required")).toBeInTheDocument();
+  });
+
+  it("names `abc` as not a whole number instead of reading it as blank", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const view = { ...emptyView("net-1"), name: "demo-net", mtu: 1500 };
+    render(<EditNetworkDialog view={view} admin={false} open onClose={() => {}} onSubmit={onSubmit} />);
+
+    const mtuField = screen.getByLabelText(/^MTU/);
+    await user.clear(mtuField);
+    await user.type(mtuField, "abc");
+
+    expect(mtuField).toHaveValue("abc");
+    expect(screen.getByText("MTU must be an integer")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 

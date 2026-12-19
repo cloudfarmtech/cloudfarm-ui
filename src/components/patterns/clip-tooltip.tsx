@@ -11,9 +11,10 @@
  * screen. This shows the shared shadcn `Tooltip` on hover AND keyboard focus,
  * and only when the element's own geometry says the text does not fit.
  *
- * `useClipped` is the one ResizeObserver implementation shared by
- * `DetailHeader`, `SubResourceTable` and the list tables, so the truncation
- * surfaces in the app cannot drift apart.
+ * `useClipped` is the ResizeObserver implementation shared by the list-table
+ * cells, `ResourceNameLink`, the cross-link dialogs and `TagField`.
+ * `DetailHeader` and `SubResourceTable` still carry their own
+ * `scrollWidth > clientWidth` copies.
  *
  * Sibling of `ReasonTooltip`, which carries "why is this disabled / what does
  * this mean" text. That one always shows; this one shows only on clipping.
@@ -21,10 +22,10 @@
 
 import * as React from "react";
 
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** The nearest ancestor that would actually cut this element off — the first one
- *  that hides its overflow. Stops at the document. */
+ *  that hides its overflow. Stops at `<body>`. */
 function clippingAncestor(el: HTMLElement): HTMLElement | null {
   let p = el.parentElement;
   while (p && p !== document.body) {
@@ -33,6 +34,17 @@ function clippingAncestor(el: HTMLElement): HTMLElement | null {
     p = p.parentElement;
   }
   return null;
+}
+
+/** Does `el`'s box extend past `host`'s content edge? 1px of slack either side
+ *  absorbs sub-pixel layout. */
+function overflowsHost(el: HTMLElement, host: HTMLElement): boolean {
+  const box = el.getBoundingClientRect();
+  const bounds = host.getBoundingClientRect();
+  const cs = getComputedStyle(host);
+  const padLeft = parseFloat(cs.paddingLeft) || 0;
+  const padRight = parseFloat(cs.paddingRight) || 0;
+  return box.right > bounds.right - padRight + 1 || box.left < bounds.left + padLeft - 1;
 }
 
 /**
@@ -76,7 +88,6 @@ export function useClipped<T extends HTMLElement>(
     if (typeof ResizeObserver === "undefined") return;
 
     let host: HTMLElement | null = null;
-    const ro = new ResizeObserver(() => check());
 
     const check = () => {
       // The clipping ancestor is resolved on EVERY check, never captured once.
@@ -96,24 +107,12 @@ export function useClipped<T extends HTMLElement>(
       // Sub-pixel layout means an element that fits exactly can report a
       // scrollWidth a fraction over its clientWidth; 1px of slack keeps a
       // tooltip off values that are not really cut.
-      if (el.scrollWidth > el.clientWidth + 1) {
-        setClipped(true);
-        return;
-      }
-      if (!host) {
-        setClipped(false);
-        return;
-      }
-      const box = el.getBoundingClientRect();
-      const bounds = host.getBoundingClientRect();
-      const cs = getComputedStyle(host);
-      const padLeft = parseFloat(cs.paddingLeft) || 0;
-      const padRight = parseFloat(cs.paddingRight) || 0;
       setClipped(
-        box.right > bounds.right - padRight + 1 || box.left < bounds.left + padLeft - 1,
+        el.scrollWidth > el.clientWidth + 1 || (host !== null && overflowsHost(el, host)),
       );
     };
 
+    const ro = new ResizeObserver(check);
     ro.observe(el);
     check();
     // One deferred re-check for the hydration pass described above: the element
@@ -155,11 +154,9 @@ export function ClipTooltip({
 }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <TooltipProvider>
-      <Tooltip open={clipped && open} onOpenChange={setOpen}>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side={side}>{text}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <Tooltip open={clipped && open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side={side}>{text}</TooltipContent>
+    </Tooltip>
   );
 }

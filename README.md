@@ -1,15 +1,8 @@
-<h1 align="center">CloudFarm UI</h1>
+# CloudFarm UI
 
-<p align="center">
-  A clean, modern UI console for OpenStack, built end to end by AI agents.
-</p>
+A clean, modern UI console for OpenStack, built end to end by AI agents.
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
-  <img alt="Status: Beta" src="https://img.shields.io/badge/status-beta-orange.svg">
-  <img alt="Node 24" src="https://img.shields.io/badge/node-24-339933.svg?logo=node.js&logoColor=white">
-  <a href="https://github.com/cloudfarmtech/cloudfarm-ui/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/cloudfarmtech/cloudfarm-ui?include_prereleases"></a>
-</p>
+![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)![Status: Beta](https://img.shields.io/badge/status-beta-orange.svg)![Node 24+](https://img.shields.io/badge/node-24%2B-339933.svg?logo=node.js&logoColor=white)![Latest release](https://img.shields.io/github/v/release/cloudfarmtech/cloudfarm-ui?include_prereleases)
 
 ---
 
@@ -18,16 +11,10 @@ First, it was built for organizations running their own single-tenant private Op
 
 It requires a running [skyline-apiserver](https://opendev.org/openstack/skyline-apiserver).
 
-<table>
-  <tr>
-    <td><a href="screenshots/01-home.png"><img src="screenshots/01-home.png" alt="Overview: resources that need action, quota usage and quick actions"></a></td>
-    <td><a href="screenshots/02-instances.png"><img src="screenshots/02-instances.png" alt="Instances list with status, addresses, flavor and image"></a></td>
-  </tr>
-  <tr>
-    <td><a href="screenshots/03-k8s-create.png"><img src="screenshots/03-k8s-create.png" alt="Create Kubernetes cluster form with a live summary"></a></td>
-    <td><a href="screenshots/04-database-detail.png"><img src="screenshots/04-database-detail.png" alt="Database detail: overview, databases and actions"></a></td>
-  </tr>
-</table>
+|                                                                                                 |                                                                                          |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![Overview: resources that need action, quota usage and quick actions](screenshots/01-home.png) | ![Instances list with status, addresses, flavor and image](screenshots/02-instances.png) |
+| ![Create Kubernetes cluster form with a live summary](screenshots/03-k8s-create.png)            | ![Database detail: overview, databases and actions](screenshots/04-database-detail.png)  |
 
 ## Built with Claude Code
 
@@ -43,57 +30,37 @@ CloudFarm UI was built entirely through an agentic workflow with **Claude Code**
 
 ## Requirements
 
-- **skyline-apiserver — required.** Install it with the [skyline-apiserver documentation](https://docs.openstack.org/skyline-apiserver/latest/).
-- **Core services:** Keystone, Nova, Neutron, Cinder, Glance.
-- **Optional services:** Octavia (Amphora and OVN providers), Trove, Magnum with the Cluster API
-  Helm driver (`magnum-capi-helm`), Barbican.
-- **Object storage:** Ceph RADOS Gateway with Keystone authentication, serving the Swift and S3
-  APIs. The S3 endpoint is read from the Keystone catalog; nothing to configure.
-- **Server:** Node.js 24. No database, cache or message queue; all state lives in OpenStack.
-- **HTTPS** in front of the app (see [Quick start](#quick-start)).
-- **OpenStack 2026.1** — the tested release. Others are expected to work but are not verified;
-  reports are welcome.
-
-> UI mostly designed and tested for a regular project member. A role `admin` unlocks extra actions (image deactivation, shared and external networks, load balancer failover); but that path is less tested and may show display issues.
+- **Node.js 24 or later**
+- **skyline-apiserver**, reachable at `SKYLINE_HOST`. Install it and connect to OpenStack platform with the [skyline-apiserver documentation](https://docs.openstack.org/skyline-apiserver/latest/).
 
 ## Quick start
 
 ```bash
-git clone --branch vX.Y.Z --depth 1 https://github.com/cloudfarmtech/cloudfarm-ui.git
-cd cloudfarm-ui
-corepack enable                      # provides the pinned pnpm
+git clone https://github.com/cloudfarmtech/cloudfarm-ui.git && cd cloudfarm-ui
+npm install -g pnpm
 pnpm install --frozen-lockfile
-pnpm build                           # -> .next/standalone
+pnpm build
 
-# Next.js does not copy static assets into the standalone build
-cp -r public .next/standalone/public
-mkdir -p .next/standalone/.next
-cp -r .next/static .next/standalone/.next/static
+# Copy static assets to standalone build
+cp -r public .next/standalone/
+cp -r .next/static .next/standalone/.next/
 
-cd .next/standalone
+# Add configuration
 cat > .env <<'EOF'
 SKYLINE_HOST=https://skyline.example.com
 TRUST_PROXY_HEADERS=1
 HOSTNAME=0.0.0.0
 PORT=3000
 EOF
-node --env-file=.env server.js
+
+# Run
+node --env-file=.env .next/standalone/server.js
 ```
 
-- **Source.** Clone or download **Source code** from the [Releases page](https://github.com/cloudfarmtech/cloudfarm-ui/releases);
-  `vX.Y.Z` above is the tag of a release listed there.
-  `main` moves only at releases, so a plain clone is the latest one.
-- **Artifact.** `.next/standalone` is self-contained (`server.js`, pruned `node_modules`, static
-  assets) and needs only Node.js 24.
-- **Configuration.** `.env` holds the deployment's settings; every variable is listed in
-  [Configuration](#configuration). The process reads the file with `--env-file`, and a systemd
-  unit can load the same file with `EnvironmentFile=`. Variables already exported in the
-  process environment take precedence over the file.
-- **Stateless.** Run it like any stateless service, dockerize it or wrap it in a systemd service. It can also run as several instances behind a load balancer.
-- **HTTPS is required.** Put a TLS-terminating proxy (nginx, HAProxy, an ingress) in front and
-  set `TRUST_PROXY_HEADERS=1`. The session cookie is `Secure` on every host except `localhost`,
-  so sign-in fails over plain HTTP on a real hostname. Object storage uploads sign requests with
-  WebCrypto, which browsers enable only on secure origins.
+- `.env` holds the deployment's settings; every variable is listed in [Configuration](#configuration). The process reads the file with `--env-file`, and a systemd unit can load the same file with `EnvironmentFile=`. Variables exported in the  
+process environment take precedence over the file.
+- **APP is stateless.** You can dockerize it or wrap it in a systemd service and run as several instances behind a load balancer.
+- **HTTPS is required.** Put a TLS-terminating proxy in front of the app and set `TRUST_PROXY_HEADERS=1`. For local development on `localhost`, you can use HTTP.
 
 ### Health checks
 
@@ -128,9 +95,9 @@ Each issue carries:
 - **Title:** `[bug]` or `[feature]`, the console address and the user's title
 - **Labels:** `feedback::bug` or `feedback::feature`, plus `from-ui`
 - **Context:** the reporter's username and project, the UI version, the console address and the
-  browser
+browser
 - **Description:** the user's text, rendered inert, so GitLab quick actions, `@mentions` and
-  `#references` inside it have no effect
+`#references` inside it have no effect
 
 Each issue names the console it came from, so several installations can report into one GitLab
 project.
@@ -143,11 +110,16 @@ project.
 | `FEEDBACK_GITLAB_TOKEN` | A dedicated project access token, role **Guest**, scope `api`. Guest is enough: the console only creates issues. |
 
 - The token stays on the server. GitLab is called by the console server, never by the browser,
-  and no error shown to users includes the GitLab host or the token.
+and no error shown to users includes the GitLab host or the token.
 - Only signed-in users can send reports, limited to 5 per user every 10 minutes. The limit is
-  kept in memory by each instance and resets on restart.
+kept in memory by each instance and resets on restart.
 
 ## Supported OpenStack services
+
+**OpenStack 2026.1** is the tested release. Others are expected to work but are not verified;
+reports are welcome.
+
+> UI mostly designed and tested for a regular project member. A role `admin` unlocks extra actions (image deactivation, shared and external networks, load balancer failover); but that path is less tested and may show display issues.
 
 | UI Name | Backend Service Name |
 |---|---|
@@ -177,18 +149,16 @@ project.
 
 ## Development
 
-Needs Node.js 24 (`.nvmrc`), pnpm pinned in `package.json` (via `corepack enable`), and a
-reachable skyline-apiserver: there is no mock backend, the dev server proxies to a real one.
+Needs Node.js 24 or later and a reachable skyline-apiserver: there is no mock backend, the dev server proxies to a real one.
 
 ```bash
 git clone https://github.com/cloudfarmtech/cloudfarm-ui.git && cd cloudfarm-ui
-corepack enable && pnpm install
+npm install -g pnpm && pnpm install
 cp .env.example .env.local           # set SKYLINE_HOST; keep TRUST_PROXY_HEADERS=0
 pnpm dev                             # http://localhost:3000
 ```
 
-`pnpm dev:https` serves a secure origin, needed for object storage uploads. Put a self-signed
-pair in `certificates/` or point `DEV_HTTPS_*` at your own.
+`pnpm dev:https` serves a secure origin, needed for object storage uploads. Put a self-signed pair in `certificates/` or point `DEV_HTTPS_*` at your own.
 
 Development-only variables, on top of [Configuration](#configuration):
 
@@ -197,7 +167,6 @@ Development-only variables, on top of [Configuration](#configuration):
 | `DEV_ALLOWED_ORIGINS` | Comma-separated hostnames allowed to reach dev HMR and assets from another machine (`dev.example.com`, `*.example.com`). `localhost` is always allowed. |
 | `DEV_HOST`, `DEV_HTTPS_KEY`, `DEV_HTTPS_CERT` | `pnpm dev:https` bind address and certificate pair. Defaults: `0.0.0.0`, `certificates/dev.key`, `certificates/dev.crt`. |
 | `E2E_BASE_URL` | Run Playwright against an already running server instead of starting one. |
-| `LIVE_SMOKE`, `LIVE_USERNAME`, `LIVE_PASSWORD`, `LIVE_REGION` | Enable the live-smoke specs and the account they sign in with. |
 
 | Command | What it does |
 |---|---|
@@ -212,12 +181,8 @@ Development-only variables, on top of [Configuration](#configuration):
 | `pnpm verify:merge` | `verify` + production build |
 | `pnpm verify:full` | `verify:merge` + Playwright + cross-browser journeys |
 
-Specs named `*-live-smoke.spec.ts` hit a real backend and run only with `LIVE_SMOKE=1`:
-
-```bash
-LIVE_SMOKE=1 LIVE_USERNAME=... LIVE_PASSWORD=... LIVE_REGION=... \
-E2E_BASE_URL=https://localhost:3000 pnpm exec playwright test e2e/networks-live-smoke.spec.ts
-```
+Specs named `*-live-smoke.spec.ts` need a real OpenStack and are skipped unless `LIVE_SMOKE=1`;
+each one's header says how to run it.
 
 Product rules (component boundaries, required loading and error states) are in
 [`CONTRIBUTING.md`](CONTRIBUTING.md); copy, casing, status tiers, icons and dialog sizing in
@@ -236,7 +201,7 @@ closed rather than merged through the GitHub button.
 
 - **Bugs and feature requests:** [GitHub Issues](https://github.com/cloudfarmtech/cloudfarm-ui/issues)
 - **Security vulnerabilities:** privately, as described in [`SECURITY.md`](SECURITY.md). Not in a
-  public issue.
+public issue.
 - **Questions and feedback:** a GitHub issue. The maintainer is named in [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 - **Release notes:** [Releases page](https://github.com/cloudfarmtech/cloudfarm-ui/releases)
 
@@ -244,4 +209,4 @@ closed rather than merged through the GitHub button.
 
 Apache License 2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
-<p align="center"><a href="https://cloudfarm.tech">cloudfarm.tech</a></p>
+[cloudfarm.tech](https://cloudfarm.tech)

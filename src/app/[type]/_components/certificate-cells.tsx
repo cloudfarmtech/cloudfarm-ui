@@ -77,12 +77,12 @@ export function CertificateNameCell({
  */
 export function CertificateStatusCell({ row }: { row: CertificateListRow }) {
   if (row.kind === "unreadable") {
-    return <StatusIndicator kind="error" label="Unreadable" size="sm" />;
+    return <StatusIndicator kind="error" label="Unreadable" />;
   }
   if (row.kind === "pending") {
-    return <StatusIndicator kind="warning" label="Awaiting signature" size="sm" />;
+    return <StatusIndicator kind="warning" label="Awaiting signature" />;
   }
-  return <StatusIndicator kind="success" label="Active" size="sm" />;
+  return <StatusIndicator kind="success" label="Active" />;
 }
 
 export function CertificateRoleCell({ row }: { row: CertificateListRow }) {

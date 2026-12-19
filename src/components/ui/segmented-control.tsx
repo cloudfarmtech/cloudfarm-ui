@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import type { Transition } from "motion/react";
+
+import { THUMB_SPRING } from "./switch";
 
 // Compact single-select toggle: a muted track with the active option lifted
 // onto a white pill. Use for binary / short either-or choices (boot source,
@@ -26,13 +27,7 @@ import type { Transition } from "motion/react";
  * `ui/switch` keeps transforms off its layout element for the same reason. The
  * travel is the feedback.
  */
-const PILL_SPRING: Transition = {
-  type: "spring",
-  // Time to first ARRIVE at the next segment, not the time to settle — a low
-  // `bounce` lands snappy on a control this small without wobbling.
-  visualDuration: 0.22,
-  bounce: 0.2,
-};
+const PILL_SPRING = THUMB_SPRING;
 
 export interface SegmentedOption {
   label: React.ReactNode;
@@ -63,7 +58,10 @@ export interface SegmentedControlProps {
  * at ~35px, 7px taller than every button beside it. The buttons stretch to fill
  * the box, so the travelling pill still covers a whole segment.
  */
-const SIZES: Record<"sm" | "md", { pad: string; fs: string; gap: number; minH?: number }> = {
+const SIZES: Record<
+  NonNullable<SegmentedControlProps["size"]>,
+  { pad: string; fs: string; gap: number; minH?: number }
+> = {
   sm: { pad: "0 12px", fs: "var(--fs-sm)", gap: 6, minH: 28 },
   md: { pad: "7px 15px", fs: "0.8125rem", gap: 7 },
 };
@@ -79,7 +77,7 @@ export function SegmentedControl({
   "aria-label": ariaLabel,
   style,
 }: SegmentedControlProps) {
-  const s = SIZES[size] ?? SIZES.md;
+  const s = SIZES[size];
   const reduced = useReducedMotion();
   // Namespaces the pill to THIS control. A create form routinely renders two
   // segmented controls at once (boot source and IP mode on the server form);
@@ -120,9 +118,7 @@ export function SegmentedControl({
               role="tab"
               aria-selected={active}
               disabled={disabled}
-              onClick={() => {
-                if (!disabled && onChange) onChange(o.value);
-              }}
+              onClick={() => onChange?.(o.value)}
               style={{
                 position: "relative",
                 flex: fullWidth ? 1 : "0 0 auto",

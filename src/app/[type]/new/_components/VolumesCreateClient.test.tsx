@@ -344,7 +344,7 @@ describe("VolumesCreateClient — field validation", () => {
     // Sent as-is, `1.5` would produce a 1 GiB volume. Nothing may round it.
     setValue(sizeField(), "1.5");
 
-    expect(wiredError(sizeField())).toBe("Size (GiB) must be a whole number");
+    expect(wiredError(sizeField())).toBe("Size (GiB) must be an integer");
     expect(cta()).toBeDisabled();
     await user.click(cta());
     expect(startCreateMock).not.toHaveBeenCalled();
@@ -402,21 +402,35 @@ describe("VolumesCreateClient — field validation", () => {
     expect(startCreateMock).toHaveBeenCalledTimes(1);
   });
 
-  /* the number field declares native constraints */
-  it("declares the native number constraints, and no max", async () => {
+  /* the size field hands the typed string to the rule */
+  it("names `abc` as not a whole number instead of reading it as blank", async () => {
     const user = userEvent.setup();
     render(<VolumesCreateClient />);
 
-    expect(sizeField()).toHaveAttribute("type", "number");
-    expect(sizeField()).toHaveAttribute("step", "1");
-    expect(sizeField()).toHaveAttribute("min", "1");
+    // A `type="number"` input would turn `abc` into "" before the rule saw it.
+    expect(sizeField()).toHaveAttribute("type", "text");
+    expect(sizeField()).toHaveAttribute("inputmode", "numeric");
     // NO `max`: the ceiling is the project's dynamic Cinder quota, and its
     // verbatim fault is the correct answer.
     expect(sizeField()).not.toHaveAttribute("max");
 
-    // The native floor follows the selected source's floor.
+    setValue(sizeField(), "abc");
+
+    expect(sizeField()).toHaveValue("abc");
+    expect(wiredError(sizeField())).toBe("Size (GiB) must be an integer");
+    expect(cta()).toBeDisabled();
+    await user.click(cta());
+    expect(startCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("states the selected source's floor through the rule", async () => {
+    const user = userEvent.setup();
+    render(<VolumesCreateClient />);
+
     await user.click(screen.getByRole("radio", { name: "From snapshot" }));
-    expect(sizeField()).toHaveAttribute("min", "200");
+    setValue(sizeField(), "100");
+
+    expect(wiredError(sizeField())).toBe("Size (GiB) must be at least 200");
   });
 
   /* one rule stated twice must be the same string */
@@ -487,7 +501,7 @@ describe("VolumesCreateClient — Cinder's internal volume type", () => {
 describe("VolumesCreateClient — safe Create-Volume defaults", () => {
   it("defaults an Empty volume to 10 GiB", () => {
     render(<VolumesCreateClient />);
-    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue(10);
+    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue("10");
   });
 
   it("resets the size to the source minimum on a source switch WHILE the size is untouched", async () => {
@@ -495,15 +509,15 @@ describe("VolumesCreateClient — safe Create-Volume defaults", () => {
     render(<VolumesCreateClient />);
 
     // Empty default.
-    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue(10);
+    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue("10");
 
     // Switch to a sourced type → size follows that source's floor (200 GiB snap).
     await user.click(screen.getByRole("radio", { name: "From snapshot" }));
-    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue(200);
+    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue("200");
 
     // Switch back to Empty → size returns to the 10 GiB empty default.
     await user.click(screen.getByRole("radio", { name: "Empty" }));
-    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue(10);
+    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue("10");
   });
 
   it("never silently changes a user-edited size when the source switches", async () => {
@@ -516,7 +530,7 @@ describe("VolumesCreateClient — safe Create-Volume defaults", () => {
 
     // An explicit edit is preserved across a source switch (not reset to 200).
     await user.click(screen.getByRole("radio", { name: "From snapshot" }));
-    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue(50);
+    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue("50");
   });
 
   it("seeds the 'General' type in preference to Cinder's is_default", () => {
@@ -670,7 +684,7 @@ describe("VolumesCreateClient — ?clone= deep-link prefill", () => {
     expect(screen.getByLabelText(/Source volume/)).toHaveValue("backup-scratch");
 
     // Size is seeded from the resolved option's size (the source's floor).
-    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue(250);
+    expect(screen.getByLabelText(/Size \(GiB\)/)).toHaveValue("250");
   });
 });
 

@@ -105,6 +105,25 @@ describe("AddNodegroupDialog — a flavor list that arrives after the dialog is 
   });
 });
 
+describe("AddNodegroupDialog — a count that is not a whole number", () => {
+  it("states the shared rule for `abc` and `1.5` and adds nothing, instead of reading 1.5 as 1", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<AddNodegroupDialog open onClose={() => {}} flavors={FLAVORS_A} onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText(/Name/), "gpu-pool");
+    const count = screen.getByRole("textbox", { name: /Desired node count/ });
+    for (const raw of ["abc", "1.5"]) {
+      await user.clear(count);
+      await user.type(count, raw);
+      expect(count).toHaveValue(raw);
+      expect(screen.getByText("Node count must be an integer")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    }
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
 /* -------------------------------------------------------------------------- *
  * UpgradeDialog                                                              *
  * -------------------------------------------------------------------------- */

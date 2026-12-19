@@ -48,6 +48,7 @@ import {
 import { useFormDialogSubmit } from "@/app/[type]/[id]/_lib/use-form-dialog-submit";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
 import { VERBS } from "@/lib/notifications";
+import { integerError } from "@/lib/validation/field-rules";
 import {
   listenerTerminatesTls,
   listenerTlsErrors,
@@ -78,6 +79,15 @@ import {
   memberSubnetPicker,
   type SubnetIdsByAddress,
 } from "@/app/[type]/[id]/_lib/lb-member-subnet";
+
+/** A numeric field's value for the bound predicates: `NaN` for blank or for anything
+ *  `integerError` refuses, so `abc`, `1.5` and `1e2` never reach a predicate as 0, 1
+ *  or 100. Every numeric field here is `numeric` (text + inputMode), never
+ *  `type="number"`: the native number input drops `abc` before React sees it, and
+ *  `Number("")` is 0 — a legal member weight that drains the member. */
+function wholeValue(raw: string): number {
+  return raw.trim() && !integerError(raw, "Value") ? Number(raw) : Number.NaN;
+}
 
 /** Admin state is the same field everywhere — one slot, one label, one aria name. */
 function adminStateField(checked: boolean, onToggle: () => void): FormDialogField {
@@ -214,7 +224,7 @@ function ListenerDialogBody({
     : (["HTTP", "HTTPS", "TERMINATED_HTTPS", "TCP", "UDP", "SCTP"] as const);
   const [name, setName] = React.useState(editing?.name ?? "");
   const [protocol, setProtocol] = React.useState<string>(editing?.protocol ?? (isOvn ? "TCP" : "HTTPS"));
-  const [port, setPort] = React.useState(editing?.port ?? 443);
+  const [port, setPort] = React.useState(String(editing?.port ?? 443));
   const [connLimit, setConnLimit] = React.useState(
     editing?.connectionLimit != null ? String(editing.connectionLimit) : "",
   );
@@ -289,8 +299,23 @@ function ListenerDialogBody({
   const dlg = useFormDialogSubmit(onClose, open);
   const submitValues = (v: ListenerValues) => dlg.submit(() => onSubmit(v));
 
+  // Blank is valid for all five — it means the deployment's default — so only a
+  // value that is not a whole number is refused. The bounds are Octavia's to state.
+  const tuningErrors = vis.listenerAdvanced
+    ? {
+        connLimit: integerError(connLimit, "Connection limit"),
+        tClient: integerError(tClient, "Client data timeout"),
+        tInspect: integerError(tInspect, "TCP inspect timeout"),
+        tConnect: integerError(tConnect, "Member connect timeout"),
+        tData: integerError(tData, "Member data timeout"),
+      }
+    : {};
+  const portError = integerError(port, "Port");
   const canSubmit =
-    name.trim().length > 0 && isValidPort(port) && (!terminatesTls || Object.keys(tlsErrors).length === 0);
+    name.trim().length > 0 &&
+    isValidPort(wholeValue(port)) &&
+    Object.values(tuningErrors).every((e) => !e) &&
+    (!terminatesTls || Object.keys(tlsErrors).length === 0);
 
   const fields: FormDialogField[] = [
     {
@@ -326,7 +351,8 @@ function ListenerDialogBody({
     {
       id: "cf-lsn-port",
       label: "Port",
-      control: <Input id="cf-lsn-port" type="number" disabled={!!editing} value={port} onChange={(e) => setPort(Number(e.target.value))} />,
+      error: portError,
+      control: <Input id="cf-lsn-port" numeric disabled={!!editing} value={port} onChange={(e) => setPort(e.target.value)} />,
     },
   ];
   if (editing) fields.push(adminStateField(adminUp, () => setAdminUp((s) => !s)));
@@ -343,27 +369,32 @@ function ListenerDialogBody({
           id: "cf-lsn-limit",
           label: "Connection limit",
           span: 2,
-          control: <Input id="cf-lsn-limit" type="number" placeholder="Unlimited" value={connLimit} onChange={(e) => setConnLimit(e.target.value)} />,
+          error: tuningErrors.connLimit,
+          control: <Input id="cf-lsn-limit" numeric placeholder="Unlimited" value={connLimit} onChange={(e) => setConnLimit(e.target.value)} />,
         },
         {
           id: "cf-lsn-t-client",
           label: "Client data timeout (ms)",
-          control: <Input id="cf-lsn-t-client" type="number" value={tClient} onChange={(e) => setTClient(e.target.value)} />,
+          error: tuningErrors.tClient,
+          control: <Input id="cf-lsn-t-client" numeric value={tClient} onChange={(e) => setTClient(e.target.value)} />,
         },
         {
           id: "cf-lsn-t-inspect",
           label: "TCP inspect timeout (ms)",
-          control: <Input id="cf-lsn-t-inspect" type="number" value={tInspect} onChange={(e) => setTInspect(e.target.value)} />,
+          error: tuningErrors.tInspect,
+          control: <Input id="cf-lsn-t-inspect" numeric value={tInspect} onChange={(e) => setTInspect(e.target.value)} />,
         },
         {
           id: "cf-lsn-t-connect",
           label: "Member connect timeout (ms)",
-          control: <Input id="cf-lsn-t-connect" type="number" value={tConnect} onChange={(e) => setTConnect(e.target.value)} />,
+          error: tuningErrors.tConnect,
+          control: <Input id="cf-lsn-t-connect" numeric value={tConnect} onChange={(e) => setTConnect(e.target.value)} />,
         },
         {
           id: "cf-lsn-t-data",
           label: "Member data timeout (ms)",
-          control: <Input id="cf-lsn-t-data" type="number" value={tData} onChange={(e) => setTData(e.target.value)} />,
+          error: tuningErrors.tData,
+          control: <Input id="cf-lsn-t-data" numeric value={tData} onChange={(e) => setTData(e.target.value)} />,
         },
         {
           id: "cf-lsn-cidrs",
@@ -579,7 +610,7 @@ function ListenerDialogBody({
           submitValues({
             name: name.trim(),
             protocol: protocol as ListenerValues["protocol"],
-            port,
+            port: Number(port),
             connectionLimit: connLimit.trim() ? Number(connLimit) : null,
             allowedCidrs: cidrs,
             timeoutClientData: ms(tClient),
@@ -945,8 +976,10 @@ function MemberDialogBody({
 }) {
   const [name, setName] = React.useState(editing?.name ?? "");
   const [address, setAddress] = React.useState(editing?.address ?? "");
-  const [port, setPort] = React.useState(editing?.port ?? 80);
-  const [weight, setWeight] = React.useState(editing?.weight ?? 1);
+  const [port, setPort] = React.useState(String(editing?.port ?? 80));
+  const [weight, setWeight] = React.useState(String(editing?.weight ?? 1));
+  // An emptied Weight is 0, which Octavia accepts (it drains the member); `abc` is not.
+  const weightNum = weight.trim() ? wholeValue(weight) : 0;
   const [backup, setBackup] = React.useState(editing?.backup ?? false);
   const [adminUp, setAdminUp] = React.useState(editing?.adminStateUp ?? true);
   // The fallback picker's own value, independent of the address-derived
@@ -993,8 +1026,8 @@ function MemberDialogBody({
     address.trim().length > 0 &&
     !addrBad &&
     !familyError &&
-    isValidPort(port) &&
-    isValidWeight(weight) &&
+    isValidPort(wholeValue(port)) &&
+    isValidWeight(weightNum) &&
     !subnetBlocked;
   // Unique match → resolved silently. Otherwise (unmatched
   // or ambiguous) the fallback field above owns the value — `null` when it's
@@ -1042,7 +1075,8 @@ function MemberDialogBody({
     {
       id: "cf-mem-port",
       label: "Port",
-      control: <Input id="cf-mem-port" type="number" disabled={!!editing} value={port} onChange={(e) => setPort(Number(e.target.value))} />,
+      error: integerError(port, "Port"),
+      control: <Input id="cf-mem-port" numeric disabled={!!editing} value={port} onChange={(e) => setPort(e.target.value)} />,
     },
   ];
   if (vis.memberWeight) {
@@ -1050,7 +1084,8 @@ function MemberDialogBody({
       id: "cf-mem-weight",
       label: "Weight",
       span: 2,
-      control: <Input id="cf-mem-weight" type="number" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />,
+      error: integerError(weight, "Weight"),
+      control: <Input id="cf-mem-weight" numeric value={weight} onChange={(e) => setWeight(e.target.value)} />,
     });
   }
   if (subnetRevealed) {
@@ -1108,8 +1143,8 @@ function MemberDialogBody({
         submitValues({
           name: name.trim(),
           address: address.trim(),
-          port,
-          weight,
+          port: Number(port),
+          weight: weightNum,
           backup,
           adminStateUp: adminUp,
           ...(derivedSubnetId ? { subnetId: derivedSubnetId } : {}),
@@ -1149,12 +1184,12 @@ function HealthMonitorDialogBody({
   /* Octavia accepts a name on a health monitor; without one the tree would render the
      UUID where a name belongs, in the row title and in "Edit health monitor <uuid>". */
   const [name, setName] = React.useState(editing?.name ?? "");
-  const [delay, setDelay] = React.useState(editing?.delay ?? 5);
-  const [timeout, setTimeoutV] = React.useState(editing?.timeout ?? 3);
-  const [retries, setRetries] = React.useState(editing?.maxRetries ?? 3);
+  const [delay, setDelay] = React.useState(String(editing?.delay ?? 5));
+  const [timeout, setTimeoutV] = React.useState(String(editing?.timeout ?? 3));
+  const [retries, setRetries] = React.useState(String(editing?.maxRetries ?? 3));
   /* How many consecutive failures take a member out of rotation — the single number that
      decides how fast traffic stops going to a sick backend. The create form offers it too. */
-  const [retriesDown, setRetriesDown] = React.useState(editing?.maxRetriesDown ?? 3);
+  const [retriesDown, setRetriesDown] = React.useState(String(editing?.maxRetriesDown ?? 3));
   const [method, setMethod] = React.useState(editing?.httpMethod || "GET");
   const [url, setUrl] = React.useState(editing?.urlPath || "/healthz");
   const [codes, setCodes] = React.useState(editing?.expectedCodes || "200");
@@ -1167,10 +1202,10 @@ function HealthMonitorDialogBody({
   const submitValues = (v: HealthMonitorValues) => dlg.submit(() => onSubmit(v));
 
   const canSubmit =
-    delay > 0 &&
-    timeout > 0 &&
-    isValidMaxRetries(retries) &&
-    isValidMaxRetries(retriesDown) &&
+    wholeValue(delay) > 0 &&
+    wholeValue(timeout) > 0 &&
+    isValidMaxRetries(wholeValue(retries)) &&
+    isValidMaxRetries(wholeValue(retriesDown)) &&
     (!isHttp || (isValidUrlPath(url) && isValidExpectedCodes(codes)));
 
   const fields: FormDialogField[] = [
@@ -1193,22 +1228,26 @@ function HealthMonitorDialogBody({
     {
       id: "cf-hm-delay",
       label: "Delay (s)",
-      control: <Input id="cf-hm-delay" type="number" value={delay} onChange={(e) => setDelay(Number(e.target.value))} />,
+      error: integerError(delay, "Delay"),
+      control: <Input id="cf-hm-delay" numeric value={delay} onChange={(e) => setDelay(e.target.value)} />,
     },
     {
       id: "cf-hm-timeout",
       label: "Timeout (s)",
-      control: <Input id="cf-hm-timeout" type="number" value={timeout} onChange={(e) => setTimeoutV(Number(e.target.value))} />,
+      error: integerError(timeout, "Timeout"),
+      control: <Input id="cf-hm-timeout" numeric value={timeout} onChange={(e) => setTimeoutV(e.target.value)} />,
     },
     {
       id: "cf-hm-retries",
       label: "Max retries",
-      control: <Input id="cf-hm-retries" type="number" value={retries} onChange={(e) => setRetries(Number(e.target.value))} />,
+      error: integerError(retries, "Max retries"),
+      control: <Input id="cf-hm-retries" numeric value={retries} onChange={(e) => setRetries(e.target.value)} />,
     },
     {
       id: "cf-hm-retries-down",
       label: "Max retries down",
-      control: <Input id="cf-hm-retries-down" type="number" value={retriesDown} onChange={(e) => setRetriesDown(Number(e.target.value))} />,
+      error: integerError(retriesDown, "Max retries down"),
+      control: <Input id="cf-hm-retries-down" numeric value={retriesDown} onChange={(e) => setRetriesDown(e.target.value)} />,
     },
   ];
   if (isHttp) {
@@ -1255,10 +1294,10 @@ function HealthMonitorDialogBody({
         submitValues({
           name: name.trim(),
           type: type as HealthMonitorValues["type"],
-          delay,
-          timeout,
-          maxRetries: retries,
-          maxRetriesDown: retriesDown,
+          delay: Number(delay),
+          timeout: Number(timeout),
+          maxRetries: Number(retries),
+          maxRetriesDown: Number(retriesDown),
           httpMethod: isHttp ? method : undefined,
           urlPath: isHttp ? url : undefined,
           expectedCodes: isHttp ? codes : undefined,
@@ -1291,7 +1330,7 @@ function L7PolicyDialogBody({
 }) {
   const [name, setName] = React.useState(editing?.name ?? "");
   const [action, setAction] = React.useState(editing?.action || "REDIRECT_TO_POOL");
-  const [position, setPosition] = React.useState(editing?.position ?? 1);
+  const [position, setPosition] = React.useState(String(editing?.position ?? 1));
   const [redirectPoolId, setRedirectPoolId] = React.useState(editing?.redirectPoolId ?? poolOptions[0]?.id ?? "");
   const [redirectUrl, setRedirectUrl] = React.useState(editing?.redirectUrl ?? "");
   // Octavia default when the field is omitted (API ref, redirect_http_code).
@@ -1301,7 +1340,7 @@ function L7PolicyDialogBody({
   const dlg = useFormDialogSubmit(onClose, open);
   const submitValues = (v: L7PolicyValues) => dlg.submit(() => onSubmit(v));
 
-  const canSubmit = name.trim().length > 0 && position > 0;
+  const canSubmit = name.trim().length > 0 && wholeValue(position) > 0;
   // redirect_http_code is valid only alongside a redirect URL (REDIRECT_TO_URL / REDIRECT_PREFIX).
   const isUrlAction = action === "REDIRECT_TO_URL" || action === "REDIRECT_PREFIX";
 
@@ -1328,7 +1367,8 @@ function L7PolicyDialogBody({
     {
       id: "cf-l7-pos",
       label: "Position",
-      control: <Input id="cf-l7-pos" type="number" value={position} onChange={(e) => setPosition(Number(e.target.value))} />,
+      error: integerError(position, "Position"),
+      control: <Input id="cf-l7-pos" numeric value={position} onChange={(e) => setPosition(e.target.value)} />,
     },
   ];
   if (action === "REDIRECT_TO_POOL") {
@@ -1395,7 +1435,7 @@ function L7PolicyDialogBody({
         submitValues({
           name: name.trim(),
           action: action as L7PolicyValues["action"],
-          position,
+          position: Number(position),
           redirectPoolId: action === "REDIRECT_TO_POOL" ? redirectPoolId : undefined,
           redirectUrl: isUrlAction ? redirectUrl.trim() : undefined,
           redirectHttpCode: isUrlAction ? redirectHttpCode : undefined,

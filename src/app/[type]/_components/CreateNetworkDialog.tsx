@@ -320,7 +320,10 @@ function CreateNetworkDialogBody({
       control: (
         <Input
           id="cf-net-mtu"
-          type="number"
+          // `numeric`, not `type="number"`: the native number input drops `abc`
+          // before React sees it, so the field would read as blank and the
+          // network would be created on Neutron's default MTU with nothing marked.
+          numeric
           value={mtu}
           placeholder="default"
           {...errorWiring("cf-net-mtu", msg(v.messages.mtu))}

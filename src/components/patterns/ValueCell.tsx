@@ -25,6 +25,7 @@ import { Glyph } from "@/components/icons";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
 import { formatCount, formatDateTime, formatSize, type SizeUnit } from "@/lib/format";
+import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 
 import styles from "./ValueCell.module.css";
 
@@ -97,7 +98,8 @@ export interface ValueTextProps {
    * full string stays in the tooltip either way.
    */
   clip?: "end";
-  /** Append the copy affordance — for a value an operator retypes elsewhere. */
+  /** Append the copy affordance — for a value an operator retypes elsewhere.
+   *  Applies to a string or number value only. */
   copyable?: boolean;
   /** Accessible label for the copy button. Defaults to `Copy <value>`. */
   copyLabel?: string;
@@ -105,7 +107,7 @@ export interface ValueTextProps {
 
 /** Plain / long text — Sans 14 / 400 / 1.5, heading ink. The default value type. */
 export function ValueText({ value, children, tabular, clip, copyable, copyLabel }: ValueTextProps) {
-  const content = children != null ? children : value;
+  const content = children ?? value;
   if (isEmpty(content)) return <MissDash />;
   const clipped = clip === "end" && (typeof content === "string" || typeof content === "number");
   const text = (
@@ -116,10 +118,16 @@ export function ValueText({ value, children, tabular, clip, copyable, copyLabel 
       {content}
     </span>
   );
-  if (!copyable) return text;
+  return withCopy(text, content, copyable, copyLabel);
+}
+
+/** `node` followed by the copy affordance for `content`, when `copyable` and
+ *  `content` has text to copy. An element would copy "[object Object]". */
+export function withCopy(node: React.ReactElement, content: React.ReactNode, copyable?: boolean, copyLabel?: string) {
+  if (!copyable || (typeof content !== "string" && typeof content !== "number")) return node;
   return (
     <span className={styles.copyRow}>
-      {text}
+      {node}
       <CopyButton text={String(content)} label={copyLabel} />
     </span>
   );
@@ -131,9 +139,7 @@ export function ValueText({ value, children, tabular, clip, copyable, copyLabel 
  * technical values and render through `ValueMono`.
  */
 export function ValueCount({ value }: { value?: number | string | null }) {
-  const text = formatCount(value);
-  if (text == null) return <MissDash />;
-  return <ValueText value={text} tabular />;
+  return <ValueText value={formatCount(value)} tabular />;
 }
 
 /**
@@ -152,20 +158,11 @@ export function CopyButton({
   /** Fires after a successful clipboard write, e.g. so a caller can also toast. */
   onCopied?: () => void;
 }) {
-  const [copied, setCopied] = React.useState(false);
-  React.useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
+  const { copied, copy: copyValue } = useCopyFeedback();
   const copy = () => {
-    void navigator.clipboard?.writeText(text).then(
-      () => {
-        setCopied(true);
-        onCopied?.();
-      },
-      () => {},
-    );
+    void copyValue(text).then((ok) => {
+      if (ok) onCopied?.();
+    });
   };
   const name = copied ? "Copied" : (label ?? `Copy ${text}`);
   return (
@@ -182,6 +179,14 @@ export function CopyButton({
 }
 
 /**
+ * Whether `MidClip` splits `text` at this `tail`: at or under `tail + 4` there
+ * is nothing worth keeping on the right, so it renders one un-split span.
+ */
+export function midClipSplits(text: string, tail = 6): boolean {
+  return text.length > tail + 4;
+}
+
+/**
  * One-line middle truncation for an identifier — head clips with an ellipsis,
  * the last `tail` characters stay, so two long values that differ only at the
  * end are still told apart. Pure CSS (no measurement); the full value is
@@ -189,7 +194,7 @@ export function CopyButton({
  */
 export function MidClip({ text, tail = 6 }: { text: string | number; tail?: number }) {
   const s = String(text);
-  if (s.length <= tail + 4) return <span className={styles.midClipShort}>{s}</span>;
+  if (!midClipSplits(s, tail)) return <span className={styles.midClipShort}>{s}</span>;
   let splitAt = s.length - tail;
   // A trailing space surviving in the DOM still collapses in CSS at the end of
   // `midClipHead`'s inline box, so a split that lands right after a word
@@ -211,7 +216,7 @@ export function MidClip({ text, tail = 6 }: { text: string | number; tail?: numb
 export interface ValueMonoProps {
   value?: React.ReactNode;
   children?: React.ReactNode;
-  /** Append the copy affordance. */
+  /** Append the copy affordance. Applies to a string or number value only. */
   copyable?: boolean;
   /** Accessible label for the copy button. Defaults to `Copy <value>`. */
   copyLabel?: string;
@@ -226,7 +231,7 @@ export interface ValueMonoProps {
  * wrap, unless the row opts into `clip="middle"`.
  */
 export function ValueMono({ value, children, copyable, copyLabel, clip }: ValueMonoProps) {
-  const content = children != null ? children : value;
+  const content = children ?? value;
   if (isEmpty(content)) return <MissDash />;
   const mid = clip === "middle" && (typeof content === "string" || typeof content === "number");
   const text = mid ? (
@@ -236,13 +241,7 @@ export function ValueMono({ value, children, copyable, copyLabel, clip }: ValueM
   ) : (
     <span className={styles.mono}>{content}</span>
   );
-  if (!copyable) return text;
-  return (
-    <span className={styles.copyRow}>
-      {text}
-      <CopyButton text={String(content)} label={copyLabel} />
-    </span>
-  );
+  return withCopy(text, content, copyable, copyLabel);
 }
 
 /**
@@ -261,16 +260,14 @@ export function ValueAddress({
     <ValueMono
       value={value}
       copyable={copyable}
-      copyLabel={copyLabel ?? (value ? `Copy ${value}` : undefined)}
+      copyLabel={copyLabel}
     />
   );
 }
 
 /** Storage / memory — binary math with binary labels. Never SI. */
 export function ValueSize({ value, from = "B" }: { value?: number | string | null; from?: SizeUnit }) {
-  const text = formatSize(value, from);
-  if (text == null) return <MissDash />;
-  return <ValueMono value={text} />;
+  return <ValueMono value={formatSize(value, from)} />;
 }
 
 /**
@@ -284,7 +281,7 @@ export function ValueDateTime({ value }: { value?: string | null }) {
   if (isEmpty(value)) return <MissDash />;
   const iso = String(value);
   const text = formatDateTime(iso, "");
-  if (!text || text === "—") return <MissDash />;
+  if (!text) return <MissDash />;
   return (
     <ValueText tabular>
       <time dateTime={iso}>{text}</time>
@@ -314,7 +311,7 @@ export function ValueBoolean({ value, labels }: ValueBooleanProps) {
 
 /** Availability zone(s) — plain Sans 14 text, comma-separated. No badge. */
 export function ValueAZ({ zones }: { zones?: string | string[] | null }) {
-  const list = Array.isArray(zones) ? zones.filter((z) => !isEmpty(z)) : isEmpty(zones) ? [] : [zones as string];
+  const list = (Array.isArray(zones) ? zones : [zones]).filter((z) => !isEmpty(z));
   if (!list.length) return <MissDash />;
   return <ValueText value={list.join(", ")} />;
 }
@@ -368,7 +365,7 @@ export interface ValueLinkProps {
  * that). Mirrors the sub-table tier's `ResourceLink` no-href branch.
  */
 export function ValueLink({ href, value, children, fullName }: ValueLinkProps) {
-  const content = children != null ? children : value;
+  const content = children ?? value;
   if (isEmpty(content)) return <MissDash />;
   if (!href) return <span className={styles.linkUnrouted} aria-label={fullName}>{content}</span>;
   return (
@@ -404,7 +401,7 @@ export function ValueLinkButton({
   title?: string;
   onClick: () => void;
 }) {
-  const content = children != null ? children : value;
+  const content = children ?? value;
   if (isEmpty(content)) return <MissDash />;
   return (
     <button
@@ -486,25 +483,17 @@ export interface ValueCellProps {
  * The named primitives above are the same renderings — use whichever reads
  * better at the call site.
  */
-export function ValueCell({ type = "text", value, from, copyable, copyLabel, clip, labels, name, href, title }: ValueCellProps) {
+export function ValueCell({ type = "text", value, from, copyable, copyLabel, clip, labels, name, href }: ValueCellProps) {
   switch (type) {
     case "count":
       return <ValueCount value={value as number | string | null} />;
     case "numeric":
     case "mono":
-      return (
-        <ValueMono
-          value={value as React.ReactNode}
-          copyable={copyable}
-          copyLabel={copyLabel}
-          clip={clip === "middle" ? "middle" : undefined}
-        />
-      );
     case "id":
       return (
         <ValueMono
           value={value as React.ReactNode}
-          copyable={copyable ?? true}
+          copyable={type === "id" ? (copyable ?? true) : copyable}
           copyLabel={copyLabel}
           clip={clip === "middle" ? "middle" : undefined}
         />
@@ -523,7 +512,7 @@ export function ValueCell({ type = "text", value, from, copyable, copyLabel, cli
     case "project":
       return <ValueProject name={name} id={value as string | null} />;
     case "link":
-      return <ValueLink href={href} value={value as React.ReactNode} title={title} />;
+      return <ValueLink href={href} value={value as React.ReactNode} />;
     case "tags":
       return <ValueTags tags={value as string[] | null} />;
     default:

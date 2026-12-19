@@ -26,7 +26,7 @@ export function SnapshotStatusCell({ status, progress }: { status: string; progr
       : isSnapError(status)
         ? "error"
         : "success";
-  const chip = <StatusIndicator kind={kind} label={snapMeta(status).label} size="sm" />;
+  const chip = <StatusIndicator kind={kind} label={snapMeta(status).label} />;
   if (status === "creating" && progress != null) {
     return (
       <span className="inline-flex" title={`Creating: ${progress}%`}>

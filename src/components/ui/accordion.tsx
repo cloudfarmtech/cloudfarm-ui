@@ -8,8 +8,9 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { cn } from "@/lib/utils"
 import {
   DISCLOSURE_CHEVRON_TURN,
-  DISCLOSURE_COLLAPSE,
-  DISCLOSURE_EXPAND,
+  DISCLOSURE_CLOSED,
+  DISCLOSURE_CLOSING,
+  DISCLOSURE_OPEN,
   DISCLOSURE_NO_MOTION,
 } from "@/components/ui/disclosure-motion"
 
@@ -59,28 +60,21 @@ function Accordion(props: AccordionProps) {
   // here off the same `onValueChange` Radix fires anyway.
   const [selfValue, setSelfValue] = React.useState(defaultValue)
   const current = value ?? selfValue
-  const openValues = React.useMemo(
-    // `type="single" collapsible` closes by reporting "", which is not an open item.
-    () => (Array.isArray(current) ? current : current ? [current] : []),
-    [current]
-  )
+  // `type="single" collapsible` closes by reporting "", which is not an open item.
+  const openValues = Array.isArray(current) ? current : current ? [current] : []
 
-  const handleValueChange = React.useCallback(
-    (next: string | string[]) => {
-      if (value === undefined) setSelfValue(next)
-      onValueChange?.(next)
-    },
-    [value, onValueChange]
-  )
-
-  const rootProps = { ...props, onValueChange: handleValueChange } as AccordionProps
+  const handleValueChange = (next: string | string[]) => {
+    if (value === undefined) setSelfValue(next)
+    onValueChange?.(next)
+  }
 
   return (
     <AccordionOpenValuesContext.Provider value={openValues}>
       <AccordionPrimitive.Root
         data-slot="accordion"
         className="flex flex-col gap-4"
-        {...rootProps}
+        {...props}
+        onValueChange={handleValueChange}
       />
     </AccordionOpenValuesContext.Provider>
   )
@@ -205,6 +199,7 @@ function AccordionContent({
 }: React.ComponentProps<typeof AccordionPrimitive.Content>) {
   const open = React.useContext(AccordionItemOpenContext)
   const reduced = useReducedMotion()
+  const body = <div className={cn(CONTENT_INNER, className)}>{children}</div>
 
   // No motion at all under a reduced-motion preference: the section is simply
   // there or not there. Radix already does exactly that, so this branch hands
@@ -218,7 +213,7 @@ function AccordionContent({
         className={CONTENT_BOX}
         {...props}
       >
-        <div className={cn(CONTENT_INNER, className)}>{children}</div>
+        {body}
       </AccordionPrimitive.Content>
     )
   }
@@ -231,11 +226,11 @@ function AccordionContent({
             key="accordion-content"
             data-slot="accordion-content"
             className={CONTENT_BOX}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1, transition: DISCLOSURE_EXPAND }}
-            exit={{ height: 0, opacity: 0, transition: DISCLOSURE_COLLAPSE }}
+            initial={DISCLOSURE_CLOSED}
+            animate={DISCLOSURE_OPEN}
+            exit={DISCLOSURE_CLOSING}
           >
-            <div className={cn(CONTENT_INNER, className)}>{children}</div>
+            {body}
           </motion.div>
         </AccordionPrimitive.Content>
       ) : null}

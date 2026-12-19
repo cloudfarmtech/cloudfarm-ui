@@ -64,7 +64,7 @@ function VolumeStatusCell({ status }: { status: string }) {
     : TERMINAL_GOOD_STATUSES.has(status)
     ? "success"
     : "neutral";
-  return <StatusIndicator kind={kind} label={volumeStatusLabel(status)} size="sm" />;
+  return <StatusIndicator kind={kind} label={volumeStatusLabel(status)} />;
 }
 
 /* ---------------------------------- types --------------------------------- */

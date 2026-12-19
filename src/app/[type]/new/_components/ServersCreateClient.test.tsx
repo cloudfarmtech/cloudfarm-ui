@@ -571,11 +571,8 @@ describe("ServersCreateClient — Count", () => {
   it.each([
     ["0", "Count must be between 1 and 100"],
     ["-1", "Count must be between 1 and 100"],
-    ["1.5", "Count must be a whole number"],
-    // A `type="number"` input discards a non-numeric keystroke, so `abc`
-    // arrives as an empty value rather than as the string. It is refused like
-    // any other empty required field.
-    ["abc", "Count is required"],
+    ["1.5", "Count must be an integer"],
+    ["abc", "Count must be an integer"],
     ["999999999", "Count must be between 1 and 100"],
   ])("refuses %s at the field and sends no request", async (typed, message) => {
     const user = userEvent.setup();
@@ -882,5 +879,29 @@ describe("ServersCreateClient — metadata (draft mode, repeatable)", () => {
     expect(launchCreateMock).toHaveBeenCalledTimes(1);
     const form = launchCreateMock.mock.calls[0][0];
     expect(form.metadata).toEqual({ env: "" });
+  });
+});
+
+describe("ServersCreateClient — data volume size", () => {
+  // `parseInt("abc") || 100` would attach a 100 GB volume the user never asked
+  // for; under `type="number"` the browser handed over "" and the same fallback
+  // applied.
+  it("refuses `abc` at the field instead of attaching a 100 GB volume", async () => {
+    const user = userEvent.setup();
+    render(<ServersCreateClient />);
+    await makeOtherwiseValid(user);
+
+    await user.click(screen.getByText("Attach a new data volume"));
+    const sizeInput = screen.getByLabelText(/^Volume size \(GB\)/);
+    await user.clear(sizeInput);
+    await user.type(sizeInput, "abc");
+
+    expect(sizeInput).toHaveValue("abc");
+    expect(sizeInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByText("Volume size (GB) must be an integer").length).toBeGreaterThan(0);
+    const cta = screen.getByRole("button", { name: /^Create/ });
+    expect(cta).toBeDisabled();
+    await user.click(cta);
+    expect(launchCreateMock).not.toHaveBeenCalled();
   });
 });

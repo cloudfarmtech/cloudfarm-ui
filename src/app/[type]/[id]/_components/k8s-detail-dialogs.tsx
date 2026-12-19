@@ -24,6 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { VERBS, type Verb } from "@/lib/notifications";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
+import { integerError } from "@/lib/validation/field-rules";
 import {
   nodeCountHint,
   resizeFloor,
@@ -289,9 +290,10 @@ function NodeCountDialog({
               control: (
                 <Input
                   id={`${fid}-count`}
-                  type="number"
-                  min={min}
-                  max={max ?? undefined}
+                  // `numeric`, not `type="number"`: the native number input drops
+                  // `abc` before React sees it. `validateNodeCountInRange` owns
+                  // the whole-number rule and both bounds.
+                  numeric
                   disabled={noTargets}
                   value={count}
                   aria-invalid={err != null || undefined}
@@ -529,12 +531,26 @@ function AddNodegroupDialogBody({
     minNodes: Number.parseInt(minNodes, 10),
     maxNodes: Number.parseInt(maxNodes, 10),
   };
-  const v = validateAddNodegroup({
+  const counts = validateAddNodegroup({
     ...input,
     nodeCount: Number.isNaN(input.nodeCount) ? -1 : input.nodeCount,
     minNodes: Number.isNaN(input.minNodes) ? -1 : input.minNodes,
     maxNodes: Number.isNaN(input.maxNodes) ? -1 : input.maxNodes,
   });
+  // `parseInt` reads `3abc` as 3 and `1.5` as 1, so the shared whole-number
+  // rule judges the raw strings first and its message wins over the bound.
+  const shape = {
+    nodeCount: integerError(nodeCount, "Node count"),
+    minNodes: autoscale ? integerError(minNodes, "Minimum nodes") : undefined,
+    maxNodes: autoscale ? integerError(maxNodes, "Maximum nodes") : undefined,
+  };
+  const v = {
+    ...counts,
+    nodeCount: shape.nodeCount ?? counts.nodeCount,
+    minNodes: shape.minNodes ?? counts.minNodes,
+    maxNodes: shape.maxNodes ?? counts.maxNodes,
+    ok: counts.ok && !shape.nodeCount && !shape.minNodes && !shape.maxNodes,
+  };
 
   const submit = () => {
     onSubmit({
@@ -599,8 +615,7 @@ function AddNodegroupDialogBody({
               control: (
                 <Input
                   id={`${fid}-count`}
-                  type="number"
-                  min={1}
+                  numeric
                   value={nodeCount}
                   aria-invalid={v.nodeCount != null || undefined}
                   onChange={(e) => setNodeCount(e.target.value)}
@@ -630,8 +645,7 @@ function AddNodegroupDialogBody({
               control: (
                 <Input
                   id={`${fid}-min`}
-                  type="number"
-                  min={1}
+                  numeric
                   value={minNodes}
                   aria-invalid={v.minNodes != null || undefined}
                   onChange={(e) => setMinNodes(e.target.value)}
@@ -645,8 +659,7 @@ function AddNodegroupDialogBody({
               control: (
                 <Input
                   id={`${fid}-max`}
-                  type="number"
-                  min={1}
+                  numeric
                   value={maxNodes}
                   aria-invalid={v.maxNodes != null || undefined}
                   onChange={(e) => setMaxNodes(e.target.value)}

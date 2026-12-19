@@ -59,7 +59,7 @@ export function StatusPill({ state }: { state: string }) {
   // Unrecognized status: neutral grey dot + the raw string verbatim — never
   // Title-cased, never capitalize-first.
   const v = PORT_STATUS[state.toLowerCase()] ?? { kind: "neutral" as const, label: state };
-  return <StatusIndicator kind={v.kind} label={v.label} size="sm" />;
+  return <StatusIndicator kind={v.kind} label={v.label} />;
 }
 
 /* --------------------------------- ports ---------------------------------- */

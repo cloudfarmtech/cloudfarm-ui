@@ -196,6 +196,15 @@ describe("Select — leading icon", () => {
     expect(screen.getByTestId("glyph").parentElement).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("passes style through to the native select", () => {
+    render(
+      <Select aria-label="Styled" defaultValue="a" style={{ minWidth: "12rem" }}>
+        <option value="a">A</option>
+      </Select>,
+    );
+    expect(screen.getByRole("combobox", { name: "Styled" }).style.minWidth).toBe("12rem");
+  });
+
   it("adds no start padding without an icon", () => {
     render(
       <Select aria-label="Plain" defaultValue="a">

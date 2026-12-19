@@ -8,15 +8,15 @@
  * with no session) and renders inside the console shell.
  *
  * Each type with a dedicated create client renders that client. Any other type
- * renders the "not available yet" notice (never a generic invented form).
+ * is a 404 (never a generic invented form), raised before the session gate so
+ * a server render answers it with a 404 status.
  */
 
-import { Suspense, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, type ComponentType } from "react";
+import { notFound, useParams, useRouter } from "next/navigation";
 
 import { getSession, type StoredSession } from "@/lib/auth";
 import { ConsoleShell } from "@/components/console/ConsoleShell";
-import { NotAvailableNotice } from "@/components/patterns/NotAvailableNotice";
 import { RESOURCE_CONFIGS } from "../_components/resource-config";
 import { ServersCreateClient } from "./_components/ServersCreateClient";
 import { VolumesCreateClient } from "./_components/VolumesCreateClient";
@@ -24,6 +24,38 @@ import { ImagesCreateClient } from "./_components/ImagesCreateClient";
 import { LoadBalancersCreateClient } from "./_components/LoadBalancersCreateClient";
 import { K8sCreateClient } from "./_components/K8sCreateClient";
 import { DatabasesCreateClient } from "./_components/DatabasesCreateClient";
+
+// The first three read useSearchParams(), so each sits in its own boundary.
+function SuspendedServersCreate() {
+  return (
+    <Suspense fallback={null}>
+      <ServersCreateClient />
+    </Suspense>
+  );
+}
+function SuspendedVolumesCreate() {
+  return (
+    <Suspense fallback={null}>
+      <VolumesCreateClient />
+    </Suspense>
+  );
+}
+function SuspendedImagesCreate() {
+  return (
+    <Suspense fallback={null}>
+      <ImagesCreateClient />
+    </Suspense>
+  );
+}
+
+const CREATE_CLIENTS: Record<string, ComponentType> = {
+  servers: SuspendedServersCreate,
+  volumes: SuspendedVolumesCreate,
+  images: SuspendedImagesCreate,
+  "load-balancers": LoadBalancersCreateClient,
+  k8s: K8sCreateClient,
+  databases: DatabasesCreateClient,
+};
 
 export default function CreateResourcePage() {
   const router = useRouter();
@@ -44,8 +76,11 @@ export default function CreateResourcePage() {
   }, [router]);
 
 
+  // `Object.hasOwn` keeps inherited names such as `constructor` out.
+  if (!Object.hasOwn(CREATE_CLIENTS, type)) notFound();
   if (!resolved || !session) return null;
 
+  const Client = CREATE_CLIENTS[type];
   const config = RESOURCE_CONFIGS[type];
 
   return (
@@ -53,30 +88,7 @@ export default function CreateResourcePage() {
       session={session}
       active={type === "volumes" ? "volumes" : type === "images" ? "images" : type === "k8s" ? "k8s" : type === "databases" ? "databases" : config?.type ?? type}
     >
-      {type === "servers" ? (
-        <Suspense fallback={null}>
-          <ServersCreateClient />
-        </Suspense>
-      ) : type === "volumes" ? (
-        <Suspense fallback={null}>
-          <VolumesCreateClient />
-        </Suspense>
-      ) : type === "images" ? (
-        <Suspense fallback={null}>
-          <ImagesCreateClient />
-        </Suspense>
-      ) : type === "load-balancers" ? (
-        <LoadBalancersCreateClient />
-      ) : type === "k8s" ? (
-        <K8sCreateClient />
-      ) : type === "databases" ? (
-        <DatabasesCreateClient />
-      ) : (
-        <NotAvailableNotice
-          title="Not available yet"
-          message={<>The “{type}” create form isn’t available yet.</>}
-        />
-      )}
+      <Client />
     </ConsoleShell>
   );
 }

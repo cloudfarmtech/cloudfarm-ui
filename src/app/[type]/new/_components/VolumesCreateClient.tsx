@@ -587,11 +587,13 @@ export function VolumesCreateClient() {
               {/* The message goes through `error`, never beside the field: that
                   is what wires the input's `aria-invalid`/`aria-describedby` and
                   the `role="alert"` on the message (a hand-rolled <div> would
-                  reach no assistive technology at all). `min`/`step` state the
-                  same rule natively; NO `max` — the ceiling is the project's
-                  Cinder quota, whose verbatim fault is the right answer. */}
+                  reach no assistive technology at all). The rule owns the floor
+                  and the whole-number check; NO ceiling — that is the project's
+                  Cinder quota, whose verbatim fault is the right answer. `numeric`,
+                  not `type="number"`: the native number input drops `abc` before
+                  React sees it, so the rule would only ever see blank. */}
               <FormField legacyCreateSpacing label={SIZE_LABEL} htmlFor={sizeId} required error={sizeError}>
-                <Input id={sizeId} value={size} type="number" min={sizeFloor} step={1} onChange={(e) => editSize(e.target.value)} />
+                <Input id={sizeId} value={size} numeric onChange={(e) => editSize(e.target.value)} />
               </FormField>
             </div>
           </div>

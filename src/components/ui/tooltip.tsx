@@ -56,10 +56,11 @@
  *     structured label/value list rather than prose. A new `max-w-none`
  *     tooltip is not added.
  *
- * The timing defaults live on THIS wrapper, not only in src/app/providers.tsx.
- * ReasonTooltip, SubResourceTable, DetailHeader and security-group-cells each
- * mount their own nested TooltipProvider to stay self-contained, so a value set
- * only at the app root would never reach any of them.
+ * The timing defaults live on THIS wrapper. Every Tooltip shares the nearest
+ * TooltipProvider — in the app, the one in src/app/providers.tsx — so the skip
+ * window spans the whole page: once one tooltip has shown, the next opens at
+ * once. A Tooltip with no provider above it (a component rendered on its own,
+ * in a test) mounts one for itself, so no component needs its own provider.
  */
 
 import * as React from "react"
@@ -67,34 +68,33 @@ import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 
+/** True below a TooltipProvider, so a Tooltip knows whether to mount its own. */
+const HasTooltipProvider = React.createContext(false)
+
 function TooltipProvider({
-  // 500ms is the open delay for the pointer path; 300ms is the window in which
-  // a neighbouring tooltip opens with no delay of its own. Both are Radix's
-  // provider-level behaviour — see the file header for why they are defaulted
-  // here rather than at the app root.
+  // Pointer open delay and skip window; see "timing" in the file header.
   delayDuration = 500,
   skipDelayDuration = 300,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      skipDelayDuration={skipDelayDuration}
-      {...props}
-    />
+    <HasTooltipProvider.Provider value>
+      <TooltipPrimitive.Provider
+        data-slot="tooltip-provider"
+        delayDuration={delayDuration}
+        skipDelayDuration={skipDelayDuration}
+        {...props}
+      />
+    </HasTooltipProvider.Provider>
   )
 }
 
-function Tooltip({
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  const root = <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  return React.useContext(HasTooltipProvider) ? root : <TooltipProvider>{root}</TooltipProvider>
 }
 
-function TooltipTrigger({
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+function TooltipTrigger(props: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 

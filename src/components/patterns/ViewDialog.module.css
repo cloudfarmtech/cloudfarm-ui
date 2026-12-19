@@ -18,11 +18,17 @@
   gap: var(--space-3);
   align-items: baseline;
 }
-/* The uppercase micro-label treatment itself is FieldRow's `.kvLabel`
- * (delegated to from ViewDialog.tsx, not duplicated here — the shared
- * eleven-pixel size carries no design token and FieldRow already carries that
- * debt in the css-px ratchet baseline; a second raw literal here would grow
- * it). */
+/* The row label: the uppercase micro-label treatment the detail page's
+ * Overview `.ovLabel` uses ("STATUS", not "Status"), so a field reads the same
+ * on a page and inside a dialog. */
+.label {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-label);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
 .value {
   margin: 0;
   min-width: 0;

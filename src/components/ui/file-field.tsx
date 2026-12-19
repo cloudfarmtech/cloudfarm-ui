@@ -6,7 +6,8 @@
 // This is the one carrier for the single-file case inside a form field: a drop
 // target that becomes a file card once a file is chosen. A screen whose upload
 // also needs a progress rail, a destination or per-file failure exceeds the
-// single-file contract and owns that itself.
+// single-file contract: that is a transfer-tray / progress-rail concern, which
+// the screen owns itself.
 //
 // Two slots this component deliberately does not own, because the form
 // already has them: the LABEL (the field's) and the EXPECTED FILE TYPE (the
@@ -16,10 +17,6 @@
 // The native input stays in the tree, focusable and keyboard-operable — the
 // label is a click surface over it, never a replacement for it. Drop and
 // browse are the same event.
-//
-// Deliberately single-file: the multi-file transfer case also owns progress
-// rows, per-file failure and a destination, which is a transfer-tray /
-// progress-rail concern, not this field's.
 import * as React from "react";
 
 import { Glyph } from "@/components/icons";
@@ -60,10 +57,6 @@ export function FileField({
   const [focus, setFocus] = React.useState(false);
   const [over, setOver] = React.useState(false);
 
-  const pick = (f: File | null | undefined) => {
-    onChange?.(f ?? null);
-  };
-
   const input = (
     <input
       id={id}
@@ -73,14 +66,13 @@ export function FileField({
       aria-invalid={invalid || undefined}
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
-      onChange={(e) => pick(e.target.files?.[0])}
+      onChange={(e) => onChange?.(e.target.files?.[0] ?? null)}
       className={styles.input}
     />
   );
 
   if (file) {
-    const bytes = "size" in file ? file.size : undefined;
-    const size = bytes != null ? formatSize(bytes) : null;
+    const size = formatSize(file.size);
     return (
       <div
         className={cn(
@@ -105,7 +97,7 @@ export function FileField({
           className={styles.remove}
           aria-label={`Remove ${file.name}`}
           disabled={disabled}
-          onClick={() => pick(null)}
+          onClick={() => onChange?.(null)}
         >
           <Glyph name="close" size={15} strokeWidth={1.8} />
         </button>
@@ -135,7 +127,7 @@ export function FileField({
         e.preventDefault();
         setOver(false);
         const f = e.dataTransfer?.files?.[0];
-        if (f) pick(f);
+        if (f) onChange?.(f);
       }}
     >
       <span aria-hidden="true" className={cn(styles.uploadIcon, disabled && styles.uploadIconDisabled)}>

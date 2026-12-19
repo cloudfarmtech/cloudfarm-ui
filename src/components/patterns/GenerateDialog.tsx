@@ -29,7 +29,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 
 import { DialogShell, DialogSpinner, DISMISS_ATTR, type DialogRoleSize } from "./DialogShell";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
-import { hintToneIcon, type HintTone } from "./hint-tone";
+import { hintToneIcon, hintToneRole, type HintTone } from "./hint-tone";
 import styles from "./GenerateDialog.module.css";
 
 export interface GenerateDialogChoice {
@@ -87,6 +87,12 @@ export interface GenerateDialogProps {
   size?: DialogRoleSize;
 }
 
+const NOTICE_TONE_CLASS: Record<HintTone, string | undefined> = {
+  info: styles.notice,
+  warning: styles.noticeWarning,
+  error: styles.noticeError,
+};
+
 export function GenerateDialog(props: GenerateDialogProps) {
   // `copied` is the only state this pattern owns locally — everything else
   // (`stage`, `value`, the choice control) is controlled by the caller. A
@@ -140,8 +146,9 @@ function GenerateDialogBody({
             variant="primary"
             iconLeft={<Glyph name="copy" size={16} strokeWidth={1.7} />}
             onClick={() => {
-              if (value) copyToClipboard(value);
-              setCopied(true);
+              // "Copied" only once the value is really on the clipboard: this
+              // is a one-time credential the operator cannot fetch again.
+              if (value) void copyToClipboard(value).then((ok) => ok && setCopied(true));
             }}
           >
             {copied ? "Copied" : copyLabel}
@@ -174,16 +181,7 @@ function GenerateDialogBody({
         ) : null}
 
         {notice ? (
-          <div
-            role={noticeTone === "warning" || noticeTone === "error" ? "alert" : undefined}
-            className={
-              noticeTone === "warning"
-                ? styles.noticeWarning
-                : noticeTone === "error"
-                  ? styles.noticeError
-                  : styles.notice
-            }
-          >
+          <div role={hintToneRole(noticeTone)} className={NOTICE_TONE_CLASS[noticeTone]}>
             <span aria-hidden="true" className={styles.noticeIcon}>
               <Glyph name={hintToneIcon(noticeTone)} size={16} strokeWidth={1.8} />
             </span>

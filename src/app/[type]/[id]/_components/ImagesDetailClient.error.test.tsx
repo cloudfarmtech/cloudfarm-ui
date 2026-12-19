@@ -55,9 +55,11 @@ vi.mock("@/components/console/ConsoleShell", () => ({
 
 // Detail-actions object the ready-state header consumes. Each action is an
 // inert eligibility slot (the error branch never reads it).
+const editMetadataMock = vi.fn();
 vi.mock("@/hooks/use-image-detail-actions", () => ({
   useImageDetailActions: () => ({
     edit: vi.fn(),
+    editMetadata: editMetadataMock,
     download: vi.fn(),
     toggleProtect: vi.fn(),
     remove: vi.fn(),
@@ -203,5 +205,26 @@ describe("ImagesDetailClient — Download via CLI dialog", () => {
     mockDetail = { view: readyView({ status: "deactivated" }), pageState: "ready", refetch: vi.fn() };
     render(<ImagesDetailClient />);
     expect(screen.getByRole("button", { name: "Download via CLI" })).toBeDisabled();
+  });
+});
+
+describe("ImagesDetailClient — Edit metadata refuses a non-numeric minimum", () => {
+  it("states the rule for `abc` in Min disk and does not save 0 over the image's minimum", async () => {
+    const user = userEvent.setup();
+    editMetadataMock.mockClear();
+    mockDetail = { view: readyView(), pageState: "ready", refetch: vi.fn() };
+    render(<ImagesDetailClient />);
+
+    await user.click(screen.getByRole("button", { name: "Edit metadata" }));
+    const minDisk = await screen.findByRole("textbox", { name: /min disk/i });
+    await user.clear(minDisk);
+    await user.type(minDisk, "abc");
+
+    expect(minDisk).toHaveValue("abc");
+    expect(document.getElementById("cf-img-mindisk-error")).toHaveTextContent(
+      "Min disk must be an integer",
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(editMetadataMock).not.toHaveBeenCalled();
   });
 });

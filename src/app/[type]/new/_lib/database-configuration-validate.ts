@@ -177,7 +177,7 @@ export function validateParameterValue(
     if (!pattern.test(v)) {
       return {
         invalid: true,
-        reason: spec.type === "integer" ? "Enter a whole number" : "Enter a number",
+        reason: spec.type === "integer" ? "Enter an integer" : "Enter a number",
       };
     }
     // An integer is compared as a `bigint` — the digits the user typed, never a

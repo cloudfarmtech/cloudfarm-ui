@@ -14,6 +14,7 @@ import * as React from "react";
 
 import { formatSize } from "@/lib/format";
 import { transfersStore } from "@/lib/transfers-store";
+import { pluralize } from "@/lib/utils";
 import { useTransfers } from "@/hooks/use-transfers";
 import { TransfersDialog } from "@/app/[type]/[id]/_components/buckets-detail-dialogs";
 
@@ -35,6 +36,7 @@ export function TransferTrayHost() {
 
   const inFlight = summary.inFlight.length;
   const failed = summary.failed.length;
+  const size = (bytes: number) => formatSize(bytes, "B") ?? "—";
 
   return (
     <>
@@ -42,21 +44,19 @@ export function TransferTrayHost() {
         state={summary.state}
         title={
           inFlight > 0
-            ? `Uploading ${inFlight} ${inFlight === 1 ? "file" : "files"}`
-            : `${summary.transfers.length} ${summary.transfers.length === 1 ? "transfer" : "transfers"}`
+            ? `Uploading ${pluralize(inFlight, "file")}`
+            : pluralize(count, "transfer")
         }
         detail={summary.inFlight[0]?.name ?? summary.transfers[0]?.destination}
         percent={summary.percent}
-        meta={`${formatSize(summary.loaded, "B") ?? "—"} of ${formatSize(summary.total, "B") ?? "—"}`}
+        meta={`${size(summary.loaded)} of ${size(summary.total)}`}
         // Named in words, because a rail alone lets a failed upload pass for a
         // finished one. Present ⇒ the tray does not clear itself.
         failedNote={
-          failed > 0
-            ? `${failed} ${failed === 1 ? "file didn’t" : "files didn’t"} upload.`
-            : undefined
+          failed > 0 ? `${pluralize(failed, "file")} didn’t upload.` : undefined
         }
         onView={() => setOpen(true)}
-        onCancelAll={() => transfersStore.cancelAll()}
+        onCancelAll={transfersStore.cancelAll}
         onDismiss={() => setDismissed(true)}
       />
 
@@ -64,10 +64,10 @@ export function TransferTrayHost() {
         open={open}
         transfers={summary.transfers}
         onClose={() => setOpen(false)}
-        onCancel={(id) => transfersStore.cancel(id)}
-        onRetry={(id) => transfersStore.retry(id)}
-        onCancelAll={() => transfersStore.cancelAll()}
-        onClearFinished={() => transfersStore.clearFinished()}
+        onCancel={transfersStore.cancel}
+        onRetry={transfersStore.retry}
+        onCancelAll={transfersStore.cancelAll}
+        onClearFinished={transfersStore.clearFinished}
       />
     </>
   );

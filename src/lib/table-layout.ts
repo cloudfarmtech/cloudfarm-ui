@@ -236,12 +236,17 @@ export function trackFor(meta: ColMeta): string {
   return `minmax(${floor}px, ${Math.round(meta.share * 100) / 100}fr)`;
 }
 
-/** Automatic `grid-template-columns` for the whole table (data + action track). */
-export function buildAutoTemplate(cols: ColumnLike[], actionCount: number): string {
+/** Automatic tracks for the whole table, one per column plus the action track when it has a width. */
+export function buildAutoTracks(cols: ColumnLike[], actionCount: number): string[] {
   const tracks = cols.map((c) => trackFor(resolveColMeta(c)));
   const aw = resolveActionWidth(actionCount);
   if (aw) tracks.push(`${aw}px`);
-  return tracks.join(" ");
+  return tracks;
+}
+
+/** Automatic `grid-template-columns` for the whole table (data + action track). */
+export function buildAutoTemplate(cols: ColumnLike[], actionCount: number): string {
+  return buildAutoTracks(cols, actionCount).join(" ");
 }
 
 /** Column id used for persistence: `key` if present, else `id`. */

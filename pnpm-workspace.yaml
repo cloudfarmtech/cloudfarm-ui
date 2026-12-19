@@ -55,3 +55,10 @@ overrides:
 # range; same mechanism as the entries above. Drop it once postcss declares
 # 1.2.2+ or the tree resolves it unaided.
   source-map-js@1: ^1.2.2
+
+# semver 6.3.1 sits under next -> styled-jsx -> @babel/core (and its helpers) and
+# carries one moderate advisory (GHSA-rfgr-cjwv-66j6, regular-expression denial
+# of service), fixed in 6.3.2. @babel/core declares `^6.3.1`, so 6.3.2 is inside
+# its range; same mechanism as the entries above. Drop it once the tree resolves
+# 6.3.2+ unaided.
+  semver@6: ^6.3.2

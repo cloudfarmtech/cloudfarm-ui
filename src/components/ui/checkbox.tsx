@@ -31,17 +31,27 @@ export interface CheckboxProps {
   className?: string;
 }
 
-/** The one place either size is written down. */
-const BOX = {
-  sm: "size-4",
-  md: "size-5",
+/** The one place either size is written down: the box, and the tick and
+ * indeterminate bar scaled to it. */
+const SIZE = {
+  sm: { box: "size-4", tick: 10, bar: "w-1.5" },
+  md: { box: "size-5", tick: 12, bar: "w-2" },
 } as const;
 
-/** Tick and indeterminate bar, scaled to the box they sit in. */
-const MARK = {
-  sm: { tick: 10, bar: "w-1.5" },
-  md: { tick: 12, bar: "w-2" },
-} as const;
+/** The checkbox tick, drawn on a 12-unit grid and rendered at `size` px. */
+export function CheckboxTick({ size = SIZE.md.tick }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="none">
+      <path
+        d="M2.5 6.2 5 8.5 9.5 3.5"
+        stroke="var(--color-on-primary)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
   (
@@ -58,7 +68,7 @@ export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
     ref,
   ) => {
     const filled = checked || indeterminate;
-    const mark = MARK[size];
+    const dims = SIZE[size];
     return (
       <button
         ref={ref}
@@ -84,7 +94,7 @@ export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
           // CheckRow / FormDialog / ConfirmDialog), so it only acts where the
           // baseline matters.
           "inline-flex shrink-0 items-center justify-center align-middle rounded-[var(--radius-sm)] border outline-none transition-colors",
-          BOX[size],
+          dims.box,
           filled
             ? "border-[var(--color-info)] bg-[var(--color-info)]"
             : "border-[var(--border-strong)] bg-card",
@@ -95,25 +105,16 @@ export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
         )}
         {...props}
       >
-        {checked && (
-          <svg width={mark.tick} height={mark.tick} viewBox="0 0 12 12" fill="none">
-            <path
-              d="M2.5 6.2 5 8.5 9.5 3.5"
-              stroke="var(--color-on-primary)"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-        {indeterminate && !checked && (
+        {checked ? (
+          <CheckboxTick size={dims.tick} />
+        ) : indeterminate ? (
           <span
             className={cn(
               "h-0.5 rounded-[var(--radius-full)] bg-[var(--color-on-primary)]",
-              mark.bar,
+              dims.bar,
             )}
           />
-        )}
+        ) : null}
       </button>
     );
   },

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Glyph, RefreshIcon } from "@/components/icons";
 import type { SectionState as SectionReadState } from "@/lib/async-state";
-import { buildAutoTemplate, resolveActionWidth, type ColumnLike } from "@/lib/table-layout";
+import { buildAutoTracks, type ColumnLike } from "@/lib/table-layout";
 
 import styles from "./SectionState.module.css";
 
@@ -64,18 +64,17 @@ export function SectionState({
     );
   }
   if (state === "loading") {
-    if (columns && columns.length > 0) {
-      const template = buildAutoTemplate(columns, actionCount);
-      const bars = columns.length + (resolveActionWidth(actionCount) > 0 ? 1 : 0);
+    if (columns?.length) {
+      const tracks = buildAutoTracks(columns, actionCount);
       return (
         <div
           className={styles.skel}
           data-testid="section-loading"
-          style={{ gridTemplateColumns: template }}
+          style={{ gridTemplateColumns: tracks.join(" ") }}
         >
           {Array.from({ length: skeletonRows }).map((_, r) => (
             <div key={r} className={styles.skelRow}>
-              {Array.from({ length: bars }).map((_, c) => (
+              {tracks.map((_, c) => (
                 <span key={c} className={styles.skelBar} />
               ))}
             </div>
@@ -110,5 +109,5 @@ export function SectionState({
       </div>
     );
   }
-  return <>{children}</>;
+  return children;
 }

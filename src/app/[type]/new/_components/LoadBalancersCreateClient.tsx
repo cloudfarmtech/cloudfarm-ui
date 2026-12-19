@@ -460,6 +460,15 @@ export function LoadBalancersCreateClient() {
               alpnProtocols: alpn,
             }
           : undefined,
+        listenerAdvanced: vis.listenerAdvanced
+          ? {
+              connectionLimit: connLimit,
+              timeoutClientData: tClient,
+              timeoutTcpInspect: tInspect,
+              timeoutMemberConnect: tConnect,
+              timeoutMemberData: tData,
+            }
+          : undefined,
         poolIncluded: poolOn === "add",
         pool: { name: poolName, algorithm, sessionPersistence: persistence, cookieName },
         poolTls: {
@@ -514,6 +523,12 @@ export function LoadBalancersCreateClient() {
       tlsCiphers,
       tlsVersions,
       alpn,
+      vis.listenerAdvanced,
+      connLimit,
+      tClient,
+      tInspect,
+      tConnect,
+      tData,
       poolOn,
       poolName,
       algorithm,
@@ -895,6 +910,15 @@ export function LoadBalancersCreateClient() {
   );
 
   /* ---------------------------- listener section --------------------------- */
+  // Advanced folds, but never over an error — the same rule as TLS below.
+  const advHasError = Boolean(
+    fieldErr("listenerConnLimit") ||
+      fieldErr("listenerTimeoutClient") ||
+      fieldErr("listenerTimeoutInspect") ||
+      fieldErr("listenerTimeoutConnect") ||
+      fieldErr("listenerTimeoutData"),
+  );
+  const advShown = advOpen || advHasError;
   const listenerAdvanced = (
     <div className={styles.divTop}>
       <button
@@ -903,7 +927,7 @@ export function LoadBalancersCreateClient() {
         // A disclosure must say whether it is open — the chevron alone is a
         // visual-only cue. The TLS disclosure below is built from this same
         // markup.
-        aria-expanded={advOpen}
+        aria-expanded={advShown}
         style={{
           display: "inline-flex",
           alignItems: "center",
@@ -922,7 +946,7 @@ export function LoadBalancersCreateClient() {
           style={{
             display: "inline-flex",
             color: "var(--text-muted)",
-            transform: advOpen ? "none" : "rotate(-90deg)",
+            transform: advShown ? "none" : "rotate(-90deg)",
             transition: "transform var(--dur-base) var(--ease-standard)",
           }}
         >
@@ -930,36 +954,45 @@ export function LoadBalancersCreateClient() {
         </span>
         Advanced
       </button>
-      {advOpen ? (
+      {advShown ? (
         <div className={styles.stack16} style={{ marginTop: 16 }}>
-          <FormField legacyCreateSpacing label="Connection limit" htmlFor={connLimitFieldId}>
+          {/* Every numeric field in this form is `numeric` (text + inputMode),
+              never `type="number"`: the native number input drops `abc` before
+              React sees it, so an optional field would read as blank and the
+              key would be omitted with nothing marked. */}
+          <FormField
+            legacyCreateSpacing
+            label="Connection limit"
+            htmlFor={connLimitFieldId}
+            error={fieldErr("listenerConnLimit")}
+          >
             <Input
               id={connLimitFieldId}
               value={connLimit}
-              type="number"
+              numeric
               placeholder="Unlimited (-1)"
               onChange={(e) => setConnLimit(e.target.value)}
             />
           </FormField>
           <div className={styles.grid12}>
             <div className={styles.col6}>
-              <FormField legacyCreateSpacing label="Client data timeout (ms)" htmlFor={tClientFieldId}>
-                <Input id={tClientFieldId} value={tClient} type="number" onChange={(e) => setTClient(e.target.value)} />
+              <FormField legacyCreateSpacing label="Client data timeout (ms)" htmlFor={tClientFieldId} error={fieldErr("listenerTimeoutClient")}>
+                <Input id={tClientFieldId} value={tClient} numeric onChange={(e) => setTClient(e.target.value)} />
               </FormField>
             </div>
             <div className={styles.col6}>
-              <FormField legacyCreateSpacing label="TCP inspect timeout (ms)" htmlFor={tInspectFieldId}>
-                <Input id={tInspectFieldId} value={tInspect} type="number" onChange={(e) => setTInspect(e.target.value)} />
+              <FormField legacyCreateSpacing label="TCP inspect timeout (ms)" htmlFor={tInspectFieldId} error={fieldErr("listenerTimeoutInspect")}>
+                <Input id={tInspectFieldId} value={tInspect} numeric onChange={(e) => setTInspect(e.target.value)} />
               </FormField>
             </div>
             <div className={styles.col6}>
-              <FormField legacyCreateSpacing label="Member connect timeout (ms)" htmlFor={tConnectFieldId}>
-                <Input id={tConnectFieldId} value={tConnect} type="number" onChange={(e) => setTConnect(e.target.value)} />
+              <FormField legacyCreateSpacing label="Member connect timeout (ms)" htmlFor={tConnectFieldId} error={fieldErr("listenerTimeoutConnect")}>
+                <Input id={tConnectFieldId} value={tConnect} numeric onChange={(e) => setTConnect(e.target.value)} />
               </FormField>
             </div>
             <div className={styles.col6}>
-              <FormField legacyCreateSpacing label="Member data timeout (ms)" htmlFor={tDataFieldId}>
-                <Input id={tDataFieldId} value={tData} type="number" onChange={(e) => setTData(e.target.value)} />
+              <FormField legacyCreateSpacing label="Member data timeout (ms)" htmlFor={tDataFieldId} error={fieldErr("listenerTimeoutData")}>
+                <Input id={tDataFieldId} value={tData} numeric onChange={(e) => setTData(e.target.value)} />
               </FormField>
             </div>
           </div>
@@ -1199,7 +1232,7 @@ export function LoadBalancersCreateClient() {
             </div>
             <div className={styles.col5}>
               <FormField legacyCreateSpacing label="Port" htmlFor={listenerPortFieldId} required error={fieldErr("listenerPort")}>
-                <Input id={listenerPortFieldId} value={port} type="number" onChange={(e) => setPort(e.target.value)} />
+                <Input id={listenerPortFieldId} value={port} numeric onChange={(e) => setPort(e.target.value)} />
               </FormField>
             </div>
           </div>
@@ -1403,14 +1436,14 @@ export function LoadBalancersCreateClient() {
                 />
                 <Input
                   value={m.port}
-                  type="number"
+                  numeric
                   aria-label={`Member ${i + 1} port`}
                   onChange={(e) => setMemberAt(m.id, { port: e.target.value })}
                 />
                 {ovn ? null : (
                   <Input
                     value={m.weight}
-                    type="number"
+                    numeric
                     aria-label={`Member ${i + 1} weight`}
                     onChange={(e) => setMemberAt(m.id, { weight: e.target.value })}
                   />
@@ -1465,24 +1498,24 @@ export function LoadBalancersCreateClient() {
           <div className={styles.grid12}>
             <div className={styles.col6}>
               <FormField legacyCreateSpacing label="Delay (s)" htmlFor={hmDelayFieldId} error={fieldErr("hmDelay")}>
-                <Input id={hmDelayFieldId} value={hmDelay} type="number" onChange={(e) => setHmDelay(e.target.value)} />
+                <Input id={hmDelayFieldId} value={hmDelay} numeric onChange={(e) => setHmDelay(e.target.value)} />
               </FormField>
             </div>
             <div className={styles.col6}>
               <FormField legacyCreateSpacing label="Timeout (s)" htmlFor={hmTimeoutFieldId} error={fieldErr("hmTimeout")}>
-                <Input id={hmTimeoutFieldId} value={hmTimeout} type="number" onChange={(e) => setHmTimeout(e.target.value)} />
+                <Input id={hmTimeoutFieldId} value={hmTimeout} numeric onChange={(e) => setHmTimeout(e.target.value)} />
               </FormField>
             </div>
           </div>
           <div className={styles.grid12}>
             <div className={styles.col6}>
               <FormField legacyCreateSpacing label="Max retries" htmlFor={hmRetriesFieldId} error={fieldErr("hmRetries")}>
-                <Input id={hmRetriesFieldId} value={hmRetries} type="number" onChange={(e) => setHmRetries(e.target.value)} />
+                <Input id={hmRetriesFieldId} value={hmRetries} numeric onChange={(e) => setHmRetries(e.target.value)} />
               </FormField>
             </div>
             <div className={styles.col6}>
               <FormField legacyCreateSpacing label="Max retries down" htmlFor={hmRetriesDownFieldId} error={fieldErr("hmRetriesDown")}>
-                <Input id={hmRetriesDownFieldId} value={hmRetriesDown} type="number" onChange={(e) => setHmRetriesDown(e.target.value)} />
+                <Input id={hmRetriesDownFieldId} value={hmRetriesDown} numeric onChange={(e) => setHmRetriesDown(e.target.value)} />
               </FormField>
             </div>
           </div>

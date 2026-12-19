@@ -455,7 +455,7 @@ describe("instanceCountError", () => {
   });
 
   it.each(["1.5", "abc", "0x10", "1e3", "٣"])("refuses non-whole %s", (v) => {
-    expect(instanceCountError(v)).toBe("Count must be a whole number");
+    expect(instanceCountError(v)).toBe("Count must be an integer");
   });
 
   it("names the ceiling it actually enforces", () => {
@@ -477,7 +477,7 @@ describe("validateCreate — count guard on the value that would be sent", () =>
   });
 
   it("refuses a fractional count that reached the form shape anyway", () => {
-    expect(validateCreate({ ...base, count: 1.5 }, ctx)).toContain("Count must be a whole number");
+    expect(validateCreate({ ...base, count: 1.5 }, ctx)).toContain("Count must be an integer");
   });
 
   it("leaves an omitted count alone — the payload defaults it to 1", () => {

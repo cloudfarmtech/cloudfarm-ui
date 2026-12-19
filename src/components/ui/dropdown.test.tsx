@@ -80,6 +80,20 @@ describe("Dropdown — scroll-to-close scoping", () => {
   });
 });
 
+describe("Dropdown — resize-to-close", () => {
+  it("closes when the window resizes", async () => {
+    // A resize event's target is `window`, which is not a Node.
+    const user = userEvent.setup();
+    render(<Dropdown items={[{ label: "Item 1", onClick: () => {} }]} />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent(window, new Event("resize"));
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+});
+
 describe("Dropdown — a disabled item's reason", () => {
   const LOCKED = "Not yours";
   const items = [{ label: "Delete", disabled: true, hint: LOCKED, onClick: () => {} }];

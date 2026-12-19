@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
@@ -128,32 +127,30 @@ export function RuleCountCell({ rules }: { rules: SecurityGroupRuleLite[] }) {
     );
   }
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex">
-            <Badge tone="neutral" mono className="cursor-help">
-              {count}
-            </Badge>
-          </span>
-        </TooltipTrigger>
-        {/* An exception to --tooltip-max-width shared by the count-chip tooltips
-            on the networks / routers / load-balancers / security-groups lists:
-            their content is a structured list, not prose. This content is a
-            label/value mini-table, not a sentence, so the 320px cap would
-            crush it into unreadable wrapped columns.
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">
+          <Badge tone="neutral" mono className="cursor-help">
+            {count}
+          </Badge>
+        </span>
+      </TooltipTrigger>
+      {/* An exception to --tooltip-max-width shared by the count-chip tooltips
+          on the networks / routers / load-balancers / security-groups lists:
+          their content is a structured list, not prose. This content is a
+          label/value mini-table, not a sentence, so the 320px cap would
+          crush it into unreadable wrapped columns.
 
-            It stays a Tooltip rather than becoming a Popover because nothing in
-            it is interactive: no link, no button, no focus target inside the
-            bubble. It reads as a hover-revealed extension of the cell's own
-            value, which is what a tooltip is for; a Popover would add a click
-            target and a dismiss contract to a surface that needs neither.
+          It stays a Tooltip rather than becoming a Popover because nothing in
+          it is interactive: no link, no button, no focus target inside the
+          bubble. It reads as a hover-revealed extension of the cell's own
+          value, which is what a tooltip is for; a Popover would add a click
+          target and a dismiss contract to a surface that needs neither.
 
-            Other tooltips keep the cap (docs/UI-CONVENTIONS.md, "Tooltip"). */}
-        <TooltipContent side="top" className="max-w-none px-[var(--space-3)] py-[var(--space-2)]">
-          <RuleMiniTable rules={rules} />
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+          Other tooltips keep the cap (docs/UI-CONVENTIONS.md, "Tooltip"). */}
+      <TooltipContent side="top" className="max-w-none px-[var(--space-3)] py-[var(--space-2)]">
+        <RuleMiniTable rules={rules} />
+      </TooltipContent>
+    </Tooltip>
   );
 }

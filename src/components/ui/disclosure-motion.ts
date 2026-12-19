@@ -1,15 +1,16 @@
-import type { Transition } from "motion/react";
+import type { TargetAndTransition, Transition } from "motion/react";
 
 /* ---------------------------------------------------------------------------
  * disclosure-motion.ts — ONE definition of how a disclosure expands and
  * collapses, for every disclosure in the product.
  *
- * Two primitives read it: `ui/collapsible` (the dialog-tier "Details" and
+ * Three primitives read it: `ui/collapsible` (the dialog-tier "Details" and
  * "Advanced" groups, the instance Fault traceback, the Security-group rule
- * tables) and `ui/accordion` (the detail-page sections). They are the same
- * gesture at two scales, so they move on the same clock — a section on a
- * server page and a disclosure inside a dialog must not feel like two
- * different products.
+ * tables), `ui/accordion` (the detail-page sections) and `ui/disclosure-reveal`
+ * (disclosures that are plain conditional rendering, not a Radix primitive).
+ * They are the same gesture at different scales, so they move on the same
+ * clock — a section on a server page and a disclosure inside a dialog must not
+ * feel like two different products.
  *
  * Height, opacity and the chevron's turn — nothing else. No `scale`: scaling a
  * block of text stretches the glyphs for the length of the animation, where
@@ -43,6 +44,22 @@ export const DISCLOSURE_EXPAND: Transition = {
 export const DISCLOSURE_COLLAPSE: Transition = {
   height: { type: "tween", duration: 0.2, ease: EASE_DISCLOSURE },
   opacity: { type: "tween", duration: 0.1, ease: EASE_DISCLOSURE },
+};
+
+/**
+ * The content box's three states, shared by every disclosure's animated box:
+ * closed is no height and no opacity, open is its natural height.
+ */
+export const DISCLOSURE_CLOSED: TargetAndTransition = { height: 0, opacity: 0 };
+export const DISCLOSURE_OPEN: TargetAndTransition = {
+  height: "auto",
+  opacity: 1,
+  transition: DISCLOSURE_EXPAND,
+};
+export const DISCLOSURE_CLOSING: TargetAndTransition = {
+  height: 0,
+  opacity: 0,
+  transition: DISCLOSURE_COLLAPSE,
 };
 
 /** The chevron's turn between the two states — shorter than the height, so it is never the thing still moving. */

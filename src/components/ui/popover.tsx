@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 
+import { focusedElement } from "@/lib/focused-element";
 import { cn } from "@/lib/utils";
 
 // Popover — thin primitive over Radix's Popover (bundled in the existing
@@ -40,13 +41,6 @@ import { cn } from "@/lib/utils";
 // render, and a render React discards must not leave a trigger behind.
 const PopoverTriggerFocusContext = React.createContext<HTMLElement | null>(null);
 
-/** Whatever holds focus right now — a real element, never `<body>`. */
-function focusedTrigger(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body ? active : null;
-}
-
 function Popover({ open, ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   // Seeded `open: false`, not `open` — see `dialog.tsx`'s identical seeding
   // note: a popover that mounts already open (none do today, but the primitive
@@ -61,7 +55,7 @@ function Popover({ open, ...props }: React.ComponentProps<typeof PopoverPrimitiv
   // the close is being committed.
   let trigger = captured.trigger;
   if (isOpen !== captured.open) {
-    if (isOpen) trigger = focusedTrigger();
+    if (isOpen) trigger = focusedElement();
     setCaptured({ open: isOpen, trigger });
   }
 
@@ -80,21 +74,6 @@ function PopoverAnchor(props: React.ComponentProps<typeof PopoverPrimitive.Ancho
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
 }
 
-function useRestoreTriggerFocus() {
-  const trigger = React.useContext(PopoverTriggerFocusContext);
-  return React.useCallback(
-    (event: Event) => {
-      // A trigger that vanished (its row was deleted, its list refiltered) is
-      // left alone — same call `dialog.tsx` makes, there is nowhere better to
-      // send focus than Radix's own fallback.
-      if (!trigger || !trigger.isConnected) return;
-      event.preventDefault();
-      trigger.focus();
-    },
-    [trigger],
-  );
-}
-
 function PopoverContent({
   className,
   align = "start",
@@ -102,7 +81,17 @@ function PopoverContent({
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
-  const restoreTriggerFocus = useRestoreTriggerFocus();
+  const trigger = React.useContext(PopoverTriggerFocusContext);
+  // Radix wraps this handler in a fresh function every render, so memoizing it
+  // buys nothing.
+  const restoreTriggerFocus = (event: Event) => {
+    // A trigger that vanished (its row was deleted, its list refiltered) is
+    // left alone: there is nowhere better to send focus than Radix's own
+    // fallback.
+    if (!trigger?.isConnected) return;
+    event.preventDefault();
+    trigger.focus();
+  };
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

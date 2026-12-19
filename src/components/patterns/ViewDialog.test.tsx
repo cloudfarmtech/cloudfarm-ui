@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import viewDialogStyles from "./ViewDialog.module.css";
 import { ViewDialog } from "./ViewDialog";
-import fieldRowStyles from "./FieldRow.module.css";
 
 const base = { open: true as const, resourceType: "volume-snapshots" };
 
@@ -79,10 +79,10 @@ describe("ViewDialog", () => {
     expect(screen.getByTitle("No value")).toBeInTheDocument();
   });
 
-  // A row's label carries the SAME uppercase micro-label treatment as FieldRow's `.kvLabel` and the
+  // A row's label carries the uppercase micro-label treatment of the
   // detail-page Overview's `.ovLabel` ("STATUS", not "Status"), so a field
   // reads identically on a page and inside a dialog.
-  it("gives every row label FieldRow's shared uppercase micro-label treatment", () => {
+  it("gives every row label the uppercase micro-label treatment", () => {
     render(
       <ViewDialog
         {...base}
@@ -94,7 +94,7 @@ describe("ViewDialog", () => {
     // render container — query the whole document, as `screen` does.
     const label = screen.getByText("Source Volume").closest("dt");
     expect(label).toBeInTheDocument();
-    expect(label).toHaveClass(fieldRowStyles.kvLabel);
+    expect(label).toHaveClass(viewDialogStyles.label);
   });
 
   it("renders a command block with its own copy action", () => {

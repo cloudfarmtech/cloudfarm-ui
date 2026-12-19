@@ -126,7 +126,9 @@ export interface SecretRefPickerProps {
    * The change / clear cluster on the selected card. Off inside a repeatable
    * row, where the row's own remove already takes the wrong secret AND the
    * reference name it was picked for — a second, narrower undo of the same
-   * mistake is furniture.
+   * mistake is furniture. With it off, a selected secret is plain text with no
+   * control, so a `<label htmlFor={id}>` would name nothing: such a caller
+   * labels the row instead, as CreateSecretContainerDialog does.
    * @default true
    */
   summaryControls?: boolean;
@@ -143,8 +145,7 @@ export interface SecretRefPickerProps {
 /** The short identity of a stored secret — `id`, or the tail of `ref`. */
 export function secretRefId(secret: StoredSecretRef): string {
   if (secret.id) return secret.id;
-  const tail = secret.ref.split("/").filter(Boolean).pop() ?? "";
-  return tail;
+  return secret.ref.split("/").filter(Boolean).pop() ?? "";
 }
 
 /** What the row leads with. A nameless secret still reads as something. */
@@ -152,16 +153,8 @@ export function secretRefLead(secret: StoredSecretRef): string {
   return secret.name?.trim() ? secret.name : "Unnamed secret";
 }
 
-/** A ref the list no longer carries — the secret was deleted, or it passed its
- *  expiration and dropped out of Barbican's own query filter. The card still
- *  has to render something rather than collapsing to blank. */
-function fallbackSecret(ref: string): StoredSecretRef {
-  return { ref };
-}
-
-function defaultMatch(secret: StoredSecretRef, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
+/** `q` is the query already trimmed and lowercased, and non-empty. */
+function matches(secret: StoredSecretRef, q: string): boolean {
   // The ref itself is never matched: no operator types one, so it would only
   // ever add false positives on the shared host prefix every ref carries.
   return (
@@ -176,10 +169,10 @@ const ROW_BASE =
 
 /* --------------------------------- pieces -------------------------------- */
 
-function SecretGlyph({ size = 17 }: { size?: number }) {
+function SecretGlyph() {
   return (
     <span className="shrink-0 pt-[1px]" style={{ color: "var(--text-muted)" }} aria-hidden="true">
-      <KeyManagerIcon size={size} strokeWidth={1.6} />
+      <KeyManagerIcon size={17} strokeWidth={1.6} />
     </span>
   );
 }
@@ -336,20 +329,15 @@ export function SecretRefPicker({
     return m;
   }, [secrets]);
 
-  const visible = React.useMemo(
-    () => secrets.filter((s) => defaultMatch(s, query)),
-    [secrets, query],
-  );
+  const visible = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? secrets.filter((s) => matches(s, q)) : secrets;
+  }, [secrets, query]);
 
-  const selected = value ? (byRef.get(value) ?? fallbackSecret(value)) : null;
-
-  const state: "loading" | "error" | "empty" | "ready" = loading
-    ? "loading"
-    : error
-      ? "error"
-      : secrets.length === 0
-        ? "empty"
-        : "ready";
+  // A ref the list no longer carries — the secret was deleted, or it passed its
+  // expiration and dropped out of Barbican's own query filter — still renders
+  // a card rather than collapsing to blank.
+  const selected = value ? (byRef.get(value) ?? { ref: value }) : null;
 
   const commit = (ref: string) => {
     onChange(ref);
@@ -357,7 +345,7 @@ export function SecretRefPicker({
     setQuery("");
   };
 
-  if (state === "loading") {
+  if (loading) {
     return (
       <div className={styles.root}>
         <PickerState state="loading" message={`Loading ${nounPlural}…`} />
@@ -365,7 +353,7 @@ export function SecretRefPicker({
     );
   }
 
-  if (state === "error") {
+  if (error) {
     return (
       <div className={styles.root}>
         <PickerState
@@ -377,7 +365,7 @@ export function SecretRefPicker({
     );
   }
 
-  if (state === "empty") {
+  if (secrets.length === 0) {
     const action = empty?.action;
     return (
       <div className={styles.root}>
@@ -494,12 +482,9 @@ export function SecretRefPicker({
         }}
       >
         {selected ? (
-          // With the controls off the card carries NO affordance of its own and
-          // none is added back. Inside a repeatable row the row's remove takes
-          // the wrong secret AND the reference name it was picked for, together,
-          // and the operator adds the row again — a second, narrower undo of the
-          // same mistake is furniture. `id` moves onto the card so the caller's
-          // label still points at an element that exists.
+          // With the controls off (see `summaryControls`) the card carries no
+          // affordance of its own. `id` stays on the card as the field's anchor;
+          // the card is text, not a control, so no label can name it.
           <PopoverAnchor asChild>
             <div id={summaryControls ? undefined : id}>
               <SelectedCard

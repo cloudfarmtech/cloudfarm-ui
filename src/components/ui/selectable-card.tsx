@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CheckboxTick } from "./checkbox";
 
 // Large clickable option row: a control (Checkbox for multi-select, a radio dot
 // for single-select) + optional bare icon, a title and a monospace description,
@@ -64,17 +65,7 @@ function CheckBox({
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      {selected ? (
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-          <path
-            d="M2.5 6.2 5 8.5 9.5 3.5"
-            stroke="var(--color-on-primary)"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      ) : null}
+      {selected ? <CheckboxTick /> : null}
     </span>
   );
 }
@@ -127,20 +118,19 @@ export function SelectableCard({
 }: SelectableCardProps) {
   const [hover, setHover] = React.useState(false);
   const [focus, setFocus] = React.useState(false);
-  const interactive = !disabled;
 
   const accessibleName =
     ariaLabel ?? (typeof title === "string" ? title : value);
 
   const borderColor = selected
     ? "var(--color-info)"
-    : hover && interactive
+    : hover && !disabled
       ? "var(--border-strong)"
       : "var(--border-default)";
   const background = selected ? "var(--color-info-tint)" : "var(--color-surface)";
 
   const fire = () => {
-    if (interactive && onToggle) onToggle();
+    if (!disabled) onToggle?.();
   };
 
   return (
@@ -149,10 +139,10 @@ export function SelectableCard({
       aria-checked={selected}
       aria-label={accessibleName}
       aria-disabled={disabled || undefined}
-      tabIndex={interactive ? 0 : -1}
+      tabIndex={disabled ? -1 : 0}
       onClick={fire}
       onKeyDown={(e) => {
-        if (interactive && (e.key === " " || e.key === "Enter")) {
+        if (!disabled && (e.key === " " || e.key === "Enter")) {
           e.preventDefault();
           fire();
         }
@@ -175,7 +165,7 @@ export function SelectableCard({
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.7 : 1,
         outline: "none",
-        boxShadow: focus && interactive ? "var(--shadow-focus-ring)" : "none",
+        boxShadow: focus && !disabled ? "var(--shadow-focus-ring)" : "none",
         transition:
           "border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard)",
         ...style,
@@ -200,7 +190,7 @@ export function SelectableCard({
             style={{
               display: "block",
               fontFamily: "var(--font-heading)",
-              fontWeight: "var(--fw-semibold)" as React.CSSProperties["fontWeight"],
+              fontWeight: "var(--fw-semibold)",
               fontSize: "var(--fs-option-card-title)",
               color: "var(--text-heading)",
             }}

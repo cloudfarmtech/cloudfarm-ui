@@ -86,6 +86,7 @@ export {
   confirmVerbLabel,
   isDeletionVerb,
   lowerKeepingAcronyms,
+  sentenceTypeLabel,
   submitVerbLabel,
   confirmGate,
   createErrorBody,

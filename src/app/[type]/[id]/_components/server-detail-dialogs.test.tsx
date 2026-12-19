@@ -127,7 +127,7 @@ describe("ParamDialog — Resize flavor field (no preselect, current excluded, u
     render(
       <ParamDialog config={config()} instanceName="i-1" onClose={() => {}} onSubmit={() => {}} />,
     );
-    fireEvent.focus(document.getElementById("dlg-flavor") as HTMLInputElement);
+    fireEvent.click(document.getElementById("dlg-flavor") as HTMLInputElement);
     // A listbox may only own options, so the rows are role="option" and a closed
     // one reads as aria-disabled rather than a disabled <button>.
     const undersized = screen.getByRole("option", { name: /m1\.small/ });
@@ -142,7 +142,7 @@ describe("ParamDialog — Resize flavor field (no preselect, current excluded, u
     render(
       <ParamDialog config={config()} instanceName="i-1" onClose={() => {}} onSubmit={onSubmit} />,
     );
-    fireEvent.focus(document.getElementById("dlg-flavor") as HTMLInputElement);
+    fireEvent.click(document.getElementById("dlg-flavor") as HTMLInputElement);
     await user.click(screen.getByRole("option", { name: /m1\.xlarge/ }));
     fireEvent.mouseDown(document.body);
     const submit = screen.getByRole("button", { name: "Resize" });
@@ -767,7 +767,7 @@ describe("ServerConfirm — Rebuild is a destructive form with the image-compati
 
   /** The DS Combobox is a filterable text trigger over a listbox — focus opens it. */
   function openPicker() {
-    fireEvent.focus(document.getElementById("rebuild-image") as HTMLInputElement);
+    fireEvent.click(document.getElementById("rebuild-image") as HTMLInputElement);
   }
   /** …and a mousedown outside its wrapper closes it, so the trigger shows the
    *  selected label again instead of the filter query. */

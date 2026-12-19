@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { GenerateDialog } from "./GenerateDialog";
@@ -102,7 +102,19 @@ describe("GenerateDialog", () => {
       open({ stage: "result", value: LINK, copyLabel: "Copy link" });
 
       await userEvent.click(screen.getByRole("button", { name: /Copy link/ }));
-      expect(screen.getByRole("button", { name: /Copied/ })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: /Copied/ })).toBeInTheDocument();
+    });
+
+    it("never says Copied when the clipboard refuses the one-time value", async () => {
+      const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+      Object.assign(navigator, { clipboard: { writeText } });
+      open({ stage: "result", value: LINK, copyLabel: "Copy link" });
+
+      await userEvent.click(screen.getByRole("button", { name: /Copy link/ }));
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.queryByRole("button", { name: /Copied/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Copy link/ })).toBeInTheDocument();
     });
 
     it("repeats the honesty sentence under the value", () => {

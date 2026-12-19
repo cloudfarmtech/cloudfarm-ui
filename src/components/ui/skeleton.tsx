@@ -4,9 +4,7 @@ import { cn } from "@/lib/utils";
 
 import styles from "./skeleton.module.css";
 
-// Loading placeholder — the single shimmer definition in the product (base
-// --color-skeleton / sweep --color-surface-muted). Every other skeleton surface
-// composes `styles.skel` rather than declaring its own animation.
+// Loading placeholder. The shimmer is owned by `.skel` in skeleton.module.css.
 export function Skeleton({
   className,
   ...props

@@ -11,6 +11,12 @@ import { Label } from "@/components/ui/label";
 import styles from "./FormField.module.css";
 import type { HintTone } from "./hint-tone";
 
+const HINT_TONE_CLASS: Record<HintTone, string | undefined> = {
+  info: undefined,
+  warning: styles.hintWarning,
+  error: styles.hintError,
+};
+
 export interface FormFieldProps {
   label: string;
   /** The control's id — links label + control + error for a11y. Omit for
@@ -64,29 +70,26 @@ export function FormField({
   // at and relies on its aria-label alone.
   const hintId = htmlFor && hint ? `${htmlFor}-hint` : undefined;
   const errorId = htmlFor && error ? `${htmlFor}-error` : undefined;
-  const describedByIds = [hintId, errorId].filter((id): id is string => !!id);
+  const describedByIds = [hintId, errorId].filter((id) => id !== undefined);
 
   let control = children;
-  if (htmlFor && describedByIds.length > 0 && React.isValidElement(children)) {
-    const childProps = children.props as {
-      "aria-describedby"?: string;
-      "aria-invalid"?: boolean | "true" | "false";
-    };
-    const mergedDescribedBy = Array.from(
-      new Set([...(childProps["aria-describedby"]?.split(/\s+/) ?? []), ...describedByIds]),
-    ).join(" ");
+  if (
+    describedByIds.length > 0 &&
+    React.isValidElement<Pick<React.AriaAttributes, "aria-describedby" | "aria-invalid">>(children)
+  ) {
+    const childProps = children.props;
+    const mergedDescribedBy = [
+      ...new Set([...(childProps["aria-describedby"]?.split(/\s+/) ?? []), ...describedByIds]),
+    ].join(" ");
     control = React.cloneElement(children, {
       "aria-describedby": mergedDescribedBy,
       ...(error && childProps["aria-invalid"] === undefined ? { "aria-invalid": true } : {}),
-    } as React.HTMLAttributes<HTMLElement>);
+    });
   }
 
   return (
-    <div className={legacyCreateSpacing ? `${styles.field} ${styles.legacyField}` : styles.field}>
-      <Label
-        className={legacyCreateSpacing ? `${styles.label} ${styles.legacyLabel}` : styles.label}
-        htmlFor={htmlFor}
-      >
+    <div className={cn(styles.field, legacyCreateSpacing && styles.legacyField)}>
+      <Label className={cn(styles.label, legacyCreateSpacing && styles.legacyLabel)} htmlFor={htmlFor}>
         {icon ? <span className={styles.icon}>{icon}</span> : null}
         {label}
         {required ? <span className={styles.req}>*</span> : null}
@@ -97,9 +100,9 @@ export function FormField({
         <div
           id={hintId}
           className={cn(
-            legacyCreateSpacing ? `${styles.hint} ${styles.legacyHint}` : styles.hint,
-            tone === "warning" && styles.hintWarning,
-            tone === "error" && styles.hintError,
+            styles.hint,
+            legacyCreateSpacing && styles.legacyHint,
+            HINT_TONE_CLASS[tone],
           )}
         >
           {hint}
@@ -108,7 +111,7 @@ export function FormField({
       {error ? (
         <p
           id={errorId}
-          className={legacyCreateSpacing ? `${styles.err} ${styles.legacyErr}` : styles.err}
+          className={cn(styles.err, legacyCreateSpacing && styles.legacyErr)}
           role="alert"
         >
           {error}

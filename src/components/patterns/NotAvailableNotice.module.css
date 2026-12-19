@@ -1,5 +1,5 @@
-/* NotAvailableNotice — the page for a route whose list or create surface is not
-   available yet. */
+/* NotAvailableNotice — the centred page notice for an address with nothing
+   behind it (the app's 404). */
 .notice {
   display: flex;
   min-height: 60vh;
@@ -19,4 +19,7 @@
 .text {
   font-size: var(--fs-sm);
   color: var(--text-muted);
+}
+.action {
+  margin-top: var(--space-2);
 }

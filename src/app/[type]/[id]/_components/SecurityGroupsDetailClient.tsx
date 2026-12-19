@@ -18,6 +18,7 @@ import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
 
 import { isAdminRoles } from "@/lib/auth";
+import { isIcmpProtocol } from "@/lib/openstack/neutron";
 import { useAuthenticatedSession } from "@/hooks/use-authenticated-session";
 import { ConsoleShell } from "@/components/console/ConsoleShell";
 import { Button } from "@/components/ui/button";
@@ -356,7 +357,7 @@ function SecurityGroupsDetailScreen({
     // itself (protocolLabel / remoteSummary) so this last-checkpoint-before-
     // delete confirmation always agrees with what the table just showed.
     const proto = protocolLabel(r.protocol);
-    const port = (r.protocol === "icmp" || r.protocol === "icmpv6")
+    const port = isIcmpProtocol(r.protocol)
       ? "type/code"
       : r.portMin == null
         ? "any port"

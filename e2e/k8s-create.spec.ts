@@ -245,7 +245,7 @@ test.describe("Kubernetes create — validation (mock)", () => {
     await fillMinimalValid(page);
     await page.getByLabel("Worker count").fill("1.5");
     await expect(cta(page)).toBeDisabled();
-    await expect(cta(page)).toHaveAttribute("title", "Worker count must be a whole number");
+    await expect(cta(page)).toHaveAttribute("title", "Worker count must be an integer");
     expect(ctx.calls.create).toHaveLength(0);
   });
 

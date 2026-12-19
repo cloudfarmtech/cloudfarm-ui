@@ -11,8 +11,8 @@
 //
 // The reason is an always-mounted polite live region in the footer, linked to
 // the CTA with `aria-describedby`. It is one shared implementation so that
-// FormDialog, ConfirmDialog, ViewDialog and the raw-`DialogContent` dialogs
-// all give the held control the same accessible shape.
+// every dialog and page form that holds a control gives it the same
+// accessible shape.
 //
 // It deliberately does NOT own WHEN to show the reason: a create form must not
 // open stating a rule (FormDialog gates on `touched`), while a confirm dialog
@@ -23,6 +23,7 @@ import * as React from "react";
 import { Glyph } from "@/components/icons";
 
 import styles from "./blocked-reason.module.css";
+import { hintToneIcon } from "./hint-tone";
 
 export interface BlockedReason {
   /** The always-mounted live region. Goes in `DialogShell`'s `footerLead`, or
@@ -60,7 +61,7 @@ export function useBlockedReason(
         {shownReason ? (
           <span id={id} className={styles.reason}>
             <span className={styles.reasonIcon}>
-              <Glyph name="alert" size={13} strokeWidth={1.9} />
+              <Glyph name={hintToneIcon("warning")} size={13} strokeWidth={1.9} />
             </span>
             {shownReason}
           </span>

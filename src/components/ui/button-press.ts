@@ -12,6 +12,9 @@ export const PRESS_SPRING: Transition = {
   mass: 0.4,
 };
 
+const PRESS_TAP: TargetAndTransition = { scale: 0.98, y: 1, transition: PRESS_SPRING };
+const PRESS_TAP_COMPACT: TargetAndTransition = { scale: 0.96, transition: PRESS_SPRING };
+
 export interface PressTapOptions {
   /** Compact icon-only controls get a smaller scale and no `y` nudge. */
   compact?: boolean;
@@ -42,7 +45,5 @@ export function usePressTap(options: PressTapOptions): TargetAndTransition | und
 
   if (options.disabled || reduced) return undefined;
 
-  return options.compact
-    ? { scale: 0.96, transition: PRESS_SPRING }
-    : { scale: 0.98, y: 1, transition: PRESS_SPRING };
+  return options.compact ? PRESS_TAP_COMPACT : PRESS_TAP;
 }

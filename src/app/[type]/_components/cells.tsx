@@ -5,7 +5,7 @@ import * as React from "react";
 import { toast } from "@/components/ui/toast";
 import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
 import { CheckIcon, CopyIcon } from "@/components/icons";
-import { copyToClipboard } from "@/lib/clipboard";
+import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 import type { VmRow } from "./resource-config";
 import { ResourceNameLink } from "@/components/patterns/ResourceNameLink";
 
@@ -55,13 +55,12 @@ export function CopyCell({
    *  (a `display` short id); pair it with `display`. */
   ariaLabel?: string;
 }) {
-  const [done, setDone] = React.useState(false);
+  const { copied: done, copy: copyValue } = useCopyFeedback();
   const copy = (e: React.MouseEvent) => {
     e.stopPropagation();
-    copyToClipboard(value);
-    setDone(true);
-    toast.success("Copied " + label, value);
-    window.setTimeout(() => setDone(false), 1200);
+    void copyValue(value).then((ok) => {
+      if (ok) toast.success("Copied " + label, value);
+    });
   };
   const monoBase = "min-w-0 overflow-hidden text-ellipsis font-mono text-[length:var(--fs-sm)] ";
   const text = display ?? value;

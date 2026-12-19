@@ -18,7 +18,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Glyph } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { confirmTitle, lowerKeepingAcronyms, typeLabel, VERBS, type Verb } from "@/lib/notifications";
+import { confirmTitle, sentenceTypeLabel, VERBS, type Verb } from "@/lib/notifications";
 import type { SizeUnit } from "@/lib/format";
 
 import {
@@ -29,15 +29,11 @@ import {
 } from "@/components/ui/collapsible";
 
 import { CommandBlock } from "./CommandBlock";
-import { hintToneIcon, type HintTone } from "./hint-tone";
-import { DialogShell, DialogSpinner, type DialogRoleSize } from "./DialogShell";
+import { hintToneIcon, hintToneRole, type HintTone } from "./hint-tone";
+import { DialogShell, DialogSpinner, DISMISS_ATTR, type DialogRoleSize } from "./DialogShell";
 import { DialogSection, type DialogSectionProps } from "./DialogSection";
 import { ValueCell, type ValueType } from "./ValueCell";
 import styles from "./ViewDialog.module.css";
-// The row label's uppercase micro-label treatment is FieldRow's own `.kvLabel`,
-// delegated to rather than duplicated, so a field's label reads identically on
-// a detail page and inside a dialog.
-import fieldRowStyles from "./FieldRow.module.css";
 import { useBlockedReason } from "./blocked-reason";
 
 export interface ViewDialogRow {
@@ -81,8 +77,9 @@ export interface ViewDialogCommand {
   label?: string;
   /** The command text; always copyable. */
   value: string;
-  /** Accessible label for the copy button. Defaults to "Copy command" — the
-   *  caption is prose and makes a nonsense button name when derived from. */
+  /** What the copy button announces it copied, lower case ("command") — the
+   *  button reads "Copy <copyLabel>". Defaults to "command"; the caption is
+   *  prose and makes a nonsense button name when derived from. */
   copyLabel?: string;
 }
 
@@ -168,13 +165,16 @@ export interface ViewDialogProps {
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-/** The header's `kind` eyebrow: the resource TYPE, sentence case,
- *  acronyms intact ("Key pair", "Volume backup"). Generated from the same
- *  `resourceType` a screen already passes for the title and its toasts. */
-function typeEyebrow(resourceType: string): string {
-  const label = lowerKeepingAcronyms(typeLabel(resourceType));
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
+// Tone → modifier class per slot; `info` (and the note's `unavailable`) adds none.
+const ROW_HINT_TONE_CLASS = { info: undefined, warning: styles.rowHintWarning, error: styles.rowHintError } as const;
+const NOTE_TONE_CLASS = {
+  info: undefined,
+  unavailable: undefined,
+  warning: styles.noteWarning,
+  error: styles.noteError,
+} as const;
+const NOTICE_ICON_TONE_CLASS = { info: undefined, warning: styles.noticeIconWarning, error: styles.noticeIconError } as const;
+const NOTICE_TONE_CLASS = { info: undefined, warning: styles.noticeWarning, error: styles.noticeError } as const;
 
 /** Zone 2 (`rows`) and zone 3 (`technical`) are the same definition list —
  *  label, value, ValueCell. Shared so the two zones cannot drift. */
@@ -183,7 +183,7 @@ function RowList({ rows }: { rows: ViewDialogRow[] }) {
     <dl className={styles.rows}>
       {rows.map((r, i) => (
         <div key={i} className={styles.row}>
-          <dt className={cn(styles.label, fieldRowStyles.kvLabel)}>{r.label}</dt>
+          <dt className={styles.label}>{r.label}</dt>
           <dd className={styles.value}>
             <ValueCell
               type={r.type ?? "text"}
@@ -198,13 +198,7 @@ function RowList({ rows }: { rows: ViewDialogRow[] }) {
               labels={r.labels}
             />
             {r.hint ? (
-              <p
-                className={cn(
-                  styles.rowHint,
-                  r.hintTone === "warning" && styles.rowHintWarning,
-                  r.hintTone === "error" && styles.rowHintError,
-                )}
-              >
+              <p className={cn(styles.rowHint, ROW_HINT_TONE_CLASS[r.hintTone ?? "info"])}>
                 {r.hint}
               </p>
             ) : null}
@@ -247,7 +241,9 @@ export function ViewDialog({
   // title carries it instead, and no `kind` eyebrow repeats it.
   const named = subject != null && subject !== "";
   const dialogTitle = named ? subject : confirmTitle(verb, resourceType);
-  const dialogKind = named ? typeEyebrow(resourceType) : undefined;
+  // The `kind` eyebrow: the resource TYPE, sentence case, acronyms intact
+  // ("Key pair", "Volume backup").
+  const dialogKind = named ? sentenceTypeLabel(resourceType) : undefined;
 
   // Why the primary action is held, ON SCREEN and linked to the button — the
   // shared carrier (src/components/patterns/blocked-reason.tsx), so a View
@@ -264,13 +260,7 @@ export function ViewDialog({
   // and `error` get the triangle, `unavailable` gets the ban glyph (the
   // withdrawn-action mark), `info` gets neither.
   const noteNode = note ? (
-    <span
-      className={cn(
-        styles.note,
-        noteTone === "warning" && styles.noteWarning,
-        noteTone === "error" && styles.noteError,
-      )}
-    >
+    <span className={cn(styles.note, NOTE_TONE_CLASS[noteTone])}>
       {noteTone === "warning" || noteTone === "error" ? (
         <span aria-hidden="true" className={styles.noteIcon}>
           <Glyph name={hintToneIcon(noteTone)} size={13} strokeWidth={1.9} />
@@ -332,7 +322,7 @@ export function ViewDialog({
               variant="outline"
               size="sm"
               disabled={pending}
-              data-dialog-dismiss=""
+              {...DISMISS_ATTR}
               onClick={() => onOpenChange(false)}
             >
               Close
@@ -355,26 +345,13 @@ export function ViewDialog({
     >
       {notice ? (
         <div
-          role={noticeTone === "warning" || noticeTone === "error" ? "alert" : undefined}
+          role={hintToneRole(noticeTone)}
           className={styles.noticeRow}
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              styles.noticeIcon,
-              noticeTone === "warning" && styles.noticeIconWarning,
-              noticeTone === "error" && styles.noticeIconError,
-            )}
-          >
+          <span aria-hidden="true" className={cn(styles.noticeIcon, NOTICE_ICON_TONE_CLASS[noticeTone])}>
             <Glyph name={hintToneIcon(noticeTone)} size={16} strokeWidth={1.8} />
           </span>
-          <p
-            className={cn(
-              styles.notice,
-              noticeTone === "warning" && styles.noticeWarning,
-              noticeTone === "error" && styles.noticeError,
-            )}
-          >
+          <p className={cn(styles.notice, NOTICE_TONE_CLASS[noticeTone])}>
             {notice}
           </p>
         </div>
@@ -389,7 +366,7 @@ export function ViewDialog({
       {commands?.map((c, i) => (
         <div key={i}>
           {c.label ? <span className={styles.commandLabel}>{c.label}</span> : null}
-          <CommandBlock value={c.value} copyLabel={c.copyLabel ?? "command"} />
+          <CommandBlock value={c.value} copyLabel={c.copyLabel} />
         </div>
       ))}
 

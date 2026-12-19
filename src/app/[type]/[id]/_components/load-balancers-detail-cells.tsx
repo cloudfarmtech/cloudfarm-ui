@@ -213,7 +213,6 @@ export function StatusPair({
   operating,
   provisioning,
   provisioningOverrideLabel,
-  size = "sm",
 }: {
   operating: string;
   provisioning: string;
@@ -228,17 +227,14 @@ export function StatusPair({
    * `ProvisioningStatusCell` rendering untouched.
    */
   provisioningOverrideLabel?: string;
-  /** Defaults to the tree/list's "sm"; the detail header passes "md" (the
-   *  step every detail-header status chip renders at). */
-  size?: "sm" | "md";
 }) {
   return (
     <span className={lbStyles.statusPair}>
-      <OperatingStatusCell status={operating} size={size} />
+      <OperatingStatusCell status={operating} />
       <span className={lbStyles.statusDivider} />
       {provisioningOverrideLabel
-        ? <StatusIndicator kind="progress" label={provisioningOverrideLabel} size={size} />
-        : <ProvisioningStatusCell status={provisioning} size={size} />}
+        ? <StatusIndicator kind="progress" label={provisioningOverrideLabel} />
+        : <ProvisioningStatusCell status={provisioning} />}
     </span>
   );
 }

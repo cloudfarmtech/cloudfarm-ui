@@ -22,27 +22,21 @@ const PORT_ROW: PortRow = {
   tags: [],
 };
 
-describe("PortStatusCell — detail-header status chip size", () => {
-  it("defaults to the list's sm step", () => {
-    const { container } = render(<PortStatusCell status="active" />);
-    const chip = container.firstElementChild as HTMLElement;
-    expect(chip).toHaveClass(statusStyles.sizeSm);
-    expect(chip).not.toHaveClass(statusStyles.sizeMd);
-  });
-
-  it("renders at the design-system md step when the detail header asks for it — same as every other detail page", () => {
-    const { container } = render(<PortStatusCell status="active" size="md" />);
-    const chip = container.firstElementChild as HTMLElement;
-    expect(chip).toHaveClass(statusStyles.sizeMd);
-    expect(chip).not.toHaveClass(statusStyles.sizeSm);
-  });
-});
 
 /**
  * The Attachment cell is the SHARED renderer for the ports list. Two things it must never do:
  * show the raw `device_owner` token (`docs/UI-CONVENTIONS.md`, "Copy, casing and terminology"),
  * and invent a link for an owner that is not a resource a reader can open.
  */
+
+describe("PortStatusCell", () => {
+  it("reads a DOWN port as neutral, not as an error", () => {
+    const { container } = render(<PortStatusCell status="DOWN" />);
+    expect(container.getElementsByClassName(statusStyles.dotNeutral)).toHaveLength(1);
+    expect(container.getElementsByClassName(statusStyles.dotError)).toHaveLength(0);
+  });
+});
+
 describe("PortAttachmentCell — the attached resource, linked", () => {
   it("links an instance-attached port to the instance, named after it", () => {
     const { getByRole } = render(

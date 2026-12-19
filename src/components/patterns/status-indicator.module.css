@@ -20,13 +20,8 @@
   gap: var(--space-2);
   font-family: var(--font-heading);
   font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
   color: var(--text-heading);
-}
-.sizeSm {
-  font-size: var(--fs-sm);
-}
-.sizeMd {
-  font-size: var(--fs-sm);
 }
 
 /* Unrecognized/raw-status branch: the backend reported a value nothing in the

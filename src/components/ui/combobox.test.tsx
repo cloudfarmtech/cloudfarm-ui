@@ -32,7 +32,7 @@ describe("Combobox option click", () => {
     render(<Host onChange={onChange} />);
 
     const input = screen.getByLabelText("Parameter");
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.change(input, { target: { value: "max_conn" } });
 
     fireEvent.click(screen.getByRole("option", { name: "max_connections" }));
@@ -47,7 +47,7 @@ describe("Combobox option click", () => {
     render(<Host onChange={onChange} />);
 
     const input = screen.getByLabelText("Parameter");
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.click(screen.getByRole("option", { name: "wait_timeout" }));
     // A focus-managing ancestor (Radix Dialog's focus scope) restores focus to
     // the field after the portaled listbox unmounts. That must not re-open it.
@@ -111,7 +111,7 @@ describe("Combobox ARIA structure", () => {
     expect(input).not.toHaveAttribute("aria-activedescendant");
     expect(input).toHaveAttribute("aria-autocomplete", "list");
 
-    fireEvent.focus(input);
+    fireEvent.click(input);
     const listbox = screen.getByRole("listbox");
     expect(input).toHaveAttribute("aria-expanded", "true");
     expect(input.getAttribute("aria-controls")).toBe(listbox.id);
@@ -131,7 +131,7 @@ describe("Combobox ARIA structure", () => {
     render(
       <Combobox label="Flavor" value="m1.large" options={GROUPED} onChange={() => {}} />,
     );
-    fireEvent.focus(screen.getByRole("combobox", { name: "Flavor" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Flavor" }));
 
     expect(screen.getByRole("option", { name: /m1\.large/ })).toHaveAttribute(
       "aria-selected",
@@ -149,7 +149,7 @@ describe("Combobox ARIA structure", () => {
 
   it("carries an option group as a role=group, never a bare heading among the rows", () => {
     render(<Combobox label="Flavor" options={GROUPED} onChange={() => {}} />);
-    fireEvent.focus(screen.getByRole("combobox", { name: "Flavor" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Flavor" }));
 
     const groups = screen.getAllByRole("group");
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
@@ -162,7 +162,7 @@ describe("Combobox ARIA structure", () => {
   it("keeps the no-matches line out of the listbox — it is not a choosable row", () => {
     render(<Host onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Parameter" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.change(input, { target: { value: "zzz-nothing" } });
 
     expect(screen.getByText(/No matches/)).toBeInTheDocument();
@@ -185,7 +185,7 @@ describe("Combobox ARIA structure", () => {
   it("takes an accessible name from aria-label when the caller draws its own label", () => {
     render(<Combobox aria-label="Network" options={OPTIONS} onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Network" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     expect(screen.getByRole("listbox", { name: "Network" })).toBeInTheDocument();
   });
 });
@@ -208,7 +208,7 @@ describe("Combobox searchText filter", () => {
   it("matches an option on its searchText even though description is not a string", () => {
     render(<Combobox aria-label="Certificate" options={OPTS} onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Certificate" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.change(input, { target: { value: "web-bundle" } });
 
     expect(screen.getByRole("option", { name: /shop\.example\.com/ })).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe("Combobox searchText filter", () => {
   it("still filters on a plain string description when searchText is omitted", () => {
     render(<Combobox aria-label="Certificate" options={OPTS} onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Certificate" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.change(input, { target: { value: "no-badge-bundle" } });
 
     expect(screen.getByRole("option", { name: /other\.example\.com/ })).toBeInTheDocument();
@@ -231,7 +231,7 @@ describe("Combobox keyboard", () => {
     render(<Host onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Parameter" });
     input.focus();
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
     const opts = screen.getAllByRole("option");
@@ -256,7 +256,7 @@ describe("Combobox keyboard", () => {
     const onChange = vi.fn();
     render(<Host onChange={onChange} />);
     const input = screen.getByRole("combobox", { name: "Parameter" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -275,7 +275,7 @@ describe("Combobox keyboard", () => {
       <Combobox label="Parameter" value="wait_timeout" options={OPTIONS} onChange={onChange} />,
     );
     const input = screen.getByRole("combobox", { name: "Parameter" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     expect(screen.getByRole("listbox")).toBeInTheDocument();
     expect(input).not.toHaveAttribute("aria-activedescendant");
 
@@ -293,7 +293,7 @@ describe("Combobox keyboard", () => {
     const onChange = vi.fn();
     render(<Combobox label="Flavor" options={GROUPED} onChange={onChange} />);
     const input = screen.getByRole("combobox", { name: "Flavor" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     fireEvent.keyDown(input, { key: "End" });
     // r1.big is the last row but it is closed — End lands on the last OPEN row.
@@ -309,7 +309,7 @@ describe("Combobox keyboard", () => {
     render(<Host onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Parameter" });
     input.focus();
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant");
 
@@ -324,7 +324,7 @@ describe("Combobox keyboard", () => {
   it("re-opens on ArrowDown straight after a commit — the re-open cooldown is the pointer path's", () => {
     render(<Host onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Parameter" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.click(screen.getByRole("option", { name: "wait_timeout" }));
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
@@ -335,7 +335,7 @@ describe("Combobox keyboard", () => {
   it("never names an option the filter has just removed", () => {
     render(<Host onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Parameter" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.keyDown(input, { key: "End" });
     const before = input.getAttribute("aria-activedescendant");
     expect(before).toBeTruthy();
@@ -366,7 +366,7 @@ describe("Combobox axe sweep", () => {
 
   it("has no structural ARIA violation with the flat list open", async () => {
     render(<Host onChange={() => {}} />);
-    fireEvent.focus(screen.getByRole("combobox", { name: "Parameter" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Parameter" }));
     expect(screen.getByRole("listbox")).toBeInTheDocument();
     expect(await structuralViolations()).toEqual([]);
   });
@@ -376,7 +376,7 @@ describe("Combobox axe sweep", () => {
       <Combobox label="Flavor" required value="m1.large" options={GROUPED} onChange={() => {}} />,
     );
     const input = screen.getByRole("combobox", { name: "Flavor" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant");
     expect(await structuralViolations()).toEqual([]);
@@ -385,7 +385,7 @@ describe("Combobox axe sweep", () => {
   it("has no structural ARIA violation when nothing matches", async () => {
     render(<Combobox aria-label="Network" options={OPTIONS} onChange={() => {}} />);
     const input = screen.getByRole("combobox", { name: "Network" });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.change(input, { target: { value: "zzz-nothing" } });
     expect(await structuralViolations()).toEqual([]);
   });
@@ -397,7 +397,7 @@ describe("Combobox axe sweep", () => {
         <Combobox aria-label="Second" options={OPTIONS} onChange={() => {}} />
       </>,
     );
-    fireEvent.focus(screen.getByRole("combobox", { name: "Second" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Second" }));
     expect(await structuralViolations()).toEqual([]);
   });
 });
@@ -421,7 +421,7 @@ describe("Combobox panel wheel scrolling", () => {
   /** The scroll container is the panel the listbox sits in. */
   function openPanel() {
     render(<Host onChange={vi.fn()} />);
-    fireEvent.focus(screen.getByLabelText("Parameter"));
+    fireEvent.click(screen.getByLabelText("Parameter"));
     const panel = screen.getByRole("listbox").parentElement as HTMLElement;
     expect(panel).not.toBeNull();
     return panel;
@@ -462,5 +462,27 @@ describe("Combobox panel wheel scrolling", () => {
 
     expect(panel.scrollTop).toBe(0);
     expect(wheel.defaultPrevented).toBe(false);
+  });
+});
+
+describe("Combobox opening — WAI-ARIA combobox pattern", () => {
+  it("stays closed when focus alone lands on it (Tab, a dialog's auto-focus)", () => {
+    render(<Combobox label="Parameter" options={OPTIONS} onChange={() => {}} />);
+    const input = screen.getByRole("combobox", { name: "Parameter" });
+    input.focus();
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a click", (el: HTMLElement) => fireEvent.click(el)],
+    ["typing", (el: HTMLElement) => fireEvent.change(el, { target: { value: "w" } })],
+    ["ArrowDown", (el: HTMLElement) => fireEvent.keyDown(el, { key: "ArrowDown" })],
+  ])("opens on %s", (_how, act) => {
+    render(<Combobox label="Parameter" options={OPTIONS} onChange={() => {}} />);
+    const input = screen.getByRole("combobox", { name: "Parameter" });
+    act(input);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
 });

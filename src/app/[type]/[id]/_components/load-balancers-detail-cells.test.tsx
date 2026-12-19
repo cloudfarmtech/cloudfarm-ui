@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import statusStyles from "@/components/patterns/status-indicator.module.css";
 import type { UseCertificatesResult, CertificateOption } from "@/hooks/use-certificates";
@@ -25,29 +25,17 @@ import {
 import type { LbL7Policy, LbL7Rule, LbListener, LbPool } from "./load-balancers-detail-view";
 import lbStyles from "./load-balancers-detail.module.css";
 
-describe("StatusPair — detail-header status chip size", () => {
-  it("defaults both dots to the tree/list's sm step", () => {
+describe("StatusPair", () => {
+  it("renders the operating and provisioning chips", () => {
     const { container } = render(<StatusPair operating="ONLINE" provisioning="ACTIVE" />);
-    const dots = container.getElementsByClassName(statusStyles.base);
-    expect(dots).toHaveLength(2);
-    expect(dots[0]).toHaveClass(statusStyles.sizeSm);
-    expect(dots[1]).toHaveClass(statusStyles.sizeSm);
+    expect(container.getElementsByClassName(statusStyles.base)).toHaveLength(2);
   });
 
-  it("renders both dots at the md step for the detail header — same as every other detail page", () => {
-    const { container } = render(<StatusPair operating="ONLINE" provisioning="ACTIVE" size="md" />);
-    const dots = container.getElementsByClassName(statusStyles.base);
-    expect(dots[0]).toHaveClass(statusStyles.sizeMd);
-    expect(dots[1]).toHaveClass(statusStyles.sizeMd);
-  });
-
-  it("keeps the failover-override chip at the requested size too", () => {
+  it("puts the failover override on the provisioning chip", () => {
     const { container } = render(
-      <StatusPair operating="ONLINE" provisioning="ACTIVE" provisioningOverrideLabel="Failing over" size="md" />,
+      <StatusPair operating="ONLINE" provisioning="ACTIVE" provisioningOverrideLabel="Failing over" />,
     );
-    const dots = container.getElementsByClassName(statusStyles.base);
-    expect(dots[1]).toHaveClass(statusStyles.sizeMd);
-    expect(dots[1]).toHaveTextContent("Failing over");
+    expect(container.getElementsByClassName(statusStyles.base)[1]).toHaveTextContent("Failing over");
   });
 
   // A PENDING_* reads as exactly what Octavia reports, however long it has run:
@@ -55,7 +43,7 @@ describe("StatusPair — detail-header status chip size", () => {
   // long" annotation.
   it("a PENDING_* is the spinner and the verb, with no elapsed-time note", () => {
     const { container } = render(
-      <StatusPair operating="OFFLINE" provisioning="PENDING_CREATE" size="md" />,
+      <StatusPair operating="OFFLINE" provisioning="PENDING_CREATE" />,
     );
     const chip = container.getElementsByClassName(statusStyles.base)[1];
     expect(chip).toHaveTextContent("Creating…");
@@ -312,6 +300,13 @@ describe("ListenerTlsMarker", () => {
   });
 
   it("ListenerCertParam names the resolvable certificate as a `cert:` parameter", () => {
+    // Pinned months before the fixture's notAfter: within 30 days of it the
+    // text becomes "Expires in N days", and after it "Expired …".
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     mockUseCertificates.mockReturnValue(certificatesResult({ options: [certOption()] }));
     render(<ListenerCertParam listener={listener({ protocol: "TERMINATED_HTTPS" })} />);
     expect(screen.getByText("cert:")).toBeInTheDocument();

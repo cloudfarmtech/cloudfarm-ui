@@ -15,18 +15,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DIALOG_PX, useDialogMotion, type DialogSize } from "@/components/ui/dialog";
 import { CheckIcon, CopyIcon, Glyph, KpGlyph, KP_PATH } from "@/components/icons";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
-import { copyToClipboard } from "@/lib/clipboard";
+import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 
 import { useBlockedReason } from "./blocked-reason";
 import styles from "./SecretReveal.module.css";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-// Canonical dialog size scale. SecretReveal is bespoke (not built on ui/dialog's
-// DialogContent) so it needs the raw px, but it derives them from the single
-// source DIALOG_PX rather than keeping a copy.
-const SIZE_PX = DIALOG_PX;
 
 export interface SecretRevealMetaRow {
   /** Short uppercase label (e.g. "Name", "Type", "Scopes"). */
@@ -118,13 +113,8 @@ function SecretBlock({
   label: string;
   maxHeight: number;
 }) {
-  const [copied, setCopied] = React.useState(false);
+  const { copied, copy } = useCopyFeedback();
   const name = copyName(label);
-  const copy = () => {
-    copyToClipboard(value);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
-  };
   return (
     <div className={styles.secretBlock}>
       <pre
@@ -138,7 +128,7 @@ function SecretBlock({
       </pre>
       <button
         type="button"
-        onClick={copy}
+        onClick={() => void copy(value)}
         aria-label={`Copy ${name}`}
         title={copied ? "Copied" : `Copy ${name}`}
         className={styles.secretCopyBtn}
@@ -159,22 +149,16 @@ function SecretBlock({
  * affordance the component owns rather than each caller hand-rolling one.
  */
 function MetaValue({ row }: { row: SecretRevealMetaRow }) {
-  const [copied, setCopied] = React.useState(false);
+  const { copied, copy } = useCopyFeedback();
   const text = typeof row.value === "string" || typeof row.value === "number" ? String(row.value) : "";
   const name = typeof row.label === "string" ? copyName(row.label) : "value";
-  const copy = () => {
-    if (!text) return;
-    copyToClipboard(text);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
-  };
   return (
     <span className={styles.metaValueRow}>
       <span className={row.mono ? styles.metaValueMono : styles.metaValue}>{row.value}</span>
       {row.copyable && text ? (
         <button
           type="button"
-          onClick={copy}
+          onClick={() => void copy(text)}
           aria-label={`Copy ${name}`}
           title={copied ? "Copied" : `Copy ${name}`}
           className={styles.metaCopyBtn}
@@ -214,7 +198,7 @@ function SecretRevealBody({
   size = "md",
   children,
 }: SecretRevealProps) {
-  const resolvedWidth = width ?? SIZE_PX[size];
+  const resolvedWidth = width ?? DIALOG_PX[size];
   // The one definition of how a dialog opens and closes, shared with every
   // dialog that IS built on ui/dialog. Bespoke chrome, common motion.
   const { panel, scrim } = useDialogMotion();
@@ -224,16 +208,33 @@ function SecretRevealBody({
   const openerRef = React.useRef<HTMLElement | null>(null);
   const titleId = React.useId();
 
-  // Move focus into the dialog on open, restore it to the opener on close.
+  // Move focus into the dialog on open, keep it there while open, and restore
+  // it to the opener on close.
+  //
+  // This dialog usually replaces another one in the same commit — the create
+  // form whose result it reveals. That form returns focus to ITS opener (the
+  // list's Create button) after this effect has run, which would leave the
+  // keyboard behind this modal and leave `openerRef` on the form's submit
+  // button, gone by the time this one closes. So any focus that lands outside
+  // the card while it is open is pulled back in, and the element it landed on
+  // becomes the one focus returns to.
   React.useEffect(() => {
     if (!open) return;
     openerRef.current = document.activeElement as HTMLElement | null;
-    const el = cardRef.current;
-    if (el) {
-      const first = el.querySelector<HTMLElement>(FOCUSABLE);
-      (first ?? el).focus();
-    }
+    const card = cardRef.current;
+    const focusIn = () => {
+      if (!card) return;
+      (card.querySelector<HTMLElement>(FOCUSABLE) ?? card).focus();
+    };
+    focusIn();
+    const onFocusIn = (e: FocusEvent) => {
+      if (!card || !(e.target instanceof HTMLElement) || card.contains(e.target)) return;
+      openerRef.current = e.target;
+      focusIn();
+    };
+    document.addEventListener("focusin", onFocusIn);
     return () => {
+      document.removeEventListener("focusin", onFocusIn);
       openerRef.current?.focus?.();
     };
   }, [open]);
@@ -248,16 +249,15 @@ function SecretRevealBody({
   // than when the animation finishes.
 
   // The safety interlock: nothing dismisses this dialog until `acked` is true.
-  const dismissable = acked;
   const dismiss = () => {
-    if (dismissable) onClose?.();
+    if (acked) onClose?.();
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      if (dismissable) dismiss();
-      return; // swallow Esc while locked
+      dismiss(); // a no-op while locked
+      return;
     }
     if (e.key !== "Tab") return;
     const card = cardRef.current;
@@ -284,7 +284,6 @@ function SecretRevealBody({
     else onClose?.();
   };
 
-  const warnText = warning ?? DEFAULT_WARNING;
   const ackText = acknowledgeLabel ?? DEFAULT_ACK;
 
   const surfaces = (
@@ -298,7 +297,7 @@ function SecretRevealBody({
     >
       <motion.div
         onClick={dismiss}
-        className={dismissable ? `${styles.backdrop} ${styles.backdropOpen}` : styles.backdrop}
+        className={acked ? `${styles.backdrop} ${styles.backdropOpen}` : styles.backdrop}
         initial={scrim.initial}
         animate={scrim.animate}
         exit={scrim.exit}
@@ -318,22 +317,20 @@ function SecretRevealBody({
         animate={panel.animate}
         exit={panel.exit}
       >
-        {/* Header — title + (once acknowledged) a close X */}
         <div className={styles.header}>
           <h2 id={titleId} className={styles.title}>
             {icon ? <span className={styles.titleIcon}>{icon}</span> : null}
             {title}
           </h2>
-          {dismissable ? (
+          {acked ? (
             <button type="button" aria-label="Close" onClick={dismiss} className={styles.close}>
               <Glyph name="close" size={20} strokeWidth={1.8} />
             </button>
           ) : null}
         </div>
 
-        {/* Body */}
         <div className={styles.body}>
-          {meta && meta.length ? (
+          {meta?.length ? (
             <div className={styles.meta}>
               {meta.map((m, i) => (
                 <div key={i} className={styles.metaRow}>
@@ -369,7 +366,7 @@ function SecretRevealBody({
             <span className={styles.warnIcon}>
               <KpGlyph d={KP_PATH.alert} size={17} sw={1.8} />
             </span>
-            <p className={styles.warnText}>{warnText}</p>
+            <p className={styles.warnText}>{warning ?? DEFAULT_WARNING}</p>
           </div>
 
           {/* The acknowledgement gate — Checkbox's own Info-blue fill */}
@@ -390,22 +387,20 @@ function SecretRevealBody({
         <div className={styles.footerStack}>
           {held.region}
           <div className={styles.footer}>
-          <Button
-            variant="primary"
-            disabled={!acked}
-            title={acked ? undefined : HELD_REASON}
-            aria-describedby={held.describedBy}
-            onClick={handleDone}
-          >
-            {doneLabel}
-          </Button>
+            <Button
+              variant="primary"
+              disabled={!acked}
+              title={acked ? undefined : HELD_REASON}
+              aria-describedby={held.describedBy}
+              onClick={handleDone}
+            >
+              {doneLabel}
+            </Button>
           </div>
         </div>
       </motion.div>
     </div>
   );
 
-  return (
-    <AnimatePresence>{open ? surfaces : null}</AnimatePresence>
-  );
+  return <AnimatePresence>{open ? surfaces : null}</AnimatePresence>;
 }

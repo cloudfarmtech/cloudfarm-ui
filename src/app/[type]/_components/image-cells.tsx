@@ -42,7 +42,7 @@ export function ImageNameCell({ row }: { row: ImageRow }) {
 
 export function ImageStatusCell({ row }: { row: ImageRow }) {
   const chip = (
-    <StatusIndicator kind={imageStatusKind(row.status)} label={imageStatusLabel(row.status)} size="sm" />
+    <StatusIndicator kind={imageStatusKind(row.status)} label={imageStatusLabel(row.status)} />
   );
   if (row.status === "killed" && row.failReason) {
     return (

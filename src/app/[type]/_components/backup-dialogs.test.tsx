@@ -84,7 +84,7 @@ function createBtn() {
 }
 function pickSource(name: string) {
   const input = screen.getByPlaceholderText("Search volumes by name…");
-  fireEvent.focus(input);
+  fireEvent.click(input);
   const listbox = screen.getByRole("listbox");
   fireEvent.click(within(listbox).getByText(name));
 }
@@ -169,7 +169,7 @@ function restoreBtnExisting() {
 }
 function pickTarget(name: string) {
   const input = screen.getByPlaceholderText("Search volumes…");
-  fireEvent.focus(input);
+  fireEvent.click(input);
   const listbox = screen.getByRole("listbox");
   fireEvent.click(within(listbox).getByText(name));
 }
@@ -209,7 +209,7 @@ describe("RestoreBackupDialog — existing-candidate filter (available AND size 
     );
     chooseExistingMode();
     const input = screen.getByPlaceholderText("Search volumes…");
-    fireEvent.focus(input);
+    fireEvent.click(input);
     const listbox = screen.getByRole("listbox");
     // Included: the == floor boundary and the larger available volume.
     expect(within(listbox).getByText("exact-vol")).toBeInTheDocument();

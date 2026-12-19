@@ -20,10 +20,8 @@
  * of the shared canonical fields (Status/Description/Tags/Created/AZ) apply here,
  * so the standard slot order imposes nothing.
  *
- * Profile is a bordered card with row dividers and a wider (160px) label column —
- * an intentional divergence from the standard patterns/FieldRow look (140px, no
- * card), so the rows are inlined here with the panel's own module classes rather
- * than reaching into FieldRow's grid.
+ * Profile is a bordered card with row dividers and a wider (160px) label column,
+ * so the rows are drawn here with the panel's own module classes.
  */
 
 import type { ReactNode } from "react";

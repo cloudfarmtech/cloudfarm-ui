@@ -58,16 +58,14 @@ describe("Rebuild image default", () => {
     );
   });
 
-  // Only the dialog's OWN opening auto-focus is swallowed (see
-  // `DialogShell.handleOpenAutoFocus`'s `cfDialogAutofocus` marker); a real
-  // focus from the operator — Tab, or refocusing after the panel closes —
-  // must still open the list. Without this alongside the mount test above, a
-  // future edit could "simplify" the fix to `openOnFocus={false}` and still
-  // pass.
-  it("still opens the image list when the operator focuses the field", () => {
+  // Focus alone never opens a Combobox — not the dialog's opening auto-focus,
+  // not a Tab. The operator opens the list by clicking, typing or ArrowDown.
+  it("keeps the image list closed on focus and opens it on a click", () => {
     const view = renderRebuild();
     const field = view.getByRole("combobox", { name: /Rebuild from image/i });
     fireEvent.focus(field);
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(field);
     expect(field).toHaveAttribute("aria-expanded", "true");
   });
 });

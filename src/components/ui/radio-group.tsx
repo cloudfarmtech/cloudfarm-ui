@@ -62,10 +62,11 @@ export function RadioGroup({
         {options.map((opt) => {
           const checked = value === opt.value;
           const isDisabled = disabled || opt.disabled;
+          const id = `${groupName}-${opt.value}`;
           return (
             <label
               key={opt.value}
-              htmlFor={`${groupName}-${opt.value}`}
+              htmlFor={id}
               className={cn(
                 "inline-flex gap-[var(--space-2)]",
                 opt.hint ? "items-start" : "items-center",
@@ -83,7 +84,7 @@ export function RadioGroup({
                 )}
               >
                 <input
-                  id={`${groupName}-${opt.value}`}
+                  id={id}
                   name={groupName}
                   type="radio"
                   value={opt.value}
@@ -102,9 +103,9 @@ export function RadioGroup({
                     "peer-focus-visible:border-[var(--color-ring)] peer-focus-visible:ring-[3px] peer-focus-visible:ring-[var(--color-focus-ring)]",
                   )}
                 >
-                  {checked ? (
+                  {checked && (
                     <span className="size-[7px] rounded-[var(--radius-full)] bg-[var(--color-on-primary)]" />
-                  ) : null}
+                  )}
                 </span>
               </span>
               <span className="flex flex-col gap-px">

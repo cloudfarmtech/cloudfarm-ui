@@ -423,6 +423,7 @@ export function FloatingIpsDetailScreen({
       label="port forwardings"
       onRetry={portForwardings.refetch}
       columns={pfColumns}
+      actionCount={2}
     >
       <SubResourceTable
         tableId="floating-ips:port-forwardings"
@@ -661,7 +662,7 @@ export function FloatingIpsDetailScreen({
         title={view.ip}
         id={view.id}
         idNoun="floating IP"
-        statusSlot={<FipStatusCell status={view.status} size="md" />}
+        statusSlot={<FipStatusCell status={view.status} />}
         actions={actionBar}
       />
 

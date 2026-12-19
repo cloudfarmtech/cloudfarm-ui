@@ -61,9 +61,7 @@ export interface DatePickerProps {
  *  the file header describes for the emitted value). */
 function parseLocalDate(dateStr: string): Date | undefined {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
-  if (!m) return undefined;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number.isNaN(d.getTime()) ? undefined : d;
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
 }
 
 /** A `Date` → its own LOCAL "YYYY-MM-DD", by reading `getFullYear`/`getMonth`/
@@ -99,7 +97,8 @@ const MIN_LEAD_MS = 60_000;
  * touched anything — a rejection for doing nothing wrong.
  *
  * So today defaults to the NEXT WHOLE HOUR from `now` instead (09:12 →
- * 10:00). If that would roll past midnight, clamp to `23:59` of TODAY rather
+ * 10:00), or the one after it when the next sits inside the one-minute floor
+ * (09:59:30 → 11:00). If that would roll past midnight, clamp to `23:59` of TODAY rather
  * than silently landing on tomorrow — a "tomorrow" default would contradict
  * the operator's own click on today's cell. And if even `23:59` sits inside
  * the one-minute floor (there are, literally, no valid minutes left today),
@@ -113,21 +112,21 @@ const MIN_LEAD_MS = 60_000;
  * tests, never the real one.
  */
 export function defaultPickTime(pickedDate: Date, now: Date = new Date()): string {
-  const isToday =
-    pickedDate.getFullYear() === now.getFullYear() &&
-    pickedDate.getMonth() === now.getMonth() &&
-    pickedDate.getDate() === now.getDate();
-  if (!isToday) return "00:00";
+  if (toLocalDateString(pickedDate) !== toLocalDateString(now)) return "00:00";
 
-  let hour = now.getHours() + 1;
-  let minute = 0;
-  if (hour > 23) {
-    hour = 23;
-    minute = 59;
-  }
-  const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute);
-  if (candidate.getTime() - now.getTime() < MIN_LEAD_MS) return "00:00";
-  return `${pad2(hour)}:${pad2(minute)}`;
+  // A whole hour `ahead` hours on, clamped to 23:59 of today.
+  const hourFromNow = (ahead: number) => {
+    const hour = now.getHours() + ahead;
+    return hour > 23
+      ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59)
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0);
+  };
+  const tooSoon = (d: Date) => d.getTime() - now.getTime() < MIN_LEAD_MS;
+
+  let candidate = hourFromNow(1);
+  if (tooSoon(candidate)) candidate = hourFromNow(2);
+  if (tooSoon(candidate)) return "00:00";
+  return `${pad2(candidate.getHours())}:${pad2(candidate.getMinutes())}`;
 }
 
 /** "01 Mar 2027, 09:00" — the trigger's display text, built from the LOCAL
@@ -156,8 +155,7 @@ export function DatePicker({
   const timeId = React.useId();
   const valueDescId = React.useId();
 
-  const raw = value.trim();
-  const [datePart = "", timePart = ""] = raw ? raw.split("T") : [];
+  const [datePart = "", timePart = ""] = value.trim().split("T");
   const selectedDate = parseLocalDate(datePart);
 
   const set = (nextDate: string, nextTime: string) => onChange(compose(nextDate, nextTime));
@@ -196,7 +194,7 @@ export function DatePicker({
   // computation) and needs no id convention baked in from either consumer
   // (`FormDialog`'s field id vs. settings' bare `FormField`).
   const valueDescription = selectedDate ? displayText : "No date set.";
-  const describedByIds = [describedBy, valueDescId].filter(Boolean).join(" ") || undefined;
+  const describedByIds = describedBy ? `${describedBy} ${valueDescId}` : valueDescId;
 
   return (
     <div className="cf-field-shell relative w-full">

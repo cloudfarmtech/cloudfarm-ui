@@ -55,21 +55,21 @@ export function ProgressRail({
   meta,
   height = 5,
   className,
-  style,
+  "aria-label": ariaLabel,
   ...props
 }: ProgressRailProps) {
+  const labelId = React.useId();
   const percent = value == null ? null : Math.max(0, Math.min(100, value));
 
   return (
     <div
       className={cn("flex w-full min-w-0 flex-col gap-[5px]", className)}
-      style={style}
       {...props}
     >
       {label || meta ? (
         <div className="flex min-w-0 items-baseline gap-2.5">
           {label ? (
-            <span className="min-w-0 flex-1 truncate font-[family-name:var(--font-body)] text-[length:var(--fs-cell-meta)] text-[var(--text-muted)]">
+            <span id={labelId} className="min-w-0 flex-1 truncate font-[family-name:var(--font-body)] text-[length:var(--fs-cell-meta)] text-[var(--text-muted)]">
               {label}
             </span>
           ) : (
@@ -87,6 +87,8 @@ export function ProgressRail({
 
       <div
         role="progressbar"
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabel || !label ? undefined : labelId}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent == null ? undefined : Math.round(percent)}

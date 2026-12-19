@@ -593,6 +593,8 @@ const NOTHING_DELETABLE_REASON: Record<string, string> = {
   routers: "All selected routers still have interfaces or floating IPs. Clear those first.",
   "security-groups": "All selected groups are still attached to a port. Detach them first.",
   images: "All selected images are protected. Unprotect them first.",
+  "instance-snapshots":
+    "All selected instance snapshots are protected or busy. Unprotect them, or wait for them to finish.",
 };
 export function nothingDeletableReason(type: string): string {
   return NOTHING_DELETABLE_REASON[type] ?? "None of the selected items can be deleted right now.";
@@ -732,6 +734,14 @@ export function lowerKeepingAcronyms(label: string): string {
     .split(" ")
     .map((w) => (ACRONYM_FORMS.has(w) ? w : w.toLowerCase()))
     .join(" ");
+}
+
+/**
+ * A resource type as a sentence-case noun, acronyms intact: "Key pair",
+ * "Floating IP". The header eyebrow beside a resource's own name.
+ */
+export function sentenceTypeLabel(type: string): string {
+  return capitalizeBase(lowerKeepingAcronyms(typeLabel(type)));
 }
 
 /**

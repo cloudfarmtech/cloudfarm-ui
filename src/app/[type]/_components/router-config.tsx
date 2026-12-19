@@ -50,7 +50,7 @@ export function routerStatusLabel(status: string): string {
 
 export function RouterStatusCell({ status }: { status: string }) {
   const present = ROUTER_STATUS[status] ?? { kind: "neutral" as const, label: status };
-  return <StatusIndicator kind={present.kind} label={present.label} size="sm" />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
 /* ---------------------------------- types --------------------------------- */

@@ -48,13 +48,7 @@ const iconButtonVariants = cva(
     compoundVariants: [
       {
         tone: "danger",
-        variant: "ghost",
-        class:
-          "text-[var(--color-danger-icon)] hover:enabled:bg-[var(--color-danger-tint)] hover:enabled:text-[var(--color-danger-strong)] active:enabled:bg-[var(--color-danger-tint)] active:enabled:text-[var(--color-danger-strong)]",
-      },
-      {
-        tone: "danger",
-        variant: "outline",
+        variant: ["ghost", "outline"],
         class:
           "text-[var(--color-danger-icon)] hover:enabled:bg-[var(--color-danger-tint)] hover:enabled:text-[var(--color-danger-strong)] active:enabled:bg-[var(--color-danger-tint)] active:enabled:text-[var(--color-danger-strong)]",
       },

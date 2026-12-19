@@ -49,19 +49,16 @@ export function fipStatusLabel(status: string): string {
 }
 
 /** Status dot + label through the FIP bucket map (DOWN reads neutral, not error
- *  — it is the ordinary state of an unattached address). `size` defaults to the
- *  list's "sm"; the detail header passes "md", the step every detail-header
- *  status chip renders at. Shared so the list column and the detail header
+ *  — it is the ordinary state of an unattached address). Shared so the list
+ *  column and the detail header
  *  cannot drift into two status maps. */
 export function FipStatusCell({
   status,
-  size = "sm",
 }: {
   status: string;
-  size?: "sm" | "md";
 }) {
   const present = FIP_STATUS[status] ?? { kind: "neutral" as const, label: status };
-  return <StatusIndicator kind={present.kind} label={present.label} size={size} />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
 /* ---------------------------------- types --------------------------------- */

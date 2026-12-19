@@ -48,11 +48,6 @@ export function protocolLabel(protocol: string | null | undefined): string {
   return protocol ? protocol.toUpperCase() : "Any";
 }
 
-/** True for an ICMP-family protocol (its two range fields are type / code). */
-function isIcmp(protocol: string | null | undefined): boolean {
-  return protocol === "icmp" || protocol === "icmpv6";
-}
-
 /**
  * Humanise a rule's port range — "80" / "1–65535" / "Any", or "Type T / Code C"
  * for ICMP (the two fields carry type + code, never ports). Pure.
@@ -60,7 +55,7 @@ function isIcmp(protocol: string | null | undefined): boolean {
 export function portsLabel(
   rule: Pick<neutron.SecurityGroupRule, "protocol" | "port_range_min" | "port_range_max">,
 ): string {
-  if (isIcmp(rule.protocol)) {
+  if (neutron.isIcmpProtocol(rule.protocol)) {
     const t = rule.port_range_min == null ? "Any" : String(rule.port_range_min);
     const c = rule.port_range_max == null ? "Any" : String(rule.port_range_max);
     return `Type ${t} / Code ${c}`;

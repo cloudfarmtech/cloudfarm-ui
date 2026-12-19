@@ -148,7 +148,7 @@ describe("CreateServerGroupDialog — name and max-per-host rules", () => {
 
     for (const bad of ["0", "-1", "1.5"]) {
       fireEvent.change(max, { target: { value: bad } });
-      expect(describedMessage(max)).toMatch(/whole number|at least 1/i);
+      expect(describedMessage(max)).toMatch(/integer|at least 1/i);
       expect(submitButton("Create").disabled).toBe(true);
     }
 
@@ -180,7 +180,7 @@ describe("CreateServerGroupDialog — name and max-per-host rules", () => {
     // The string survives into state.
     expect((max as HTMLInputElement).value).toBe("abc");
     expect(max.getAttribute("aria-invalid")).toBe("true");
-    expect(describedMessage(max)).toMatch(/Max instances per host must be a whole number/i);
+    expect(describedMessage(max)).toMatch(/Max instances per host must be an integer/i);
 
     const create = submitButton("Create");
     expect(create.disabled).toBe(true);

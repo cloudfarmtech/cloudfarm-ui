@@ -63,6 +63,16 @@ export interface FilterBarProps {
   style?: React.CSSProperties;
 }
 
+const FW_MEDIUM = "var(--fw-medium)" as React.CSSProperties["fontWeight"];
+const FW_SEMIBOLD = "var(--fw-semibold)" as React.CSSProperties["fontWeight"];
+
+const noteStyle: React.CSSProperties = {
+  fontFamily: "var(--font-body)",
+  fontSize: "var(--fs-cell-meta)",
+  lineHeight: 1.45,
+  color: "var(--text-muted)",
+};
+
 interface PanelRow {
   kind: "field" | "value";
   key?: string;
@@ -74,12 +84,12 @@ interface PanelRow {
 
 export function FilterBar({
   fields = [],
-  value = [],
+  value,
   onChange,
   placeholder = "Filter…",
   emptyText = "No matches",
   compact = false,
-  style = {},
+  style,
 }: FilterBarProps) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -102,21 +112,15 @@ export function FilterBar({
   const draftField = fieldOf(draft);
 
   const commit = (next: FilterToken[]) => onChange?.(next);
+  const hasToken = (field: string, v: string) =>
+    tokens.some((t) => t.field === field && String(t.value) === String(v));
   const reset = () => {
     setQuery("");
     setDraft(null);
     setActive(0);
   };
   const addToken = (t: FilterToken) => {
-    if (
-      tokens.some(
-        (x) => x.field === t.field && String(x.value) === String(t.value),
-      )
-    ) {
-      reset();
-      return;
-    }
-    commit(tokens.concat([t]));
+    if (!hasToken(t.field, t.value)) commit(tokens.concat([t]));
     reset();
   };
   const removeAt = (i: number) =>
@@ -149,14 +153,13 @@ export function FilterBar({
       )
         closePanel();
     };
-    const onScroll = () => measure();
     document.addEventListener("mousedown", onDoc);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -181,7 +184,7 @@ export function FilterBar({
               : // A bare count, not "3 values". The column already says what the
                 // field is; the hint's only job is how many choices sit behind
                 // it, and a noun would need a plural that is wrong at one.
-                String((f.options || []).length),
+                String(f.options?.length ?? 0),
       }));
   } else if (draftField.freeText) {
     rows = q
@@ -196,16 +199,10 @@ export function FilterBar({
     rows = (draftField.options || [])
       .filter(
         (o) =>
-          !q ||
-          String(o.label).toLowerCase().indexOf(q) !== -1 ||
-          String(o.value).toLowerCase().indexOf(q) !== -1,
-      )
-      .filter(
-        (o) =>
-          !tokens.some(
-            (t) =>
-              t.field === draftField.key && String(t.value) === String(o.value),
-          ),
+          (!q ||
+            String(o.label).toLowerCase().indexOf(q) !== -1 ||
+            String(o.value).toLowerCase().indexOf(q) !== -1) &&
+          !hasToken(draftField.key, o.value),
       )
       .map((o) => ({ kind: "value", value: o.value, label: o.label }));
   }
@@ -213,16 +210,15 @@ export function FilterBar({
 
   // One note per degraded facet that a committed token actually belongs to —
   // not one per token, or a facet filtered on twice would say it twice.
-  const degradedNotes = fields
-    .filter((f) => f.state === "error" && f.note && tokens.some((t) => t.field === f.key))
-    .map((f) => ({ key: f.key, note: f.note }));
+  const degradedNotes = fields.filter(
+    (f) => f.state === "error" && f.note && tokens.some((t) => t.field === f.key),
+  );
 
   const choose = (row: PanelRow) => {
     if (!row) return;
     if (row.kind === "field") {
+      reset();
       setDraft(row.key ?? null);
-      setQuery("");
-      setActive(0);
       inputRef.current?.focus();
       return;
     }
@@ -257,7 +253,7 @@ export function FilterBar({
     }
   };
 
-  const stroke = "var(--text-muted)";
+  const ariaLabel = draftField ? "Filter value" : "Filter field";
 
   return (
     <div
@@ -289,7 +285,7 @@ export function FilterBar({
         style={{
           display: "inline-flex",
           flexShrink: 0,
-          color: stroke,
+          color: "var(--text-muted)",
           marginLeft: 2,
         }}
       >
@@ -319,18 +315,15 @@ export function FilterBar({
             <span
               style={{
                 color: "var(--text-muted)",
-                fontWeight: "var(--fw-medium)" as React.CSSProperties["fontWeight"],
+                fontWeight: FW_MEDIUM,
               }}
             >
               {t.fieldLabel}:
             </span>
             <span
-              style={{
-                fontWeight:
-                  "var(--fw-semibold)" as React.CSSProperties["fontWeight"],
-              }}
+              style={{ fontWeight: FW_SEMIBOLD }}
             >
-              {t.valueLabel != null ? t.valueLabel : t.value}
+              {t.valueLabel ?? t.value}
             </span>
           </span>
         </Tag>
@@ -350,8 +343,7 @@ export function FilterBar({
         >
           <span
             style={{
-              fontWeight:
-                "var(--fw-semibold)" as React.CSSProperties["fontWeight"],
+              fontWeight: FW_SEMIBOLD,
               color: "var(--text-heading)",
             }}
           >
@@ -372,7 +364,7 @@ export function FilterBar({
         aria-activedescendant={
           open && rows.length > 0 ? optionId(clampActive) : undefined
         }
-        aria-label={draftField ? "Filter value" : "Filter field"}
+        aria-label={ariaLabel}
         value={query}
         placeholder={tokens.length || draftField ? "" : placeholder}
         onFocus={openPanel}
@@ -489,7 +481,7 @@ export function FilterBar({
                 color: "var(--text-muted)",
               }}
             >
-              {draftField && draftField.freeText
+              {draftField?.freeText
                 ? "Start typing to filter " +
                   draftField.label.toLowerCase() +
                   "…"
@@ -499,7 +491,7 @@ export function FilterBar({
             <div
               id={listboxId}
               role="listbox"
-              aria-label={draftField ? "Filter value" : "Filter field"}
+              aria-label={ariaLabel}
             >
             {rows.map((row, i) => {
               const isActive = i === clampActive;
@@ -540,8 +532,7 @@ export function FilterBar({
                   >
                     <span
                       style={{
-                        fontWeight:
-                          "var(--fw-semibold)" as React.CSSProperties["fontWeight"],
+                        fontWeight: FW_SEMIBOLD,
                         fontSize: "var(--fs-cell)",
                         color: "var(--text-heading)",
                         whiteSpace: "nowrap",
@@ -554,8 +545,7 @@ export function FilterBar({
                           <span
                             style={{
                               color: "var(--text-muted)",
-                              fontWeight:
-                                "var(--fw-medium)" as React.CSSProperties["fontWeight"],
+                              fontWeight: FW_MEDIUM,
                             }}
                           >
                             contains{" "}
@@ -617,10 +607,7 @@ export function FilterBar({
                 gap: 8,
                 padding: "9px 12px 11px",
                 borderTop: "1px solid var(--border-subtle)",
-                fontFamily: "var(--font-body)",
-                fontSize: "var(--fs-cell-meta)",
-                lineHeight: 1.45,
-                color: "var(--text-muted)",
+                ...noteStyle,
               }}
             >
               <span style={{ flex: 1, minWidth: 0 }}>{draftField.note}</span>
@@ -653,18 +640,9 @@ export function FilterBar({
       {/* The same sentence repeats under the whole bar while a COMMITTED token
           belongs to a degraded facet: by then the panel is closed, and the
           result on screen is being filtered by a list that may be incomplete. */}
-      {degradedNotes.map(({ key, note }) => (
-        <div
-          key={key}
-          style={{
-            marginTop: 6,
-            fontFamily: "var(--font-body)",
-            fontSize: "var(--fs-cell-meta)",
-            lineHeight: 1.45,
-            color: "var(--text-muted)",
-          }}
-        >
-          {note}
+      {degradedNotes.map((f) => (
+        <div key={f.key} style={{ marginTop: 6, ...noteStyle }}>
+          {f.note}
         </div>
       ))}
     </div>

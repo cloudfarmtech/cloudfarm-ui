@@ -19,6 +19,4 @@
 
 import { Slot as SlotPrimitive } from "radix-ui";
 
-const Slot = SlotPrimitive.Slot;
-
-export { Slot };
+export const Slot = SlotPrimitive.Slot;

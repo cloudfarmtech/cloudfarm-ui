@@ -80,7 +80,6 @@ describe("CreateShell", () => {
 
   it("fires onSubmit when the CTA is clicked and enabled", async () => {
     const { onSubmit } = setup();
-    const { default: userEvent } = await import("@testing-library/user-event");
     await userEvent.setup().click(screen.getByRole("button", { name: "Create volume" }));
     expect(onSubmit).toHaveBeenCalledOnce();
   });

@@ -38,8 +38,7 @@
   composes: name;
   color: var(--text-link);
 }
-/* The rule summary the read already derives ("80, 443 ingress") — what the
-   group actually opens, read without expanding it. */
+/* The group's one-line description beside the name. */
 .desc {
   font-family: var(--font-body);
   font-size: var(--fs-xs);

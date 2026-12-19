@@ -121,11 +121,6 @@ describe("FormField", () => {
     expect(screen.getByTestId("glyph")).toBeInTheDocument();
   });
 
-  it("links label to control via htmlFor through the composed Label", () => {
-    render(<FormField label="Name" htmlFor="n"><input id="n" /></FormField>);
-    expect(screen.getByLabelText("Name")).toBeInTheDocument();
-  });
-
   // The control's aria-invalid must be LINKED to the message below it. These
   // assert FormField itself wires it, so every call site gets it for free
   // instead of having to hand-roll aria-describedby/aria-invalid per field.

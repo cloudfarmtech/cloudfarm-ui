@@ -113,7 +113,7 @@ function toDecimal(value: string): number | undefined {
 export function integerError(value: string, label: string): string | undefined {
   if (!value.trim()) return undefined;
   const n = toDecimal(value);
-  if (n === undefined || !Number.isInteger(n)) return `${label} must be a whole number`;
+  if (n === undefined || !Number.isInteger(n)) return `${label} must be an integer`;
   return undefined;
 }
 
@@ -145,8 +145,8 @@ export function numberRangeError(
   // One message per intent: with `integer` set, a non-numeric string reads the
   // same here as it does from `integerError`, so a field does not change its
   // wording depending on which rule the caller happened to wire.
-  if (n === undefined) return `${label} must be a ${opts.integer ? "whole " : ""}number`;
-  if (opts.integer && !Number.isInteger(n)) return `${label} must be a whole number`;
+  if (n === undefined) return `${label} must be ${opts.integer ? "an integer" : "a number"}`;
+  if (opts.integer && !Number.isInteger(n)) return `${label} must be an integer`;
 
   const { min, max } = opts;
   const belowMin = min !== undefined && n < min;

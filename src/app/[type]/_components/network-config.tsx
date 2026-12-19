@@ -45,7 +45,7 @@ export function networkStatusLabel(status: string): string {
 
 export function NetworkStatusCell({ status }: { status: string }) {
   const present = NETWORK_STATUS[status] ?? { kind: "neutral" as const, label: status };
-  return <StatusIndicator kind={present.kind} label={present.label} size="sm" />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
 /* ---------------------------------- types --------------------------------- */

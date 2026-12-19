@@ -28,6 +28,7 @@ import { ConfirmDialog, type ConfirmSkipped } from "@/components/patterns/Confir
 import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
 import { IGlyph, IMG_PATH, FlGlyph, FL_PATH } from "@/components/icons";
 import { VERBS } from "@/lib/notifications";
+import { nothingDeletableReason } from "@/lib/notifications/copy";
 import { maxLengthError } from "@/lib/validation/field-rules";
 import {
   type InstanceSnapshotRow,
@@ -204,7 +205,7 @@ export function useInstanceSnapshotsListController(
         <ReasonTooltip
           reason={
             disabled
-              ? "None of the selected snapshots can be deleted right now"
+              ? nothingDeletableReason("instance-snapshots")
               : `Delete ${deletable.length}`
           }
         >

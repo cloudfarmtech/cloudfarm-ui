@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * SecurityGroupRuleTable — the Direction · Protocol · Port Range · Remote table
- * that expands under a `SecurityGroupDisclosure` row.
+ * SecurityGroupRuleTable — the Direction · Ether Type · Protocol · Port Range ·
+ * Remote · Description table that expands under a `SecurityGroupDisclosure` row.
  *
  * Shared by Port detail and Load Balancers detail (over the VIP port's
  * `vip_sg_ids`). `SecurityGroupDisclosure`'s own header explains why the body is
@@ -28,6 +28,8 @@ import {
 
 import styles from "./SecurityGroupRuleTable.module.css";
 
+const ANY = <span className={styles.ruleMuted}>Any</span>;
+
 function RemoteCell({ rule }: { rule: SecurityGroupRule }) {
   const rem = rule.remote;
   if (rem.kind === "cidr") return <span title={rem.cidr} className={styles.ruleMono}>{rem.cidr}</span>;
@@ -39,7 +41,7 @@ function RemoteCell({ rule }: { rule: SecurityGroupRule }) {
       />
     );
   }
-  return <span className={styles.ruleMuted}>Any</span>;
+  return ANY;
 }
 
 /** The canonical rule columns. Exported so a caller can hand them to
@@ -55,11 +57,14 @@ export const SECURITY_GROUP_RULE_COLUMNS: SubColumn<SecurityGroupRule>[] = [
     key: "direction",
     header: "Direction",
     preset: "text",
-    cell: (r) => (
-      <span className={cn(styles.ruleDir, r.direction === "ingress" ? styles.ruleDirIngress : styles.ruleDirEgress)}>
-        {r.direction === "ingress" ? "Ingress" : "Egress"}
-      </span>
-    ),
+    cell: (r) => {
+      const ingress = r.direction === "ingress";
+      return (
+        <span className={cn(styles.ruleDir, ingress ? styles.ruleDirIngress : styles.ruleDirEgress)}>
+          {ingress ? "Ingress" : "Egress"}
+        </span>
+      );
+    },
   },
   {
     key: "ether",
@@ -72,7 +77,7 @@ export const SECURITY_GROUP_RULE_COLUMNS: SubColumn<SecurityGroupRule>[] = [
     header: "Protocol",
     preset: "text",
     cell: (r) =>
-      r.protocol ? <span className={styles.ruleMonoUpper}>{r.protocol}</span> : <span className={styles.ruleMuted}>Any</span>,
+      r.protocol ? <span className={styles.ruleMonoUpper}>{r.protocol}</span> : ANY,
   },
   {
     key: "portrange",
@@ -80,7 +85,7 @@ export const SECURITY_GROUP_RULE_COLUMNS: SubColumn<SecurityGroupRule>[] = [
     preset: "text",
     cell: (r) => {
       const label = portRangeLabel(r);
-      return label === "Any" ? <span className={styles.ruleMuted}>Any</span> : <span className={styles.ruleMono}>{label}</span>;
+      return label === "Any" ? ANY : <span className={styles.ruleMono}>{label}</span>;
     },
   },
   { key: "remote", header: "Remote", preset: "text", isPrimary: true, cell: (r) => <RemoteCell rule={r} /> },
@@ -103,11 +108,11 @@ export const SECURITY_GROUP_RULE_COLUMNS: SubColumn<SecurityGroupRule>[] = [
 
 export function SecurityGroupRuleTable({
   rules,
-  /** Table identity for the column-width contract — per owning surface, so two
-   *  screens never share a resize state. */
   tableId,
 }: {
   rules: SecurityGroupRule[];
+  /** Table identity for the column-width contract — per owning surface, so two
+   *  screens never share a resize state. */
   tableId: string;
 }) {
   return (

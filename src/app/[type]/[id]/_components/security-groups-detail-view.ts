@@ -4,6 +4,7 @@
 // it.
 
 import type { PageState } from "@/lib/async-state";
+import { isIcmpProtocol } from "@/lib/openstack/neutron";
 export type { PageState };
 
 /** The resolved Remote of a rule: a CIDR, a peer security-group, or unrestricted. */
@@ -107,8 +108,7 @@ export const MOCK_ASSOCIATED_PORTS: AssociatedPort[] = [
  *  (the two fields carry type + code, never ports); `min–max` / single / `Any`
  *  for the rest. Pure and exported for tests. */
 export function portRangeLabel(rule: Pick<SecurityGroupRule, "protocol" | "portMin" | "portMax">): string {
-  const icmp = rule.protocol === "icmp" || rule.protocol === "icmpv6";
-  if (icmp) {
+  if (isIcmpProtocol(rule.protocol)) {
     const t = rule.portMin == null ? "Any" : String(rule.portMin);
     const c = rule.portMax == null ? "Any" : String(rule.portMax);
     return `Type ${t} / Code ${c}`;

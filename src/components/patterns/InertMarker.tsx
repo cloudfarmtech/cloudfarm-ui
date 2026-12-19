@@ -1,5 +1,3 @@
-import * as React from "react";
-
 import { Glyph } from "@/components/icons";
 
 import { ReasonTooltip } from "./reason-tooltip";

@@ -79,62 +79,64 @@ export function Breadcrumb({
 }: BreadcrumbProps) {
   // Collapse the middle, never the root and never the tail.
   let shown: Array<BreadcrumbItem | { ellipsis: true }> = items;
-  let hidden: BreadcrumbItem[] = [];
+  let ellipsisTitle: string | undefined;
   if (items.length > maxItems && maxItems >= 3) {
-    hidden = items.slice(1, items.length - 2);
-    shown = [items[0], { ellipsis: true }, ...items.slice(items.length - 2)];
+    ellipsisTitle = items
+      .slice(1, -2)
+      .map((x) => String(x.label))
+      .join(" / ");
+    shown = [items[0], { ellipsis: true }, ...items.slice(-2)];
+  }
+
+  function renderCrumb(item: BreadcrumbItem, isLast: boolean) {
+    if (isLast) {
+      return (
+        <span
+          aria-current="page"
+          title={titleOf(item.label)}
+          className={styles.current}
+        >
+          {item.label}
+        </span>
+      );
+    }
+    if (!item.href && !item.onClick) {
+      return <span className={styles.crumb}>{item.label}</span>;
+    }
+    return (
+      <a
+        href={item.href ?? "#"}
+        onClick={(e) => {
+          // With no href the anchor is a button in disguise, so the
+          // navigation must be suppressed.
+          if (!item.href) e.preventDefault();
+          item.onClick?.(e);
+        }}
+        title={titleOf(item.label, item.title)}
+        className={styles.crumb}
+      >
+        {item.label}
+      </a>
+    );
   }
 
   return (
     <nav aria-label={ariaLabel} className={cn(styles.nav, className)}>
-      {shown.map((item, i) => {
-        const isLast = i === shown.length - 1;
-        const key =
-          "ellipsis" in item ? "ellipsis" : (item.key ?? `${String(item.label)}-${i}`);
-
-        return (
-          <React.Fragment key={key}>
-            {i > 0 ? <ChevronSep /> : null}
-            {"ellipsis" in item ? (
-              <span
-                aria-hidden="true"
-                title={hidden.map((x) => String(x.label)).join(" / ")}
-                className={styles.ellipsis}
-              >
-                …
-              </span>
-            ) : isLast ? (
-              <span
-                aria-current="page"
-                title={titleOf(item.label)}
-                className={styles.current}
-              >
-                {item.label}
-              </span>
-            ) : item.href || item.onClick ? (
-              <a
-                href={item.href ?? "#"}
-                onClick={
-                  item.onClick
-                    ? (e) => {
-                        // With no href the anchor is a button in disguise, so
-                        // the navigation must be suppressed.
-                        if (!item.href) e.preventDefault();
-                        item.onClick?.(e);
-                      }
-                    : undefined
-                }
-                title={titleOf(item.label, item.title)}
-                className={styles.crumb}
-              >
-                {item.label}
-              </a>
-            ) : (
-              <span className={styles.crumb}>{item.label}</span>
-            )}
+      {shown.map((item, i) =>
+        "ellipsis" in item ? (
+          <React.Fragment key="ellipsis">
+            <ChevronSep />
+            <span aria-hidden="true" title={ellipsisTitle} className={styles.ellipsis}>
+              …
+            </span>
           </React.Fragment>
-        );
-      })}
+        ) : (
+          <React.Fragment key={item.key ?? `${String(item.label)}-${i}`}>
+            {i > 0 && <ChevronSep />}
+            {renderCrumb(item, i === shown.length - 1)}
+          </React.Fragment>
+        ),
+      )}
       {trailing ? <span className={styles.trailing}>{trailing}</span> : null}
     </nav>
   );

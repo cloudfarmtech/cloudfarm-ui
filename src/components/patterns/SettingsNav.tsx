@@ -57,6 +57,9 @@ export interface SettingsNavProps {
   style?: React.CSSProperties;
 }
 
+const tabId = (id: string) => `settingsnav-tab-${id}`;
+const panelId = (id: string) => `settingsnav-panel-${id}`;
+
 export function SettingsNav({
   items = [],
   value,
@@ -73,15 +76,11 @@ export function SettingsNav({
 }: SettingsNavProps) {
   const controlled = value !== undefined;
   const first = items[0]?.id;
-  const [internal, setInternal] = React.useState<string | undefined>(
-    defaultValue != null ? defaultValue : first,
-  );
+  const [internal, setInternal] = React.useState(defaultValue ?? first);
   const active = controlled ? value : internal;
 
   const rootRef = React.useRef<HTMLDivElement>(null);
   const btnRefs = React.useRef<Record<string, HTMLElement | null>>({});
-  const kbdRef = React.useRef(false);
-  const [focusId, setFocusId] = React.useState<string | null>(null);
   const [vertical, setVertical] = React.useState(true);
 
   // Measure own width → orientation. Works in any container (no media queries).
@@ -95,29 +94,6 @@ export function SettingsNav({
     ro.observe(el);
     return () => ro.disconnect();
   }, [collapseBelow]);
-
-  // Keyboard-vs-pointer tracking → focus ring only on keyboard focus.
-  React.useEffect(() => {
-    const dn = (e: KeyboardEvent) => {
-      if (
-        e.key === "Tab" ||
-        e.key === "Home" ||
-        e.key === "End" ||
-        (e.key && e.key.indexOf("Arrow") === 0)
-      ) {
-        kbdRef.current = true;
-      }
-    };
-    const md = () => {
-      kbdRef.current = false;
-    };
-    document.addEventListener("keydown", dn, true);
-    document.addEventListener("mousedown", md, true);
-    return () => {
-      document.removeEventListener("keydown", dn, true);
-      document.removeEventListener("mousedown", md, true);
-    };
-  }, []);
 
   const select = (id: string) => {
     if (!controlled) setInternal(id);
@@ -136,15 +112,11 @@ export function SettingsNav({
     if (next == null) return;
     e.preventDefault();
     const item = items[next];
-    kbdRef.current = true;
     select(item.id);
     btnRefs.current[item.id]?.focus();
   };
 
-  const panel =
-    children != null
-      ? children
-      : items.find((it) => it.id === active)?.panel;
+  const panel = children ?? items.find((it) => it.id === active)?.panel;
 
   const orientation = vertical ? "vertical" : "horizontal";
 
@@ -152,7 +124,7 @@ export function SettingsNav({
     <div
       role="tablist"
       aria-label={ariaLabelAttr ?? ariaLabel}
-      aria-orientation={vertical ? "vertical" : "horizontal"}
+      aria-orientation={orientation}
       className={styles.rail}
       data-orientation={orientation}
     >
@@ -161,7 +133,6 @@ export function SettingsNav({
       ) : null}
       {items.map((it, idx) => {
         const isActive = it.id === active;
-        const isFocus = focusId === it.id;
         const content = (
           <>
             <span aria-hidden="true" className={styles.accent} />
@@ -177,19 +148,14 @@ export function SettingsNav({
             btnRefs.current[it.id] = el;
           },
           role: "tab" as const,
-          id: `settingsnav-tab-${it.id}`,
+          id: tabId(it.id),
           "aria-selected": isActive,
-          "aria-controls": `settingsnav-panel-${it.id}`,
+          "aria-controls": panelId(it.id),
           tabIndex: isActive ? 0 : -1,
           className: styles.tab,
           "data-active": isActive ? "" : undefined,
-          "data-focus": isFocus ? "" : undefined,
           "data-orientation": orientation,
           onKeyDown: (e: React.KeyboardEvent) => onKeyDown(e, idx),
-          onFocus: () => {
-            if (kbdRef.current) setFocusId(it.id);
-          },
-          onBlur: () => setFocusId(null),
         };
 
         if (getHref) {
@@ -197,7 +163,6 @@ export function SettingsNav({
             <a
               key={it.id}
               {...shared}
-              ref={shared.ref as React.Ref<HTMLAnchorElement>}
               href={getHref(it.id)}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
@@ -213,7 +178,6 @@ export function SettingsNav({
           <button
             key={it.id}
             {...shared}
-            ref={shared.ref as React.Ref<HTMLButtonElement>}
             type="button"
             onClick={() => select(it.id)}
           >
@@ -234,8 +198,8 @@ export function SettingsNav({
       {vertical ? <div className={styles.railSticky}>{rail}</div> : rail}
       <div
         role="tabpanel"
-        id={active != null ? `settingsnav-panel-${active}` : undefined}
-        aria-labelledby={active != null ? `settingsnav-tab-${active}` : undefined}
+        id={active != null ? panelId(active) : undefined}
+        aria-labelledby={active != null ? tabId(active) : undefined}
         tabIndex={0}
         className={styles.panel}
       >

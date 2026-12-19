@@ -72,8 +72,8 @@
 }
 
 /* ---- View dialog: read-only KV ------------------------------------------- */
-/* Label/value layout + mono value spans live in the shared FieldRow pattern
- * (src/components/patterns/FieldRow); the banded body is owned by ViewDialog. Only
+/* Label/value layout, mono value spans and the banded body are owned by
+ * ViewDialog (src/components/patterns/ViewDialog). Only
  * flavor-bespoke value treatments are below — every one of them at the dialog
  * value sizes (--fs-value / --fs-value-mono, the sizes ValueCell renders), never
  * the denser list-cell size, so a flavor field reads exactly like a key-pair

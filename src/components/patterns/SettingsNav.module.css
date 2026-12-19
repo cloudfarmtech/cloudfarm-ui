@@ -94,9 +94,9 @@
   font-weight: var(--fw-semibold);
 }
 
-/* Keyboard focus ring — Info-blue, applied via JS-tracked data-focus (never a
- * bare :focus so pointer focus stays ringless). */
-.tab[data-focus] {
+/* Keyboard focus ring — Info-blue, on :focus-visible (never a bare :focus, so
+ * pointer focus stays ringless). */
+.tab:focus-visible {
   box-shadow:
     0 0 0 2px var(--color-surface),
     0 0 0 4px var(--color-focus-ring);

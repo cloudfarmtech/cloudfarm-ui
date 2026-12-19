@@ -124,7 +124,7 @@ describe("integerError", () => {
   it("fires on a fractional value that would otherwise be silently rounded", () => {
     // Size = 1.5 would produce a 1 GiB volume; Worker count = 1.5 would produce
     // node_count: 1.
-    expect(integerError("1.5", "Size")).toBe("Size must be a whole number");
+    expect(integerError("1.5", "Size")).toBe("Size must be an integer");
   });
 
   // Documented decision: the rule is about the VALUE, not the notation.
@@ -136,13 +136,13 @@ describe("integerError", () => {
   });
 
   it.each(["abc", "1.5.2", "one", "--1", "1 2"])("rejects the non-numeric %j", (v) => {
-    expect(integerError(v, "Size")).toBe("Size must be a whole number");
+    expect(integerError(v, "Size")).toBe("Size must be an integer");
   });
   it("rejects hex and exponent notation rather than coercing them", () => {
     // Number("0x10") is 16 and Number("1e3") is 1000 — both would pass a naive
     // Number.isInteger check and send a value the user never typed.
-    expect(integerError("0x10", "Size")).toBe("Size must be a whole number");
-    expect(integerError("1e3", "Size")).toBe("Size must be a whole number");
+    expect(integerError("0x10", "Size")).toBe("Size must be an integer");
+    expect(integerError("1e3", "Size")).toBe("Size must be an integer");
   });
   it("does not report emptiness or whitespace", () => {
     expect(integerError("", "Size")).toBeUndefined();
@@ -196,13 +196,13 @@ describe("numberRangeError", () => {
       integerError("abc", "Count"),
     );
     expect(numberRangeError("abc", { min: 1, integer: true }, "Count")).toBe(
-      "Count must be a whole number",
+      "Count must be an integer",
     );
   });
 
   it("adds the whole-number rule only when asked", () => {
     expect(numberRangeError("1.5", { min: 1, max: 10, integer: true }, "Count")).toBe(
-      "Count must be a whole number",
+      "Count must be an integer",
     );
     expect(numberRangeError("1.5", { min: 1, max: 10 }, "Count")).toBeUndefined();
     expect(numberRangeError("1.0", { min: 1, max: 10, integer: true }, "Count")).toBeUndefined();

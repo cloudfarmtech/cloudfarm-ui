@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DetailHeader } from "./DetailHeader";
 
@@ -145,5 +145,77 @@ describe("DetailHeader — short title", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("short");
     expect(heading.getAttribute("title")).toBe("short");
+  });
+});
+
+describe("DetailHeader — clip tracking survives the tooltip toggle", () => {
+  // A recording ResizeObserver, and layout that reads like a browser's: a
+  // detached element measures 0 × 0, a connected one is clipped while `clipped`.
+  let clipped = true;
+  const live = new Set<{ target: Element | null; cb: () => void }>();
+  class RecordingResizeObserver {
+    entry: { target: Element | null; cb: () => void };
+    constructor(cb: () => void) {
+      this.entry = { target: null, cb };
+    }
+    observe(el: Element) {
+      this.entry.target = el;
+      live.add(this.entry);
+    }
+    unobserve() {}
+    disconnect() {
+      live.delete(this.entry);
+    }
+  }
+  const widths = (el: Element) => (el.isConnected ? (clipped ? [400, 200] : [200, 200]) : [0, 0]);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    live.clear();
+    clipped = true;
+  });
+
+  function setup() {
+    vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return widths(this)[0];
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return widths(this)[1];
+    });
+    render(<DetailHeader icon={<svg />} title="a-very-long-instance-name-01" id="i-1" idNoun="instance" />);
+  }
+  const notify = () => act(() => [...live].forEach((e) => e.cb()));
+
+  it("observes the title span that is in the document, not one the toggle unmounted", () => {
+    setup();
+    expect(live.size).toBeGreaterThan(0);
+    expect([...live].every((e) => e.target?.isConnected)).toBe(true);
+  });
+
+  it("stays focusable while the title stays clipped, and stops once it fits", () => {
+    setup();
+    const h1 = () => screen.getByRole("heading", { level: 1 });
+    expect(h1()).toHaveAttribute("tabindex", "0");
+
+    notify();
+    expect(h1()).toHaveAttribute("tabindex", "0");
+
+    clipped = false;
+    notify();
+    expect(h1()).not.toHaveAttribute("tabindex");
+  });
+
+  it("reveals the full name on focus only while the title is clipped", async () => {
+    setup();
+    act(() => screen.getByRole("heading", { level: 1 }).focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("a-very-long-instance-name-01");
+
+    act(() => screen.getByRole("heading", { level: 1 }).blur());
+    clipped = false;
+    notify();
+    act(() => screen.getByRole("heading", { level: 1 }).focus());
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });

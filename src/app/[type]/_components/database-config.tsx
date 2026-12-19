@@ -121,19 +121,19 @@ function resolve(map: Record<string, StatusPresentation>, raw: string): StatusPr
   return map[raw] ?? { kind: "neutral", label: raw };
 }
 
-export function InstanceStatusCell({ status, size = "sm" }: { status: string; size?: "sm" | "md" }) {
+export function InstanceStatusCell({ status }: { status: string }) {
   const present = resolve(TROVE_INSTANCE_STATUS, status);
-  return <StatusIndicator kind={present.kind} label={present.label} size={size} />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
-export function OperatingStatusCell({ status, size = "sm" }: { status: string; size?: "sm" | "md" }) {
+export function OperatingStatusCell({ status }: { status: string }) {
   const present = resolve(TROVE_OPERATING_STATUS, status);
-  return <StatusIndicator kind={present.kind} label={present.label} size={size} />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
-export function BackupStatusCell({ status, size = "sm" }: { status: string; size?: "sm" | "md" }) {
+export function BackupStatusCell({ status }: { status: string }) {
   const present = resolve(TROVE_BACKUP_STATUS, status);
-  return <StatusIndicator kind={present.kind} label={present.label} size={size} />;
+  return <StatusIndicator kind={present.kind} label={present.label} />;
 }
 
 /** Header status pair: the second chip renders ONLY when `operatingStatus` is
@@ -142,22 +142,20 @@ export function BackupStatusCell({ status, size = "sm" }: { status: string; size
 export function DatabaseStatusPair({
   status,
   operatingStatus,
-  size = "md",
 }: {
   status: string;
   operatingStatus?: string;
-  size?: "sm" | "md";
 }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 14 }}>
-      <InstanceStatusCell status={status} size={size} />
+      <InstanceStatusCell status={status} />
       {operatingStatus ? (
         <>
           <span
             aria-hidden="true"
             style={{ width: 1, height: 14, background: "var(--border-default)" }}
           />
-          <OperatingStatusCell status={operatingStatus} size={size} />
+          <OperatingStatusCell status={operatingStatus} />
         </>
       ) : null}
     </span>

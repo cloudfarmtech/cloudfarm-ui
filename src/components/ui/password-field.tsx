@@ -66,9 +66,9 @@ export function PasswordField({
   value,
   onChange,
   placeholder,
-  invalid = false,
-  required = false,
-  disabled = false,
+  invalid,
+  required,
+  disabled,
   revealable = true,
   label = "password",
   className,
@@ -101,7 +101,7 @@ export function PasswordField({
             variant="ghost"
             size="sm"
             disabled={disabled}
-            label={shown ? `Hide ${label}` : `Show ${label}`}
+            label={`${shown ? "Hide" : "Show"} ${label}`}
             onClick={() => setRevealed((r) => !r)}
           >
             {shown ? (

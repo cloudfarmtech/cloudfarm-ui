@@ -130,13 +130,13 @@ describe("validateK8sCreate", () => {
   it("refuses a fractional worker count instead of rounding it", () => {
     const r = validateK8sCreate({ ...base, nodeCount: "1.5" });
     expect(r.ok).toBe(false);
-    expect(r.fields.nodeCount).toBe("Worker count must be a whole number");
+    expect(r.fields.nodeCount).toBe("Worker count must be an integer");
   });
 
   it("refuses a fractional boot volume size instead of rounding it", () => {
     const r = validateK8sCreate({ ...base, bootSize: "1.5" });
     expect(r.ok).toBe(false);
-    expect(r.fields.bootSize).toBe("Boot volume size (GB) must be a whole number");
+    expect(r.fields.bootSize).toBe("Boot volume size (GB) must be an integer");
   });
 
   // `1.0` IS the integer 1 — the rule is about the value, not the notation.
@@ -146,7 +146,7 @@ describe("validateK8sCreate", () => {
 
   it("names the field by the label the operator can see (Desired count under autoscaling)", () => {
     const r = validateK8sCreate({ ...base, autoscale: true, nodeCount: "1.5" });
-    expect(r.fields.nodeCount).toBe("Desired count must be a whole number");
+    expect(r.fields.nodeCount).toBe("Desired count must be an integer");
   });
 
   it("validates autoscale bounds min<=desired<=max, min>=1", () => {

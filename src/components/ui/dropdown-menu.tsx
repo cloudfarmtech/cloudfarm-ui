@@ -15,8 +15,6 @@ interface DropdownMenuContextValue {
   /** The trigger's own DOM node, registered by `DropdownMenuTrigger`. A ref
    *  object is stable, so it rides in this value without churning the `useMemo`. */
   triggerRef: React.RefObject<HTMLButtonElement | null>;
-  /** Move focus back to the trigger. See `DropdownMenuItem` for the order. */
-  focusTrigger: () => void;
 }
 
 const DropdownMenuContext =
@@ -40,13 +38,6 @@ export function DropdownMenu({
   const rootRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
 
-  /** `DropdownMenuTrigger` always renders its own real `<button>` and registers
-   *  it here, so there is no `asChild`/Slot indirection to search through — the
-   *  sibling `Dropdown`'s `querySelector` fallback has nothing to solve here. */
-  const focusTrigger = React.useCallback(() => {
-    triggerRef.current?.focus();
-  }, []);
-
   React.useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
@@ -65,8 +56,8 @@ export function DropdownMenu({
   }, [open]);
 
   const ctx = React.useMemo(
-    () => ({ open, setOpen, triggerRef, focusTrigger }),
-    [open, focusTrigger],
+    () => ({ open, setOpen, triggerRef }),
+    [open],
   );
 
   return (
@@ -176,7 +167,7 @@ export function DropdownMenuItem({
   className?: string;
   children: React.ReactNode;
 }) {
-  const { setOpen, focusTrigger } = useDropdownMenu();
+  const { setOpen, triggerRef } = useDropdownMenu();
 
   // `text-current` is what carries the row colour into the glyph, and it is
   // scoped to danger rows so that ordinary rows — enabled or disabled — keep
@@ -226,12 +217,14 @@ export function DropdownMenuItem({
     );
   }
 
+  const rowClasses = cn(itemClasses, danger && dangerClasses, className);
+
   if (href) {
     return (
       <Link
         role="menuitem"
         href={href}
-        className={cn(itemClasses, danger && dangerClasses, className)}
+        className={rowClasses}
         onClick={() => setOpen(false)}
       >
         {body}
@@ -242,7 +235,7 @@ export function DropdownMenuItem({
     <button
       type="button"
       role="menuitem"
-      className={cn(itemClasses, danger && dangerClasses, className)}
+      className={rowClasses}
       onClick={() => {
         // Focus the trigger BEFORE running the handler, and the order is the
         // whole point. `DropdownMenuContent` unmounts the moment `open` goes
@@ -259,7 +252,7 @@ export function DropdownMenuItem({
         //
         // The sibling `Dropdown` (`dropdown.tsx`) does this for the
         // Radix-backed menu; this is the same contract on the lightweight one.
-        focusTrigger();
+        triggerRef.current?.focus();
         onSelect?.();
         setOpen(false);
       }}

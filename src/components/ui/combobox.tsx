@@ -3,13 +3,14 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDownIcon, Glyph } from "@/components/icons";
-import { DIALOG_AUTOFOCUS_MARKER } from "@/components/patterns/dialog-focus";
 
-// Searchable single-select: the trigger is a text field; focus/click opens a
-// popover (rendered position:fixed AND portaled to <body> so it escapes both
-// clipping parents and any transformed ancestor — e.g. a Radix Dialog, whose
-// transform would otherwise re-base position:fixed and fling the list off-screen)
-// where typing filters the options. Options may be flat or grouped. The selected
+// Searchable single-select: the trigger is a text field; a click, typing, or
+// ArrowDown/ArrowUp opens a popover (rendered position:fixed AND portaled to
+// <body> so it escapes both clipping parents and any transformed ancestor —
+// e.g. a Radix Dialog, whose transform would otherwise re-base position:fixed
+// and fling the list off-screen) where typing filters the options. Focus alone
+// — a Tab, or a dialog's opening auto-focus — does not open it, as in the
+// WAI-ARIA combobox pattern. Options may be flat or grouped. The selected
 // row shows an Info-blue tint. Focus uses the focus tokens (CONTRIBUTING.md,
 // "Icons and tokens").
 //
@@ -55,8 +56,6 @@ export interface ComboboxProps {
   id?: string;
   emptyText?: string;
   style?: React.CSSProperties;
-  /** Open the panel when the field takes focus. */
-  openOnFocus?: boolean;
   /**
    * Show a clear affordance once a value is set, returning the field to no
    * selection. An OPTIONAL picker must have a way back — typing filters the
@@ -102,7 +101,6 @@ export function Combobox({
   id,
   emptyText = "No matches",
   style,
-  openOnFocus = true,
   clearable = false,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
@@ -157,10 +155,10 @@ export function Combobox({
     );
   };
   // A commit must survive a re-render between mousedown and mouseup, and must not
-  // be undone by the focus the panel never gave away: the option commits on
-  // mousedown (one event, no click to lose), and openPanel ignores the focus that
-  // immediately follows a commit — otherwise the input, still focused, re-opens
-  // the panel it just closed and the selection reads as "cleared query, open list".
+  // be undone by the pointer gesture that made it: the option commits on
+  // mousedown (one event, no click to lose), and openPanel ignores a click that
+  // lands on the field right after a commit — otherwise the field re-opens the
+  // panel it just closed and the selection reads as "cleared query, open list".
   const committedAt = React.useRef(0);
 
   const forceOpen = () => {
@@ -171,7 +169,7 @@ export function Combobox({
     setOpen(true);
   };
   const openPanel = () => {
-    // The debounce belongs to the POINTER/focus path only. A keyboard ArrowDown
+    // The debounce belongs to the POINTER path only. A keyboard ArrowDown
     // is a deliberate re-open, so it calls forceOpen and is never swallowed by
     // the cooldown that follows a commit.
     if (Date.now() - committedAt.current < 300) return;
@@ -326,9 +324,9 @@ export function Combobox({
       if (i >= 0) return i;
     }
     // Typing highlights the first match, so Enter commits what the operator is
-    // looking at. Nothing else does: a panel that merely opened on focus — which
-    // is what every dialog does to its first field — must leave Enter to the
-    // form it sits in, so nothing is active until the operator acts in the picker.
+    // looking at. Nothing else does: a panel merely opened by a click must leave
+    // Enter to the form it sits in, so nothing is active until the operator acts
+    // in the picker.
     if (q) return visible.findIndex((o) => !o.disabled);
     return -1;
   })();
@@ -550,24 +548,6 @@ export function Combobox({
           disabled={disabled}
           value={open ? query : shownClosed}
           placeholder={placeholder}
-          onFocus={
-            openOnFocus
-              ? (e) => {
-                  // A dialog moving focus on its OWN initiative — DialogShell's
-                  // opening auto-focus, or ParamDialog sending focus to the
-                  // field a rejected submit belongs to — marks the dispatch
-                  // (`focusAsDialog`, patterns/dialog-focus.ts). That is the
-                  // dialog claiming focus, not the operator asking for the
-                  // list, so it is skipped here — otherwise the list would paint
-                  // over the dialog's confirm gate and both footer buttons on
-                  // every open. Any other focus — a real Tab, a click,
-                  // refocusing after the panel closes — carries no marker and
-                  // opens the list.
-                  if (e.target.dataset[DIALOG_AUTOFOCUS_MARKER] !== undefined) return;
-                  openPanel();
-                }
-              : undefined
-          }
           onClick={() => { if (!open) openPanel(); }}
           onChange={(e) => {
             setQuery(e.target.value);

@@ -90,6 +90,16 @@ const dlgBtn = (page: Page, name: string): Locator =>
 const primaryBtn = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
 
+/** Hover the way a pointer does: a run of moves, not one jump. Tooltips share
+ *  one provider, and Radix keeps a trigger shut while the pointer is still "in
+ *  transit" from the previous one until the next move says otherwise. A single
+ *  teleporting move between adjacent triggers never sends that next move. */
+async function hoverLikeAPointer(page: Page, target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("hover target is not visible");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+}
+
 async function openMore(page: Page) {
   await page.getByRole("button", { name: /More/ }).click();
 }
@@ -625,7 +635,7 @@ test.describe("Instance detail — locked gating (mock)", () => {
       const b = primaryBtn(page, name);
       await expect(b).toHaveAttribute("aria-disabled", "true");
       await expect(b).not.toHaveAttribute("title");
-      await b.hover();
+      await hoverLikeAPointer(page, b);
       await expect(page.getByRole("tooltip")).toHaveText(LOCK_REASON);
     }
 
@@ -639,7 +649,7 @@ test.describe("Instance detail — locked gating (mock)", () => {
     for (const name of ["Stop", "Create snapshot", "Resize", "Delete"]) {
       const item = page.getByRole("menuitem", { name, exact: true });
       await expect(item).toHaveAttribute("aria-disabled", "true");
-      await item.locator("[data-slot='tooltip-trigger']").hover();
+      await hoverLikeAPointer(page, item.locator("[data-slot='tooltip-trigger']"));
       await expect(page.getByRole("tooltip")).toHaveText(LOCK_REASON);
     }
 

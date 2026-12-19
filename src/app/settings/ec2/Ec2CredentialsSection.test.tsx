@@ -108,7 +108,11 @@ describe("Ec2CredentialsSection — states", () => {
 });
 
 describe("Ec2CredentialsSection — reveal-at-rest cell", () => {
-  it("keeps the access key always visible and masks → reveals → copies → re-masks the secret", () => {
+  it("keeps the access key always visible and masks → reveals → copies → re-masks the secret", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
     h.state.credentials = [cred()];
     render(<Ec2CredentialsSection />);
 
@@ -129,7 +133,7 @@ describe("Ec2CredentialsSection — reveal-at-rest cell", () => {
     // Copy the secret (scoped to the secret cell; the control confirms with "Copied").
     const secretCell = screen.getByText(SECRET).closest("td") as HTMLElement;
     fireEvent.click(within(secretCell).getByRole("button", { name: /^Copy/ }));
-    expect(within(secretCell).getByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(await within(secretCell).findByRole("button", { name: "Copied" })).toBeInTheDocument();
 
     // Re-mask (the reveal toggle is now labelled "Hide value").
     fireEvent.click(screen.getByRole("button", { name: /^Hide/ }));

@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect } from "vitest";
 import { Dropdown } from "@/components/ui/dropdown";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { ReasonTooltip } from "./reason-tooltip";
 
 // Radix's Tooltip.Root reads its delay/skip config from a TooltipProvider
@@ -227,5 +229,43 @@ describe("ReasonTooltip as a Dropdown's trigger", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe("ReasonTooltip — an enabled control is its own trigger", () => {
+  it.each([
+    ["a native button", <button key="b">Rotate</button>],
+    ["Button", <Button key="b">Rotate</Button>],
+    ["IconButton", <IconButton key="b" label="Rotate">↻</IconButton>],
+  ])("%s: one Tab stop, and the reason describes the focused button", async (_name, child) => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <ReasonTooltip reason="Rotates the key; the old one stops working.">{child}</ReasonTooltip>
+        <button>after</button>
+      </>,
+    );
+    const rotate = screen.getByRole("button", { name: "Rotate" });
+
+    await user.tab();
+    expect(rotate).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Rotates the key");
+    expect(rotate).toHaveAccessibleDescription(/Rotates the key/);
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "after" })).toHaveFocus();
+  });
+
+  it("still wraps a disabled Button in a focusable span", async () => {
+    const user = userEvent.setup();
+    render(
+      <ReasonTooltip reason="Detach the volume first.">
+        <Button disabled>Delete</Button>
+      </ReasonTooltip>,
+    );
+    await user.tab();
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.tagName).toBe("SPAN");
+    expect(focused).toContainElement(screen.getByRole("button", { name: "Delete" }));
   });
 });

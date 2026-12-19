@@ -331,3 +331,22 @@ describe("SecretReveal — the held Done says why", () => {
     );
   });
 });
+
+describe("SecretReveal — focus while open and after close", () => {
+  it("pulls focus that lands outside back in, and returns there on close", () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Create key pair";
+    document.body.appendChild(outside);
+    const { rerender } = render(<SecretReveal {...base} open onClose={() => {}} />);
+    const card = screen.getByRole("dialog");
+    expect(card).toContainElement(document.activeElement as HTMLElement);
+
+    // A dialog that closed in the same commit hands focus back to its opener.
+    outside.focus();
+    expect(card).toContainElement(document.activeElement as HTMLElement);
+
+    rerender(<SecretReveal {...base} open={false} onClose={() => {}} />);
+    expect(outside).toHaveFocus();
+    outside.remove();
+  });
+});

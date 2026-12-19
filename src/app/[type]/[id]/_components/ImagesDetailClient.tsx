@@ -138,12 +138,12 @@ function buildReplacementHref(view: ImageDetailView): string {
   return `/images/new?${params.toString()}`;
 }
 
-// Min disk and Min RAM validate through `numberRangeError` rather than the
-// `min={0}` attribute alone: with the attribute only, a negative value would leave
-// Save enabled and the browser's own constraint bubble would be the only
-// feedback, a native tooltip in a form that states every other rule in its own
-// error style. Glance's schema types both as a non-negative integer and
-// publishes no ceiling, so none is invented (`numberRangeError`'s standing rule).
+// Min disk and Min RAM validate through `numberRangeError`, and the inputs are
+// `numeric` (text + inputMode) rather than `type="number"`: the native number
+// input drops `abc` before React sees it, so the field would read as blank and
+// Save would write `0` over the image's real minimum with nothing marked.
+// Glance's schema types both as a non-negative integer and publishes no
+// ceiling, so none is invented (`numberRangeError`'s standing rule).
 //
 // Module scope: the bounds are constant, so the object keeps one identity across
 // renders.
@@ -494,7 +494,7 @@ function ImagesDetailScreen({ view, admin, gateSession, pageState, faultDetail, 
       <div className={img.deactMain}>
         <div className={img.deactStateRow}>
           <span className={img.deactStateLabel}>Current state</span>
-          <StatusIndicator kind={isDeact ? "neutral" : "success"} label={isDeact ? "Deactivated" : "Active"} size="sm" />
+          <StatusIndicator kind={isDeact ? "neutral" : "success"} label={isDeact ? "Deactivated" : "Active"} />
         </div>
         <div className={img.deactText}>
           {isDeact
@@ -592,13 +592,13 @@ function ImagesDetailScreen({ view, admin, gateSession, pageState, faultDetail, 
                 error: minDiskError,
                 // `aria-invalid` / `aria-describedby` are wired by FormField
                 // from `error` + the field id — never hand-rolled here.
-                control: <Input id="cf-img-mindisk" type="number" min={0} value={edit.minDisk} onChange={(e) => setEdit((s) => ({ ...s, minDisk: e.target.value }))} />,
+                control: <Input id="cf-img-mindisk" numeric value={edit.minDisk} onChange={(e) => setEdit((s) => ({ ...s, minDisk: e.target.value }))} />,
               },
               {
                 id: "cf-img-minram",
                 label: "Min RAM (MiB)",
                 error: minRamError,
-                control: <Input id="cf-img-minram" type="number" min={0} value={edit.minRam} onChange={(e) => setEdit((s) => ({ ...s, minRam: e.target.value }))} />,
+                control: <Input id="cf-img-minram" numeric value={edit.minRam} onChange={(e) => setEdit((s) => ({ ...s, minRam: e.target.value }))} />,
               },
               {
                 label: "Protected",

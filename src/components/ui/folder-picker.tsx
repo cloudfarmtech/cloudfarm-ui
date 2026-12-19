@@ -80,51 +80,44 @@ export function FolderPicker({
       .map((s) => `${s}/`)
       .join("");
 
+  // The bucket is the root crumb; the last crumb is the level being browsed.
+  const crumbs = [
+    { label: bucket, to: "" },
+    ...segments.map((segment, i) => ({ label: segment, to: levelOf(i + 1) })),
+  ];
+
   return (
     <div className={styles.root} id={id}>
       {/* The trail is the only statement of WHERE the operator is, and every
           crumb is a way back to that level. */}
       <div className={styles.trail}>
         <div className={styles.crumbs}>
-          {segments.length === 0 ? (
-            <span className={styles.crumbCurrent}>{bucket}</span>
-          ) : (
-            <>
-              <button type="button" onClick={() => onPathChange("")} className={styles.crumb}>
-                {bucket}
-              </button>
-              <span className={styles.sep}>/</span>
-            </>
-          )}
-          {segments.map((segment, i) => {
-            const last = i === segments.length - 1;
-            return (
+          {crumbs.map((crumb, i) =>
+            i === crumbs.length - 1 ? (
+              <span key={i} className={styles.crumbCurrent}>
+                {crumb.label}
+              </span>
+            ) : (
               <React.Fragment key={i}>
-                {last ? (
-                  <span className={styles.crumbCurrent}>{segment}</span>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onPathChange(levelOf(i + 1))}
-                      className={styles.crumb}
-                    >
-                      {segment}
-                    </button>
-                    <span className={styles.sep}>/</span>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onPathChange(crumb.to)}
+                  className={styles.crumb}
+                >
+                  {crumb.label}
+                </button>
+                <span className={styles.sep}>/</span>
               </React.Fragment>
-            );
-          })}
+            ),
+          )}
         </div>
 
-        {segments.length > 0 ? (
+        {crumbs.length > 1 ? (
           <button
             type="button"
             aria-label="Up one level"
             title="Up one level"
-            onClick={() => onPathChange(levelOf(segments.length - 1))}
+            onClick={() => onPathChange(crumbs[crumbs.length - 2].to)}
             className={styles.up}
           >
             <Glyph name="arrowUp" size={16} strokeWidth={1.8} />
@@ -154,16 +147,15 @@ export function FolderPicker({
           entries.map((entry) => {
             const full = `${path}${entry.name}/`;
             const closed = disabledPaths.includes(full);
+            const reason = closed
+              ? (entry.closedReason ?? "Not a valid destination")
+              : undefined;
             return (
               <button
                 key={entry.name}
                 type="button"
                 disabled={closed}
-                title={
-                  closed
-                    ? (entry.closedReason ?? "Not a valid destination")
-                    : `Open ${entry.name}`
-                }
+                title={reason ?? `Open ${entry.name}`}
                 onClick={closed ? undefined : () => onPathChange(full)}
                 className={styles.row}
               >
@@ -174,12 +166,9 @@ export function FolderPicker({
                     mouse hover alone, so the generic fallback is shown as text
                     too, for keyboard and touch operators. `title` stays as the
                     hover affordance. */}
-                {closed ? (
-                  <span className={styles.reason}>
-                    {entry.closedReason ?? "Not a valid destination"}
-                  </span>
-                ) : null}
-                {closed ? null : (
+                {reason !== undefined ? (
+                  <span className={styles.reason}>{reason}</span>
+                ) : (
                   <span className={styles.chev}>
                     <ChevronRightIcon size={14} strokeWidth={1.8} />
                   </span>

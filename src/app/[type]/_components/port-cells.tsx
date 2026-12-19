@@ -10,11 +10,10 @@ import { attachmentDisplay, attachmentOf, portStatusMeta } from "./_lib/port-mod
  */
 
 /** Status dot + label via the ports bucket map (DOWN reads neutral, not error).
- *  `size` defaults to the list's "sm" — the detail header passes "md" (the
- *  design-system step every detail-header status chip renders at). */
-export function PortStatusCell({ status, size = "sm" }: { status: string; size?: "sm" | "md" }) {
+ *  The list column and the detail header both render it. */
+export function PortStatusCell({ status }: { status: string }) {
   const meta = portStatusMeta(status);
-  return <StatusIndicator kind={meta.kind} label={meta.label} size={size} />;
+  return <StatusIndicator kind={meta.kind} label={meta.label} />;
 }
 
 /**

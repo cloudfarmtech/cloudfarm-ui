@@ -261,7 +261,6 @@ const ROW_FLASH_LAYER = `linear-gradient(${ROW_FLASH_TINT}, ${ROW_FLASH_TINT})`;
 
 function Row({
   children,
-  clickable,
   selected,
   onClick,
   move,
@@ -269,9 +268,9 @@ function Row({
   reduced,
 }: {
   children: React.ReactNode;
-  clickable: boolean;
   selected: boolean;
-  onClick: (() => void) | null;
+  /** The row's click action; its absence is what makes the row non-clickable. */
+  onClick?: () => void;
   /** Seconds this row takes to reach a new position; 0 means no movement. */
   move: number;
   /** Off while a column is being dragged — a resize never wants an animation. */
@@ -279,6 +278,7 @@ function Row({
   reduced: boolean;
 }) {
   const [hover, setHover] = React.useState(false);
+  const clickable = onClick != null;
   return (
     <motion.tr
       // `layout` stays ON whether or not this render may move, and the
@@ -312,7 +312,7 @@ function Row({
         transition: reduced ? ROW_ENTER_REDUCED : ROW_ENTER,
       }}
       exit={{ opacity: 0, transition: reduced ? ROW_EXIT_REDUCED : ROW_EXIT }}
-      onClick={onClick ?? undefined}
+      onClick={onClick}
       // A clickable row stays a real `<tr>` (its implicit `role="row"` is what
       // keeps it a legal `rowgroup` child — overriding it to `role="button"`
       // would strip that and trip axe's `aria-required-children`), but it must
@@ -320,7 +320,7 @@ function Row({
       // Enter/Space fire the same action a click does.
       tabIndex={clickable ? 0 : undefined}
       onKeyDown={
-        clickable && onClick
+        onClick
           ? (e: React.KeyboardEvent<HTMLTableRowElement>) => {
               // A nested control (a row-action button, a checkbox) has its own
               // Enter/Space handling, and that keydown bubbles up through this
@@ -385,13 +385,27 @@ const SELECT_CELL: React.CSSProperties = {
 const NO_COLUMNS: never[] = [];
 const NO_ROWS: never[] = [];
 
+/** The sort an uncontrolled table starts from, and a controlled one without a `sort`. */
+const NO_SORT: SortState = { key: null, dir: "asc" };
+
+/** Resize start width for a column with no numeric width of its own. */
+const RESIZE_FALLBACK_WIDTH = 160;
+
+const CELL_BORDER = "1px solid var(--border-subtle)";
+
+const DENSITY = {
+  comfortable: { rowPad: "15px 16px", rowMinHeight: 60 },
+  compact: { rowPad: "10px 16px", rowMinHeight: 50 },
+} as const;
+
+function defaultRowId(row: unknown, i: number): string | number {
+  return (row as { id?: string | number } | null)?.id ?? i;
+}
+
 export function DataTable<T = unknown>({
   columns = NO_COLUMNS,
   data = NO_ROWS,
-  getRowId = (row: T, i: number) => {
-    const r = row as { id?: string | number };
-    return r && r.id != null ? r.id : i;
-  },
+  getRowId = defaultRowId,
   sort: sortProp = null,
   onSortChange,
   selectable = false,
@@ -412,19 +426,15 @@ export function DataTable<T = unknown>({
   density = "comfortable",
 }: DataTableProps<T>) {
   const sortControlled = !!onSortChange;
-  const [internalSort, setInternalSort] = React.useState<SortState>({
-    key: null,
-    dir: "asc",
-  });
-  const sort: SortState = React.useMemo(
-    () => (sortControlled ? sortProp || { key: null, dir: "asc" } : internalSort),
-    [sortControlled, sortProp, internalSort],
-  );
+  const [internalSort, setInternalSort] = React.useState<SortState>(NO_SORT);
+  const sort = sortControlled ? (sortProp ?? NO_SORT) : internalSort;
+  // Set by a header click, read by the row-motion bookkeeping below.
+  const sortClickRef = React.useRef(false);
 
   const [internalSel, setInternalSel] = React.useState<Set<string | number>>(
     () => new Set(),
   );
-  const sel = selected != null ? selected : internalSel;
+  const sel = selected ?? internalSel;
   const setSel = (next: Set<string | number>) => {
     if (onSelectedChange) onSelectedChange(next);
     else setInternalSel(next);
@@ -461,7 +471,8 @@ export function DataTable<T = unknown>({
     (key: string, startW: number) =>
     (e: React.MouseEvent | React.TouchEvent) => {
       resizedRef.current = true;
-      const base = colW?.[key] || startW || 160;
+      // `startW` is this render's stored width when there is one.
+      const base = startW || RESIZE_FALLBACK_WIDTH;
       startDrag(e, {
         onDelta: (dx) => {
           const w = Math.max(minColWidth, Math.round(base + dx));
@@ -477,7 +488,7 @@ export function DataTable<T = unknown>({
       });
     };
 
-  const rowPad = density === "compact" ? "10px 16px" : "15px 16px";
+  const { rowPad, rowMinHeight } = DENSITY[density];
   // Every list row is the same height, whether or not the resource has a row
   // menu. Without a floor, height would simply be "the tallest cell + padding" —
   // and on every list but one that tallest cell is the actions `<td>`, holding
@@ -486,13 +497,12 @@ export function DataTable<T = unknown>({
   // reader could see. The floor states that height once, so it does not depend
   // on which controls a row happens to carry. `height` on a `<td>` is a MINIMUM in table
   // layout, so a genuinely taller cell still grows the row.
-  const rowMinHeight = density === "compact" ? 50 : 60;
 
   const sorted = React.useMemo(() => {
     if (sortControlled || !sort.key) return data;
     const col = columns.find((c) => c.key === sort.key);
     const accessor =
-      (col && col.sortAccessor) ||
+      col?.sortAccessor ??
       ((row: T) => (row as Record<string, unknown>)[sort.key as string]);
     const copy = [...data];
     copy.sort((a, b) => {
@@ -519,22 +529,25 @@ export function DataTable<T = unknown>({
       sort.key === col.key
         ? { key: col.key, dir: sort.dir === "asc" ? "desc" : "asc" }
         : { key: col.key, dir: "asc" };
-    if (sortControlled) onSortChange?.(next);
+    if (onSortChange) onSortChange(next);
     else setInternalSort(next);
   };
 
   // Only rows the caller admits are selectable take part in selection at all —
   // select-all included. Without this, a navigation artefact like the object
   // browser's ".." row would be swept into a bulk delete by one header click.
-  const selectableIds = sorted
-    .map((r, i) => ({ id: getRowId(r, i), ok: isRowSelectable ? isRowSelectable(r) : true }))
-    .filter((x) => x.ok)
-    .map((x) => x.id);
+  const rowIds = sorted.map((row, i) => getRowId(row, i));
+  const selectableIds: (string | number)[] = !selectable
+    ? NO_ROWS
+    : isRowSelectable
+      ? rowIds.filter((_, i) => isRowSelectable(sorted[i]))
+      : rowIds;
 
   const allSelected =
     selectable && selectableIds.length > 0 && selectableIds.every((id) => sel.has(id));
   const someSelected =
-    selectable && selectableIds.some((id) => sel.has(id)) && !allSelected;
+    selectable && !allSelected && selectableIds.some((id) => sel.has(id));
+  const selectionReason = selectionDisabled ? selectionDisabledReason : undefined;
 
   const toggleAll = () => {
     const next = new Set(sel);
@@ -548,8 +561,6 @@ export function DataTable<T = unknown>({
     else next.add(id);
     setSel(next);
   };
-
-  const rowIds = sorted.map((row, i) => getRowId(row, i));
 
   /* ------------------------------ row motion -------------------------------
    *
@@ -565,14 +576,13 @@ export function DataTable<T = unknown>({
    * so a full page of rows never fades in one over another.
    */
   const reduced = !!useReducedMotion();
-  const sortClickRef = React.useRef(false);
+  const idsKey = rowIds.join("\u0000");
   const [rowMotion, setRowMotion] = React.useState(() => ({
     ids: rowIds,
-    key: rowIds.join("\u0000"),
+    key: idsKey,
     generation: 0,
     move: 0,
   }));
-  const idsKey = rowIds.join("\u0000");
   if (idsKey !== rowMotion.key) {
     const { swap, move } = resolveRowMotion({
       prev: rowMotion.ids,
@@ -595,6 +605,16 @@ export function DataTable<T = unknown>({
   });
 
   const colSpan = columns.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0);
+
+  // A dragged or stored width wins over the column's declared one; a cell of a
+  // resized, left-aligned, non-wrapping column clips and fades at that width.
+  const colLayout = columns.map((col) => {
+    const stored = colW?.[col.key];
+    return {
+      w: stored ?? col.width,
+      sized: stored != null && col.align !== "right" && !col.wrap,
+    };
+  });
 
   return (
     <div
@@ -638,29 +658,29 @@ export function DataTable<T = unknown>({
             <tr>
               {selectable && (
                 <th style={{ ...TH_BASE, width: 44, paddingRight: 0 }}>
-                  <ReasonTooltip reason={selectionDisabled ? selectionDisabledReason : undefined}>
-                  <span style={SELECT_CELL}>
-                  <Checkbox
-                    // A table row is a dense line of 13px text; the control's
-                    // own 20 box would outweigh it. Tables take the 16 —
-                    // everywhere else keeps the default.
-                    size="sm"
-                    aria-label="Select all rows"
-                    checked={allSelected}
-                    indeterminate={someSelected}
-                    // Nothing on this page can be selected (every row vetoed,
-                    // the page is empty, or the caller holds selection closed)
-                    // — the control would do nothing.
-                    disabled={selectionDisabled || selectableIds.length === 0}
-                    onCheckedChange={toggleAll}
-                  />
-                  </span>
+                  <ReasonTooltip reason={selectionReason}>
+                    <span style={SELECT_CELL}>
+                      <Checkbox
+                        // A table row is a dense line of 13px text; the control's
+                        // own 20 box would outweigh it. Tables take the 16 —
+                        // everywhere else keeps the default.
+                        size="sm"
+                        aria-label="Select all rows"
+                        checked={allSelected}
+                        indeterminate={someSelected}
+                        // Nothing on this page can be selected (every row vetoed,
+                        // the page is empty, or the caller holds selection closed)
+                        // — the control would do nothing.
+                        disabled={selectionDisabled || selectableIds.length === 0}
+                        onCheckedChange={toggleAll}
+                      />
+                    </span>
                   </ReasonTooltip>
                 </th>
               )}
               {columns.map((col, ci) => {
                 const activeSort = sort.key === col.key;
-                const w = colW?.[col.key] != null ? colW[col.key] : col.width;
+                const { w } = colLayout[ci];
                 const canResize =
                   resizable &&
                   col.resizable !== false &&
@@ -731,7 +751,7 @@ export function DataTable<T = unknown>({
                       <ResizeHandle
                         onStart={startResize(
                           col.key,
-                          typeof w === "number" ? w : 160,
+                          typeof w === "number" ? w : RESIZE_FALLBACK_WIDTH,
                         )}
                       />
                     )}
@@ -765,13 +785,15 @@ export function DataTable<T = unknown>({
               {sorted.map((row, i) => {
                 const id = rowIds[i];
                 const isSel = sel.has(id);
-                const rowClickable = !!onRowClick && (!isRowClickable || isRowClickable(row));
+                const onClick =
+                  onRowClick && (!isRowClickable || isRowClickable(row))
+                    ? () => onRowClick(row)
+                    : undefined;
                 return (
                   <Row
                     key={id}
-                    clickable={rowClickable}
                     selected={isSel}
-                    onClick={rowClickable ? () => onRowClick!(row) : null}
+                    onClick={onClick}
                     move={rowMotion.move}
                     // A column drag re-renders the table on every pointer move
                     // and never wants an animation out of it.
@@ -783,7 +805,7 @@ export function DataTable<T = unknown>({
                         style={{
                           padding: rowPad,
                           paddingRight: 0,
-                          borderBottom: "1px solid var(--border-subtle)",
+                          borderBottom: CELL_BORDER,
                         }}
                         onClick={(e) => e.stopPropagation()}
                       >
@@ -799,9 +821,7 @@ export function DataTable<T = unknown>({
                         {isRowSelectable && !isRowSelectable(row) ? (
                           <span style={SELECT_CELL} />
                         ) : (
-                          <ReasonTooltip
-                            reason={selectionDisabled ? selectionDisabledReason : undefined}
-                          >
+                          <ReasonTooltip reason={selectionReason}>
                             <span style={SELECT_CELL}>
                               <Checkbox
                                 size="sm"
@@ -815,20 +835,15 @@ export function DataTable<T = unknown>({
                         )}
                       </td>
                     )}
-                    {columns.map((col) => {
-                      const w =
-                        colW?.[col.key] != null ? colW[col.key] : col.width;
-                      const sized =
-                        colW?.[col.key] != null &&
-                        col.align !== "right" &&
-                        !col.wrap;
+                    {columns.map((col, ci) => {
+                      const { w, sized } = colLayout[ci];
                       return (
                         <td
                           key={col.key}
                           style={{
                             padding: rowPad,
                             height: rowMinHeight,
-                            borderBottom: "1px solid var(--border-subtle)",
+                            borderBottom: CELL_BORDER,
                             textAlign: col.align || "left",
                             fontSize: "var(--fs-sm)",
                             color: "var(--text-body)",
@@ -843,9 +858,7 @@ export function DataTable<T = unknown>({
                         >
                           {col.cell
                             ? col.cell(row)
-                            : ((row as Record<string, React.ReactNode>)[
-                                col.key
-                              ] as React.ReactNode)}
+                            : (row as Record<string, React.ReactNode>)[col.key]}
                         </td>
                       );
                     })}
@@ -854,7 +867,7 @@ export function DataTable<T = unknown>({
                         style={{
                           padding: rowPad,
                           height: rowMinHeight,
-                          borderBottom: "1px solid var(--border-subtle)",
+                          borderBottom: CELL_BORDER,
                           textAlign: "right",
                         }}
                         onClick={(e) => e.stopPropagation()}

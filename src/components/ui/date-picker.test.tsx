@@ -274,6 +274,19 @@ describe("defaultPickTime — the today-aware default", () => {
     expect(defaultPickTime(today, now)).toBe("00:00");
   });
 
+  it("picking today inside the last minute of an hour skips to the hour after, not 00:00", () => {
+    // 09:59:30 → 10:00 is 30s away, under the floor, but 11:00 is valid.
+    const now = new Date(2026, 7, 21, 9, 59, 30);
+    const today = new Date(2026, 7, 21);
+    expect(defaultPickTime(today, now)).toBe("11:00");
+  });
+
+  it("picking today inside the last minute of 22:00 clamps the skip to 23:59", () => {
+    const now = new Date(2026, 7, 21, 22, 59, 30);
+    const today = new Date(2026, 7, 21);
+    expect(defaultPickTime(today, now)).toBe("23:59");
+  });
+
   it("exactly one minute of headroom at 23:59 is accepted, not rejected — matches validateSecretCreate's own '< floor' boundary", () => {
     const now = new Date(2026, 7, 21, 23, 58, 0); // exactly 60s before 23:59:00
     const today = new Date(2026, 7, 21);

@@ -18,3 +18,10 @@ describe("NotAvailableNotice", () => {
     expect(container.textContent).toBe("Not available yetThe “keypairs” create form isn’t available yet.");
   });
 });
+
+describe("NotAvailableNotice — action", () => {
+  it("renders the caller's action under the message", () => {
+    render(<NotAvailableNotice title="Page not found" message="nothing" action={<button type="button">Go to Overview</button>} />);
+    expect(screen.getByRole("button", { name: "Go to Overview" })).toBeInTheDocument();
+  });
+});

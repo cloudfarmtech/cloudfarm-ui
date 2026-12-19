@@ -56,8 +56,9 @@ const buttonVariants = cva(
           "border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)]",
         // A clickable text affordance for a low-weight add inside a form or a
         // tree row ("Add pool", "Add route"). Sans / --fw-link / --text-link,
-        // underline on hover. Padding/height are stripped below so it sits on
-        // the text baseline of the row it joins instead of drawing a button box.
+        // underline on hover. Padding/height are stripped in `compoundVariants`
+        // so it sits on the text baseline of the row it joins instead of drawing
+        // a button box.
         //
         // Deliberately NOT on the shared `.cf-resource-link` recipe that every
         // resource-name link wears: this is an ACTION inside a form, not a
@@ -73,6 +74,16 @@ const buttonVariants = cva(
       },
       fullWidth: { true: "w-full" },
     },
+    compoundVariants: [
+      // `size` still picks the font-size step (sm/md/lg); `link` overrides
+      // only the box model (zero padding, auto height) and the family/weight.
+      // cva emits compound classes after `size`, so these win the merge.
+      {
+        variant: "link",
+        class:
+          "h-auto min-h-0 p-0 font-[family-name:var(--font-body)] font-[number:var(--fw-link)]",
+      },
+    ],
     defaultVariants: { variant: "primary", size: "md" },
   },
 );
@@ -107,15 +118,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       type={type}
       disabled={disabled}
       whileTap={usePressTap({ disabled })}
-      className={cn(
-        buttonVariants({ variant, size, fullWidth }),
-        // `size` still picks the font-size step (sm/md/lg); `link` overrides
-        // only the box model (zero padding, auto height) and the family/
-        // weight.
-        variant === "link" &&
-          "h-auto min-h-0 p-0 font-[family-name:var(--font-body)] font-[number:var(--fw-link)]",
-        className,
-      )}
+      className={cn(buttonVariants({ variant, size, fullWidth }), className)}
     >
       {iconLeft}
       {children}

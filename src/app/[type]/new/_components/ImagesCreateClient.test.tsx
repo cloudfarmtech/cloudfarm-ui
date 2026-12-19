@@ -207,7 +207,7 @@ describe("ImagesCreateClient", () => {
     const describedBy = minRam.getAttribute("aria-describedby");
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy!)?.textContent).toBe(
-      "Min RAM must be a whole number",
+      "Min RAM must be an integer",
     );
   });
 
@@ -247,7 +247,7 @@ describe("ImagesCreateClient", () => {
 
     await user.click(screen.getByRole("button", { name: "Create image" }));
     expect(launchCreateMock).not.toHaveBeenCalled();
-    expect(screen.getAllByText("Min RAM must be a whole number").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Min RAM must be an integer").length).toBeGreaterThan(0);
   });
   /* =========================================================================
    * Row identity in the custom-properties editor.
@@ -525,6 +525,6 @@ describe("ImagesCreateClient — Min disk / Min RAM stay permissive", () => {
 
     expect(launchCreateMock).not.toHaveBeenCalled();
     expect(minDisk).toHaveAttribute("aria-invalid", "true");
-    expect(describedText(minDisk)).toBe("Min disk must be a whole number");
+    expect(describedText(minDisk)).toBe("Min disk must be an integer");
   });
 });

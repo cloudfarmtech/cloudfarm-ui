@@ -80,7 +80,7 @@ export function StatusCell({
       kind={STATUS_KIND[bucket]}
       label={label}
       trailing={taskState ? taskState.toLowerCase().replace(/_/g, " ") : undefined}
-      size="sm"
+
       // `unknown` is the raw Nova status string verbatim (statusLabelFor),
       // not a resolved word.
       raw={bucket === "unknown"}

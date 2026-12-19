@@ -52,7 +52,7 @@ export interface SelectProps
 }
 
 // Per-size padding + chevron geometry. md is the form-field size; sm is the
-// resource-list footer select (padding 5px 8px, font 13).
+// resource-list footer select.
 const SIZE_CLASSES: Record<NonNullable<SelectProps["size"]>, string> = {
   md: "px-4 py-[var(--field-pad-y)] pr-10",
   sm: "px-2 py-[5px] pr-7",
@@ -84,7 +84,6 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   (
     {
       className,
-      style,
       size = "md",
       readOnly,
       placeholder,
@@ -129,12 +128,9 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           readOnly && "cursor-default bg-[var(--color-surface-muted)]",
           className,
         )}
-        style={style}
         value={value}
         {...props}
       >
-        {/* Conditional, not disabled/hidden — see the `placeholder` doc
-            comment above for why. */}
         {placeholder && !value ? <option value="">{placeholder}</option> : null}
         {children}
       </select>

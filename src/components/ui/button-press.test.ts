@@ -31,25 +31,14 @@ describe("usePressTap", () => {
     expect(PRESS_SPRING).toEqual({ type: "spring", stiffness: 600, damping: 32, mass: 0.4 });
   });
 
-  it("withholds the animation for a disabled regular button", () => {
-    const { result } = renderHook(() => usePressTap({ disabled: true }));
-    expect(result.current).toBeUndefined();
-  });
-
-  it("withholds the animation for a disabled compact button", () => {
-    const { result } = renderHook(() => usePressTap({ compact: true, disabled: true }));
-    expect(result.current).toBeUndefined();
-  });
-
-  it("withholds scale/y under prefers-reduced-motion, regular shape", () => {
-    vi.mocked(motionReact.useReducedMotion).mockReturnValue(true);
-    const { result } = renderHook(() => usePressTap({}));
-    expect(result.current).toBeUndefined();
-  });
-
-  it("withholds scale/y under prefers-reduced-motion, compact shape", () => {
-    vi.mocked(motionReact.useReducedMotion).mockReturnValue(true);
-    const { result } = renderHook(() => usePressTap({ compact: true }));
+  it.each([
+    { name: "a disabled regular button", options: { disabled: true }, reduced: false },
+    { name: "a disabled compact button", options: { compact: true, disabled: true }, reduced: false },
+    { name: "prefers-reduced-motion, regular shape", options: {}, reduced: true },
+    { name: "prefers-reduced-motion, compact shape", options: { compact: true }, reduced: true },
+  ])("withholds the animation for $name", ({ options, reduced }) => {
+    vi.mocked(motionReact.useReducedMotion).mockReturnValue(reduced);
+    const { result } = renderHook(() => usePressTap(options));
     expect(result.current).toBeUndefined();
   });
 });

@@ -392,10 +392,10 @@ function CertificateCard({
   removeDisabledReason?: string;
   /** Opens the popover to change this pick — single mode only. */
   onChange?: () => void;
-  /** Removes this pick — single mode clears, multi mode drops the row. */
-  onClear: () => void;
-  /** `id` for the field's one primary interactive control (Change, or —
-   *  absent onChange — the Remove control). */
+  /** Drops this row from the list — multi mode only. */
+  onClear?: () => void;
+  /** `id` for the field's one primary interactive control, the Change
+   *  control — single mode only. */
   changeId?: string;
   /** Forwarded onto that same primary control — single mode only, where a
    *  selected certificate replaces the trigger with this card. */
@@ -403,7 +403,6 @@ function CertificateCard({
   ariaDescribedBy?: string;
 }) {
   const idn = identity(option);
-  const held = Boolean(removeDisabledReason);
   return (
     <div
       className="flex items-start gap-[var(--space-3)] rounded-[var(--radius-md)] border p-[var(--space-3)]"
@@ -456,27 +455,23 @@ function CertificateCard({
           >
             <Glyph name="chevronDown" size={15} strokeWidth={1.8} />
           </IconButton>
-        ) : null}
-        {/* THE CLEAR ✕ IS MULTI-MODE ONLY. Where a
-            chevron stands beside it — the single-certificate field — the two
-            controls read as the same errand: an operator who wants a
-            different certificate opens the picker and picks one, and clearing
-            to empty first is a state a terminating listener cannot be saved
-            in anyway. In the SNI list there IS no chevron, and this ✕ is the
-            only way to drop a row, so it stays there. */}
-        {onOpenChange ? null : (
+        ) : (
+          // THE CLEAR ✕ IS MULTI-MODE ONLY. Where a chevron stands beside it —
+          // the single-certificate field — the two controls read as the same
+          // errand: an operator who wants a different certificate opens the
+          // picker and picks one, and clearing to empty first is a state a
+          // terminating listener cannot be saved in anyway. In the SNI list
+          // there IS no chevron, and this ✕ is the only way to drop a row, so
+          // it stays there.
           <ReasonTooltip reason={removeDisabledReason}>
             <IconButton
-              id={changeId}
               size="sm"
               variant="ghost"
               // Always "Remove <name>": this branch is multi-mode only, so the
               // row is one of a list, even a ONE-entry list.
               label={`Remove ${idn.lead}`}
-              disabled={held}
+              disabled={Boolean(removeDisabledReason)}
               onClick={onClear}
-              aria-invalid={ariaInvalid}
-              aria-describedby={ariaDescribedBy}
             >
               <Glyph name="close" size={15} strokeWidth={1.8} />
             </IconButton>
@@ -502,7 +497,6 @@ export function CertificatePicker(props: CertificatePickerProps) {
   } = props;
   const multiple = props.multiple === true;
   const removeDisabledReason = props.removeDisabledReason;
-  const held = Boolean(removeDisabledReason);
 
   const { options, isLoading, isError, refetch } = useCertificates(role);
   // Selectable options ONLY. A pending request's `secretRef` is a container
@@ -521,7 +515,7 @@ export function CertificatePicker(props: CertificatePickerProps) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
 
-  const selectedList: string[] = multiple
+  const selectedList: string[] = props.multiple
     ? Array.isArray(props.value)
       ? props.value
       : []
@@ -531,51 +525,34 @@ export function CertificatePicker(props: CertificatePickerProps) {
   const selectedSet = new Set(selectedList);
 
   const q = query.trim().toLowerCase();
-  const matches = (o: CertificateOption): boolean => {
-    if (!q) return true;
-    const cn = (o.facts?.commonName ?? o.crl?.issuer ?? "").toLowerCase();
-    return cn.includes(q) || o.secretName.toLowerCase().includes(q);
-  };
+  const matches = (o: CertificateOption): boolean =>
+    !q || certificateOptionLabel(o).toLowerCase().includes(q) || o.secretName.toLowerCase().includes(q);
   // A pending record can never BE a selected value, so it is not eligible for
   // the multi list's "already added" test either — it simply always shows.
   const available = options.filter(
-    (o) => (multiple ? o.pending || !selectedSet.has(o.secretRef) : true) && matches(o),
+    (o) => (!multiple || o.pending || !selectedSet.has(o.secretRef)) && matches(o),
   );
   const pendingAvailable = available.filter((o) => o.pending);
   const selectableAvailable = available.filter((o) => !o.pending);
-  /** Every option that could ever be picked, before the search narrows them. */
-  const selectableOptionCount = options.filter((o) => !o.pending).length;
 
   const commit = (ref: string) => {
     // Belt to `byRef`'s braces: a pending option is never rendered as a
     // pickable row, but nothing downstream should depend on that being the
     // only guard.
     if (byRef.get(ref) == null) return;
-    if (multiple) {
-      if (!selectedSet.has(ref)) (props as CertificatePickerMultiProps).onChange(selectedList.concat(ref));
-      setQuery("");
+    if (props.multiple) {
+      if (!selectedSet.has(ref)) props.onChange(selectedList.concat(ref));
     } else {
-      (props as CertificatePickerSingleProps).onChange(ref);
+      props.onChange(ref);
       setOpen(false);
-      setQuery("");
     }
+    setQuery("");
   };
-  const clearSingle = () => {
-    if (held) return;
-    (props as CertificatePickerSingleProps).onChange("");
-  };
+  // Reached only through a Remove control, which `removeDisabledReason`
+  // disables, so the hold needs no second check here.
   const removeAt = (index: number) => {
-    if (held) return;
-    (props as CertificatePickerMultiProps).onChange(selectedList.filter((_, i) => i !== index));
+    if (props.multiple) props.onChange(selectedList.filter((_, i) => i !== index));
   };
-
-  const state: "error" | "loading" | "empty" | "ready" = isError
-    ? "error"
-    : isLoading
-      ? "loading"
-      : options.length === 0
-        ? "empty"
-        : "ready";
 
   const importRow = onImport ? (
     <button
@@ -664,7 +641,7 @@ export function CertificatePicker(props: CertificatePickerProps) {
           // "All certificates added." likewise counts only certificates —
           // with none stored it would claim an addition that never happened.
           <div className="p-[var(--space-3)] text-center text-[length:var(--fs-cell)]" style={{ color: "var(--text-muted)" }}>
-            {multiple && q === "" && selectableOptionCount
+            {multiple && q === "" && byRef.size > 0
               ? "All certificates added."
               : `No matches${q ? ` “${query}”` : ""}`}
           </div>
@@ -678,7 +655,7 @@ export function CertificatePicker(props: CertificatePickerProps) {
     </div>
   );
 
-  const triggerText = multiple ? (placeholder ?? "Add a certificate…") : (placeholder ?? "Select a certificate…");
+  const triggerText = placeholder ?? (multiple ? "Add a certificate…" : "Select a certificate…");
   const showTrigger = multiple || selectedList.length === 0;
 
   const errorBlock = (
@@ -712,133 +689,121 @@ export function CertificatePicker(props: CertificatePickerProps) {
   );
 
 
+  if (isError) return <div className={styles.root}>{errorBlock}</div>;
+  if (isLoading) return <div className={styles.root}>{loadingBlock}</div>;
+  if (options.length === 0) return <div className={styles.root}>{emptyBlock}</div>;
+
   return (
     <div className={styles.root}>
-      {state === "error" ? (
-        errorBlock
-      ) : state === "empty" ? (
-        emptyBlock
-      ) : state === "loading" ? (
-        loadingBlock
-      ) : (
-        <>
-          {multiple ? (
-            selectedList.length ? (
-              <div className="flex flex-col gap-[var(--space-2)]">
-                {selectedList.map((ref, i) => {
-                  const o = byRef.get(ref) ?? fallbackOption(ref);
-                  return (
-                    <CertificateCard
-                      key={ref}
-                      option={o}
-                      removeDisabledReason={removeDisabledReason}
-                      onClear={() => removeAt(i)}
-                    />
-                  );
-                })}
-              </div>
-            ) : null
-          ) : null}
-          {/* ONE `Popover` FOR BOTH SHAPES. It must stay mounted once a single
-              certificate has been chosen, so the selected card's "Change"
-              chevron has an `open` state to drive; the ✕ is not offered in
-              single mode, so Change is the only way to a different
-              certificate. The card is a `PopoverAnchor`, so the list opens
-              against it and the operator can pick a different certificate in
-              place. */}
-          <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery(""); }}>
-            {!multiple && selectedList.length ? (
-              <PopoverAnchor asChild>
-                <div>
-                  <CertificateCard
-                    option={byRef.get(props.value as string) ?? fallbackOption(props.value as string)}
-                    removeDisabledReason={removeDisabledReason}
-                    onChange={() => setOpen((v) => !v)}
-                    onClear={clearSingle}
-                    changeId={id}
-                    ariaInvalid={ariaInvalid}
-                    ariaDescribedBy={ariaDescribedBy}
-                  />
-                </div>
-              </PopoverAnchor>
-            ) : null}
-            {showTrigger ? (
-              <PopoverTrigger asChild>
-                {/* `aria-invalid` is valid on any ARIA role (it's a global
-                    state), but jsx-a11y's role map doesn't list it for
-                    "button" — a false positive; `FormField` clones this prop
-                    onto whichever control stands in for the field, and here
-                    that's this trigger. */}
-                {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
-                <button
-                  type="button"
-                  // Multi mode has no single "Change" control to carry the
-                  // field's id instead — the trigger stays the one primary
-                  // control throughout, so the id (and therefore the
-                  // caller's `<label htmlFor>`) always lands here.
-                  id={multiple || selectedList.length === 0 ? id : undefined}
-                  disabled={disabled}
-                  aria-invalid={ariaInvalid}
-                  aria-describedby={ariaDescribedBy}
-                  aria-haspopup="listbox"
-                  aria-expanded={open}
-                  // `--fs-control` (15), the size every other interactive
-                  // field in this form uses — `Input`, `Select` and the
-                  // `Combobox` trigger all author it.
-                  // The trigger is a select, so it carries the shared field
-                  // hover (styles/field-hover.css) like every other field: the
-                  // hairline lifts to `--border-strong` when pointed at, and
-                  // yields to disabled, open and invalid.
-                  //
-                  // Its resting and open borders are NOT inline. An inline
-                  // declaration outranks every stylesheet rule, so the hover
-                  // could never reach them — `.cf-field-expandable` reads the
-                  // open border off the `aria-expanded` above instead, the same
-                  // way the Combobox does, and the focus ring comes from the
-                  // `--shadow-focus-ring` token.
-                  className="cf-field cf-field-expandable flex w-full items-center gap-[var(--space-2)] rounded-[var(--radius-md)] border px-[12px] py-[var(--field-pad-y)] text-left text-[length:var(--fs-control)] outline-none"
-                  style={{
-                    background: disabled ? "var(--color-surface-muted)" : "var(--color-surface)",
-                    cursor: disabled ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {/* No leading glyph. The trigger is a select, and a select's
-                      one affordance is the chevron below — a certificate mark
-                      in front of "Select a certificate" restated the field's
-                      own label in picture form. The entity glyph still marks
-                      the rows and the selected cards, where it distinguishes
-                      one thing from another instead of decorating a control. */}
-                  <span
-                    className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {triggerText}
-                  </span>
-                  <span className="inline-flex shrink-0" style={{ color: "var(--text-muted)", transform: open ? "rotate(180deg)" : "none" }} aria-hidden="true">
-                    <Glyph name="chevronDown" size={16} strokeWidth={1.7} />
-                  </span>
-                </button>
-              </PopoverTrigger>
-            ) : null}
-            <PopoverContent
-              align="start"
-              className="p-0"
-              // Radix measures the trigger (or the anchor, when a certificate
-              // is already chosen) and exposes its width here, so the dropdown
-              // is exactly as wide as the control it belongs to however the
-              // surrounding grid sizes that control. A floor keeps the list
-              // readable in a narrow column, where matching would make it
-              // narrower than its own rows need.
+      {multiple && selectedList.length ? (
+        <div className="flex flex-col gap-[var(--space-2)]">
+          {selectedList.map((ref, i) => {
+            const o = byRef.get(ref) ?? fallbackOption(ref);
+            return (
+              <CertificateCard
+                key={ref}
+                option={o}
+                removeDisabledReason={removeDisabledReason}
+                onClear={() => removeAt(i)}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+      {/* ONE `Popover` FOR BOTH SHAPES. It must stay mounted once a single
+          certificate has been chosen, so the selected card's "Change"
+          chevron has an `open` state to drive; the ✕ is not offered in
+          single mode, so Change is the only way to a different
+          certificate. The card is a `PopoverAnchor`, so the list opens
+          against it and the operator can pick a different certificate in
+          place. */}
+      <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery(""); }}>
+        {showTrigger ? (
+          <PopoverTrigger asChild>
+            {/* `aria-invalid` is valid on any ARIA role (it's a global
+                state), but jsx-a11y's role map doesn't list it for
+                "button" — a false positive; `FormField` clones this prop
+                onto whichever control stands in for the field, and here
+                that's this trigger. */}
+            {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
+            <button
+              type="button"
+              // Whenever the trigger shows, it is the field's one primary
+              // control, so the id (and therefore the caller's
+              // `<label htmlFor>`) lands here.
+              id={id}
+              disabled={disabled}
+              aria-invalid={ariaInvalid}
+              aria-describedby={ariaDescribedBy}
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              // `--fs-control` (15), the size every other interactive
+              // field in this form uses — `Input`, `Select` and the
+              // `Combobox` trigger all author it.
+              // The trigger is a select, so it carries the shared field
+              // hover (styles/field-hover.css) like every other field: the
+              // hairline lifts to `--border-strong` when pointed at, and
+              // yields to disabled, open and invalid.
+              //
+              // Its resting and open borders are NOT inline. An inline
+              // declaration outranks every stylesheet rule, so the hover
+              // could never reach them — `.cf-field-expandable` reads the
+              // open border off the `aria-expanded` above instead, the same
+              // way the Combobox does, and the focus ring comes from the
+              // `--shadow-focus-ring` token.
+              className="cf-field cf-field-expandable flex w-full items-center gap-[var(--space-2)] rounded-[var(--radius-md)] border px-[12px] py-[var(--field-pad-y)] text-left text-[length:var(--fs-control)] outline-none"
               style={{
-                width: "var(--radix-popover-trigger-width)",
-                minWidth: "320px",
+                background: disabled ? "var(--color-surface-muted)" : "var(--color-surface)",
+                cursor: disabled ? "not-allowed" : "pointer",
               }}
             >
-              {panel}
-            </PopoverContent>
-          </Popover>
-        </>
-      )}
+              {/* No leading glyph. The trigger is a select, and a select's
+                  one affordance is the chevron below — a certificate mark
+                  in front of "Select a certificate" restated the field's
+                  own label in picture form. The entity glyph still marks
+                  the rows and the selected cards, where it distinguishes
+                  one thing from another instead of decorating a control. */}
+              <span
+                className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {triggerText}
+              </span>
+              <span className="inline-flex shrink-0" style={{ color: "var(--text-muted)", transform: open ? "rotate(180deg)" : "none" }} aria-hidden="true">
+                <Glyph name="chevronDown" size={16} strokeWidth={1.7} />
+              </span>
+            </button>
+          </PopoverTrigger>
+        ) : (
+          <PopoverAnchor asChild>
+            <div>
+              <CertificateCard
+                option={byRef.get(selectedList[0]) ?? fallbackOption(selectedList[0])}
+                onChange={() => setOpen((v) => !v)}
+                changeId={id}
+                ariaInvalid={ariaInvalid}
+                ariaDescribedBy={ariaDescribedBy}
+              />
+            </div>
+          </PopoverAnchor>
+        )}
+        <PopoverContent
+          align="start"
+          className="p-0"
+          // Radix measures the trigger (or the anchor, when a certificate
+          // is already chosen) and exposes its width here, so the dropdown
+          // is exactly as wide as the control it belongs to however the
+          // surrounding grid sizes that control. A floor keeps the list
+          // readable in a narrow column, where matching would make it
+          // narrower than its own rows need.
+          style={{
+            width: "var(--radix-popover-trigger-width)",
+            minWidth: "320px",
+          }}
+        >
+          {panel}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

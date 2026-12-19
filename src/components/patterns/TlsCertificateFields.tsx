@@ -189,6 +189,11 @@ const CHECK_ROW = "flex items-center gap-[var(--space-3)]";
 const CHECK_LABEL =
   "font-[family-name:var(--font-body)] text-[length:var(--fs-sm)] text-[var(--text-heading)]";
 
+/** `list` with `v` removed when present, appended when absent. */
+function toggleIn<T>(list: T[], v: T): T[] {
+  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+}
+
 /**
  * TLS versions.
  *
@@ -210,9 +215,7 @@ export function TlsVersionField({
   value: TlsVersion[];
   onChange: (v: TlsVersion[]) => void;
 }) {
-  const toggle = (v: TlsVersion) => {
-    onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
-  };
+  const toggle = (v: TlsVersion) => onChange(toggleIn(value, v));
   const inEffect = value.filter(isObsoleteTlsVersion);
   return (
     <div className="flex flex-col gap-[var(--space-2)]">
@@ -256,9 +259,7 @@ export function TlsVersionField({
  *  Octavia's own preference order (`ALPN_PROTOCOL_VALUES`); an empty
  *  selection means Octavia's default. */
 export function AlpnField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const toggle = (v: string) => {
-    onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
-  };
+  const toggle = (v: string) => onChange(toggleIn(value, v));
   return (
     // One per line, same as TLS versions directly above it — the two groups
     // sit together and a stacked list beside a wrapped one would read as two

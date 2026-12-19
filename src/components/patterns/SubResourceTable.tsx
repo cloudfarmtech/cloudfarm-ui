@@ -28,15 +28,10 @@ import {
   type ColumnPreset,
   type WidthMode,
 } from "@/lib/table-layout";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { MissDash } from "./ValueCell";
 import styles from "./SubResourceTable.module.css";
-
-const MIN_COL_WIDTH = TABLE_RESIZED_COLUMN_MIN_WIDTH;
-// A click or a stray pixel of drift on the 9px handle must not freeze the
-// automatic template — only a movement past this threshold counts as a resize.
-// (The threshold itself lives in `useColumnResizeDrag`'s default.)
 
 export interface SubColumn<T> {
   key: string;
@@ -97,17 +92,14 @@ export interface SubResourceTableProps<T> {
   ariaTable?: boolean;
 }
 
-function fontClass(f?: "body" | "mono" | "strong" | "mono-strong") {
-  return f === "mono"
-    ? styles.cMono
-    : f === "strong"
-      ? styles.cStrong
-      : f === "mono-strong"
-        ? styles.cMonoHeading
-        : f === "body"
-          ? styles.cBody
-          : undefined;
-}
+type CellFont = NonNullable<SubColumn<unknown>["font"]>;
+
+const FONT_CLASS: Record<CellFont, string | undefined> = {
+  body: styles.cBody,
+  mono: styles.cMono,
+  strong: styles.cStrong,
+  "mono-strong": styles.cMonoHeading,
+};
 
 // Map a SubColumn to the resolver's ColumnLike. A `strong`/`mono-strong` font
 // defaults the column to the primary identity track (so the name column flexes)
@@ -120,10 +112,11 @@ function toColumnLike<T>(c: SubColumn<T>): ColumnLike {
     widthMode: c.widthMode,
     minWidth: c.minWidth,
     maxWidth: c.maxWidth,
+    share: c.share,
     align: c.align,
     truncate: c.truncate,
     tooltip: c.tooltip,
-    isPrimary: c.isPrimary != null ? c.isPrimary : strongFont || undefined,
+    isPrimary: c.isPrimary ?? (strongFont || undefined),
   };
 }
 
@@ -171,23 +164,21 @@ function Cell({
   font,
   alignEnd,
   wantsTooltip,
-  asCell,
+  role,
 }: {
   content: React.ReactNode;
-  font?: "body" | "mono" | "strong" | "mono-strong";
+  font?: CellFont;
   alignEnd: boolean;
   wantsTooltip: boolean;
-  asCell: boolean;
+  role?: "cell";
 }) {
   const ref = React.useRef<HTMLSpanElement>(null);
   const [truncated, setTruncated] = React.useState(false);
   const [open, setOpen] = React.useState(false);
 
   React.useEffect(() => {
-    if (!wantsTooltip) return;
     const el = ref.current;
-    if (!el) return;
-    if (typeof ResizeObserver === "undefined") return;
+    if (!wantsTooltip || !el || typeof ResizeObserver === "undefined") return;
     const check = () => setTruncated(el.scrollWidth > el.clientWidth);
     check();
     const ro = new ResizeObserver(check);
@@ -217,10 +208,10 @@ function Cell({
       // matching a hashed CSS-module class would not survive a production
       // build. Presence only — the value is never read.
       data-cell=""
-      role={asCell ? "cell" : undefined}
+      role={role}
       title={revealedByTooltip ? undefined : fullText}
       tabIndex={revealedByTooltip ? 0 : undefined}
-      className={cn(styles.cell, fontClass(font), alignEnd && styles.cellEnd)}
+      className={cn(styles.cell, font && FONT_CLASS[font], alignEnd && styles.cellEnd)}
     >
       {display}
     </span>
@@ -245,12 +236,10 @@ function Cell({
   // that should make them wait — do not "fix" it by making this uncontrolled.
   if (!wantsTooltip) return span;
   return (
-    <TooltipProvider>
-      <Tooltip open={revealedByTooltip && open} onOpenChange={(next) => setOpen(next)}>
-        <TooltipTrigger asChild>{span}</TooltipTrigger>
-        <TooltipContent side="top">{fullText}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <Tooltip open={revealedByTooltip && open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>{span}</TooltipTrigger>
+      <TooltipContent side="top">{fullText}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -272,11 +261,13 @@ export function SubResourceTable<T>({
   const resolverCols = React.useMemo(() => columns.map(toColumnLike), [columns]);
   // Right-align (align:end) is resolved from the column's meta (a `numeric`
   // preset sets it), not the raw prop — so the preset stays authoritative.
-  const alignEnds = React.useMemo(() => resolverCols.map((c) => resolveColMeta(c).align === "end"), [resolverCols]);
-  // Whether each column wants the truncation-tooltip treatment (defaults from
-  // the preset's `truncate`, per table-layout's resolver).
-  const wantsTooltips = React.useMemo(() => resolverCols.map((c) => resolveColMeta(c).tooltip), [resolverCols]);
+  // Whether each column wants the truncation-tooltip treatment also comes from
+  // the resolver (it defaults from the preset's `truncate`).
+  const metas = React.useMemo(() => resolverCols.map(resolveColMeta), [resolverCols]);
   const acts = actionCount ?? (rowActions ? 2 : 0);
+  const roles = ariaTable
+    ? ({ table: "table", row: "row", head: "columnheader", cell: "cell" } as const)
+    : {};
 
   const headRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
   const [widthById, setWidthById] = React.useState<Record<string, number> | null>(null);
@@ -322,13 +313,13 @@ export function SubResourceTable<T>({
     const base: Record<string, number> = {};
     columns.forEach((c, i) => {
       const measured = headRefs.current[i]?.getBoundingClientRect().width;
-      base[c.key] = applied?.[c.key] ?? Math.round(measured ?? MIN_COL_WIDTH);
+      base[c.key] = applied?.[c.key] ?? Math.round(measured ?? TABLE_RESIZED_COLUMN_MIN_WIDTH);
     });
     const key = columns[ci].key;
     const startW = base[key];
     startDrag(e, {
       onDelta: (dx) => {
-        const w = Math.max(MIN_COL_WIDTH, Math.round(startW + dx));
+        const w = Math.max(TABLE_RESIZED_COLUMN_MIN_WIDTH, Math.round(startW + dx));
         setWidthById((prev) => {
           if (prev && prev[key] === w && colIds.every((id) => prev[id] != null)) return prev;
           return { ...base, [key]: w };
@@ -357,16 +348,16 @@ export function SubResourceTable<T>({
           </button>
         </div>
       ) : null}
-      <div className={styles.scrollInner} style={templateStyle} role={ariaTable ? "table" : undefined}>
-        <div className={styles.headRow} role={ariaTable ? "row" : undefined}>
+      <div className={styles.scrollInner} style={templateStyle} role={roles.table}>
+        <div className={styles.headRow} role={roles.row}>
           {columns.map((c, ci) => (
             <span
               key={c.key}
-              role={ariaTable ? "columnheader" : undefined}
+              role={roles.head}
               ref={(el) => {
                 headRefs.current[ci] = el;
               }}
-              className={cn(styles.colHead, alignEnds[ci] && styles.colHeadEnd)}
+              className={cn(styles.colHead, metas[ci].align === "end" && styles.colHeadEnd)}
             >
               {c.header}
               {/* Handle on EVERY data column; only a trailing action track is
@@ -381,7 +372,7 @@ export function SubResourceTable<T>({
             </span>
           ))}
           {acts > 0 ? (
-            <span role={ariaTable ? "columnheader" : undefined} className={cn(styles.colHead, styles.colHeadEnd)}>
+            <span role={roles.head} className={cn(styles.colHead, styles.colHeadEnd)}>
               Actions
             </span>
           ) : null}
@@ -389,21 +380,21 @@ export function SubResourceTable<T>({
         {rows.map((row, ri) => (
           <div
             key={ri}
-            role={ariaTable ? "row" : undefined}
+            role={roles.row}
             className={cn(styles.row, align === "start" && styles.rowStart)}
           >
             {columns.map((c, ci) => (
               <Cell
                 key={c.key}
-                content={c.cell ? c.cell(row) : null}
+                content={c.cell?.(row)}
                 font={c.font}
-                alignEnd={alignEnds[ci]}
-                wantsTooltip={wantsTooltips[ci]}
-                asCell={ariaTable}
+                alignEnd={metas[ci].align === "end"}
+                wantsTooltip={metas[ci].tooltip}
+                role={roles.cell}
               />
             ))}
             {acts > 0 ? (
-              <span role={ariaTable ? "cell" : undefined} className={styles.actionCell}>
+              <span role={roles.cell} className={styles.actionCell}>
                 {rowActions?.(row)}
               </span>
             ) : null}

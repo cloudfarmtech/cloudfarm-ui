@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { notFound, useParams, useRouter } from "next/navigation";
 
 import { getSession, type StoredSession } from "@/lib/auth";
 import { ConsoleShell } from "@/components/console/ConsoleShell";
-import { NotAvailableNotice } from "@/components/patterns/NotAvailableNotice";
 import { ResourceListClient } from "./_components/ResourceListClient";
 import { VmListView } from "./_components/VmListView";
 import { VolumeListView } from "./_components/VolumeListView";
@@ -31,13 +30,15 @@ import { KeyManagerListView } from "./_components/KeyManagerListView";
 import { SecretContainerListView } from "./_components/SecretContainerListView";
 import { CertificatesListView } from "./_components/CertificatesListView";
 import { RESOURCE_CONFIGS } from "./_components/resource-config";
+import { hasListPage } from "./_components/list-route-types";
 
 /**
  * Resource list (`/[type]`). Mirrors the Overview guard model
  * (src/app/page.tsx): with no session snapshot we redirect to /login; otherwise
  * we render the list inside the console shell. A type with a dedicated list view
  * renders it; a type with only a registered config renders the generic list;
- * any other type renders a "not available yet" notice.
+ * any other type is a 404, raised before the session gate so a server render
+ * answers it with a 404 status.
  */
 export default function ResourceListPage() {
   const router = useRouter();
@@ -58,9 +59,10 @@ export default function ResourceListPage() {
   }, [router]);
 
 
+  if (!hasListPage(type, RESOURCE_CONFIGS)) notFound();
   if (!resolved || !session) return null;
 
-  const config = RESOURCE_CONFIGS[type];
+  const config = Object.hasOwn(RESOURCE_CONFIGS, type) ? RESOURCE_CONFIGS[type] : undefined;
 
   return (
     <ConsoleShell
@@ -232,18 +234,7 @@ export default function ResourceListPage() {
           // underneath it, breaking hook order.
           <ResourceListClient key={type} config={config} />
         )
-      ) : (
-        <NotAvailable type={type} />
-      )}
+      ) : null}
     </ConsoleShell>
-  );
-}
-
-function NotAvailable({ type }: { type: string }) {
-  return (
-    <NotAvailableNotice
-      title="Not available yet"
-      message={<>The “{type}” resource list isn’t available yet.</>}
-    />
   );
 }

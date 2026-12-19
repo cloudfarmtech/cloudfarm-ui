@@ -1,5 +1,6 @@
-/* Direction · Protocol · Port Range · Remote — column sizing comes from the
- * table-layout contract (Remote is the flex track); cell tones only below.
+/* Direction · Ether Type · Protocol · Port Range · Remote · Description —
+ * column sizing comes from the table-layout contract (Remote is the flex
+ * track); cell tones only below.
  *
  * Port detail and Load Balancers detail (over the VIP port's groups) read the
  * identical `SecurityGroupRule` shape, so the table is shared rather than

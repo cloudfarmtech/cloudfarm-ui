@@ -149,7 +149,7 @@ function snapBtn() {
 function pickVolume(name: string) {
   // The combobox trigger is a text input; focusing opens the option list.
   const input = screen.getByPlaceholderText("Search volumes by name…");
-  fireEvent.focus(input);
+  fireEvent.click(input);
   const listbox = screen.getByRole("listbox");
   fireEvent.click(within(listbox).getByText(name));
 }

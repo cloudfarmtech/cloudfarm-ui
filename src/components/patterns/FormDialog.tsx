@@ -36,7 +36,7 @@ import { confirmGate, formDialogTitle, submitVerbLabel, type Verb } from "@/lib/
 import type { SizeUnit } from "@/lib/format";
 import type { PanelState, PickerControlState } from "@/lib/async-state";
 
-import { DialogShell, DialogSpinner, type DialogRoleSize } from "./DialogShell";
+import { DialogShell, DialogSpinner, DISMISS_ATTR, type DialogRoleSize } from "./DialogShell";
 import { DialogIdentity } from "./DialogSection";
 import { ValueCell, type ValueType } from "./ValueCell";
 import { hintToneIcon, type HintTone } from "./hint-tone";
@@ -235,6 +235,8 @@ export interface FormDialogProps {
 
 const COLS_CLASS = { 1: styles.cols1, 2: styles.cols2, 3: styles.cols3 } as const;
 const SPAN_CLASS = { 1: undefined, 2: styles.span2, 3: styles.span3 } as const;
+const HINT_TONE_CLASS = { info: undefined, warning: styles.hintWarning, error: styles.hintError } as const;
+const NOTE_TONE_CLASS = { info: undefined, warning: styles.noteWarning, error: styles.noteError } as const;
 
 function GroupHeading({ title }: { title?: string }) {
   if (!title) return null;
@@ -255,8 +257,35 @@ function LockedValue({ field }: { field: FormDialogField }) {
   );
 }
 
+
+/** `control` with `describedBy` added to its `aria-describedby`, when it is
+ *  the single element whose `id` is `id`; otherwise `control` unchanged. */
+function describeControl(control: React.ReactNode, id: string | undefined, describedBy: string | undefined): React.ReactNode {
+  if (!id || !describedBy) return control;
+  if (!React.isValidElement<{ id?: string; "aria-describedby"?: string }>(control)) return control;
+  if (control.props.id !== id) return control;
+  const ids = new Set([...(control.props["aria-describedby"]?.split(/\s+/).filter(Boolean) ?? []), describedBy]);
+  return React.cloneElement(control, { "aria-describedby": [...ids].join(" ") });
+}
+
 function Field({ field }: { field: FormDialogField }) {
   const auto = React.useId();
+  // The hint is wired to the control with aria-describedby — a sentence a
+  // sighted user reads above the input has to reach a screen reader too, and a
+  // bare <span> next to the control does not. A screen reader reads the
+  // description of the focused element only, so the id goes on the control
+  // itself whenever the control is the element `field.id` names (the label's
+  // `htmlFor` target), merged with any ids the call site already set. A
+  // composite control (a Fragment, a picker) keeps it on the wrapper.
+  const hintId = field.hint ? `${field.id ?? auto}-hint` : undefined;
+  // Memoised on the control element: when Field re-renders on its own (focus)
+  // and the caller's element is unchanged, React must see the SAME element and
+  // skip the input. A fresh clone would re-commit the controlled input with
+  // its old value in the middle of an edit and undo it.
+  const describedControl = React.useMemo(
+    () => describeControl(field.control, field.id, hintId),
+    [field.control, field.id, hintId],
+  );
   // A field the schema forbids for the current choice is not rendered at
   // all: an impossible field is not a field, and disabling it teaches nothing.
   if (field.hidden) return null;
@@ -283,12 +312,7 @@ function Field({ field }: { field: FormDialogField }) {
         </label>
         {field.hint ? (
           <span
-            className={cn(
-              styles.hint,
-              styles.checkIndent,
-              field.tone === "warning" && styles.hintWarning,
-              field.tone === "error" && styles.hintError,
-            )}
+            className={cn(styles.hint, styles.checkIndent, field.tone && HINT_TONE_CLASS[field.tone])}
           >
             {field.hint}
           </span>
@@ -304,10 +328,6 @@ function Field({ field }: { field: FormDialogField }) {
       </div>
     );
   }
-  // The hint is wired to the control with aria-describedby — a sentence a
-  // sighted user reads above the input has to reach a screen reader too, and a
-  // bare <span> next to the control does not.
-  const hintId = field.hint ? `${field.id ?? auto}-hint` : undefined;
   const belowControl = field.hintPlacement !== "above-control";
   // A hint below the control pulls itself 4px closer to the control with
   // `marginTop: calc(var(--space-2) * -0.5)`; the "above the control"
@@ -318,8 +338,7 @@ function Field({ field }: { field: FormDialogField }) {
       className={cn(
         styles.hint,
         belowControl && styles.hintBelowControl,
-        field.tone === "warning" && styles.hintWarning,
-        field.tone === "error" && styles.hintError,
+        field.tone && HINT_TONE_CLASS[field.tone],
       )}
     >
       {field.hint}
@@ -341,8 +360,11 @@ function Field({ field }: { field: FormDialogField }) {
       {field.locked ? (
         <LockedValue field={field} />
       ) : (
-        <div className={field.error ? styles.invalid : undefined} aria-describedby={hintId}>
-          {field.control}
+        <div
+          className={field.error ? styles.invalid : undefined}
+          aria-describedby={describedControl === field.control ? hintId : undefined}
+        >
+          {describedControl}
         </div>
       )}
       {belowControl ? hintNode : null}
@@ -371,6 +393,28 @@ function Group({ group }: { group: FormDialogGroup }) {
   // be meaningful through `subject` alone (no fields at all beyond the
   // identity line), so an empty/all-hidden field list doesn't hide it.
   if (group.fields.every((f) => f.hidden) && group.subject == null) return null;
+  const cols = COLS_CLASS[group.columns ?? 1];
+  // Same `ariaGroup` opt-in for the plain and the collapsible group — off by default.
+  const groupA11y = {
+    role: group.ariaGroup && group.title ? "group" : undefined,
+    "aria-label": group.ariaGroup ? group.title : undefined,
+  };
+  // The grid and the group-level hint are the same in the plain and the
+  // collapsible group; only what wraps them differs.
+  const body = (
+    <>
+      <div className={cn(styles.grid, cols)}>
+        {group.fields.map((f, i) => (
+          <Field key={f.id ?? i} field={f} />
+        ))}
+      </div>
+      {group.hint ? (
+        <span className={cn(styles.hint, group.tone && HINT_TONE_CLASS[group.tone])}>
+          {group.hint}
+        </span>
+      ) : null}
+    </>
+  );
   if (collapsible) {
     // The shared Collapsible primitive supplies the open/close semantics and
     // the trigger/content wiring from one place rather than a hand-rolled
@@ -384,10 +428,7 @@ function Group({ group }: { group: FormDialogGroup }) {
         open={open}
         onOpenChange={setOpen}
         className={cn(styles.group, styles.disclosureGroup)}
-        // Same `ariaGroup` opt-in as the plain group below (e.g. Pool's
-        // "Encryption to members" group) — off by default.
-        role={group.ariaGroup && group.title ? "group" : undefined}
-        aria-label={group.ariaGroup ? group.title : undefined}
+        {...groupA11y}
       >
         <CollapsibleTrigger className={styles.disclosure}>
           <CollapsibleChevron className={styles.disclosureIcon}>
@@ -395,24 +436,7 @@ function Group({ group }: { group: FormDialogGroup }) {
           </CollapsibleChevron>
           <GroupHeading title={group.title} />
         </CollapsibleTrigger>
-        <CollapsibleContent className={styles.disclosureContent}>
-          <div className={cn(styles.grid, COLS_CLASS[group.columns ?? 1])}>
-            {group.fields.map((f, i) => (
-              <Field key={f.id ?? i} field={f} />
-            ))}
-          </div>
-          {group.hint ? (
-            <span
-              className={cn(
-                styles.hint,
-                group.tone === "warning" && styles.hintWarning,
-                group.tone === "error" && styles.hintError,
-              )}
-            >
-              {group.hint}
-            </span>
-          ) : null}
-        </CollapsibleContent>
+        <CollapsibleContent className={styles.disclosureContent}>{body}</CollapsibleContent>
       </Collapsible>
     );
   }
@@ -425,7 +449,7 @@ function Group({ group }: { group: FormDialogGroup }) {
         ) : null}
         {/* Same COLS_CLASS/SPAN_CLASS mechanism the non-readonly branch below
             uses for `group.columns`/`field.span`. */}
-        <div className={cn(styles.readonlyGrid, COLS_CLASS[group.columns ?? 1])}>
+        <div className={cn(styles.readonlyGrid, cols)}>
           {group.fields.map((f, i) => (
             <div key={f.id ?? i} className={cn(styles.readonlyRow, SPAN_CLASS[f.span ?? 1])}>
               <span className={styles.readonlyLabel}>{f.label}</span>
@@ -453,28 +477,9 @@ function Group({ group }: { group: FormDialogGroup }) {
   // hear what the surrounding fields belong to. Every other titled group
   // stays unnamed — see the field's own doc comment.
   return (
-    <div
-      className={styles.group}
-      role={group.ariaGroup && group.title ? "group" : undefined}
-      aria-label={group.ariaGroup ? group.title : undefined}
-    >
+    <div className={styles.group} {...groupA11y}>
       <GroupHeading title={group.title} />
-      <div className={cn(styles.grid, COLS_CLASS[group.columns ?? 1])}>
-        {group.fields.map((f, i) => (
-          <Field key={f.id ?? i} field={f} />
-        ))}
-      </div>
-      {group.hint ? (
-        <span
-          className={cn(
-            styles.hint,
-            group.tone === "warning" && styles.hintWarning,
-            group.tone === "error" && styles.hintError,
-          )}
-        >
-          {group.hint}
-        </span>
-      ) : null}
+      {body}
     </div>
   );
 }
@@ -591,18 +596,12 @@ export function FormDialog({
     e.preventDefault();
     if (disabled) return;
     onSubmit();
-    if (!keepOpenOnSubmit && !pending) onOpenChange(false);
+    if (!keepOpenOnSubmit) onOpenChange(false);
   };
 
   const noteNode = note ? (
-    <span
-      className={cn(
-        styles.note,
-        noteTone === "warning" && styles.noteWarning,
-        noteTone === "error" && styles.noteError,
-      )}
-    >
-      {noteTone === "warning" || noteTone === "error" ? (
+    <span className={cn(styles.note, NOTE_TONE_CLASS[noteTone])}>
+      {noteTone !== "info" ? (
         <span className={styles.noteIcon}>
           <Glyph name={hintToneIcon(noteTone)} size={13} strokeWidth={1.9} />
         </span>
@@ -669,7 +668,7 @@ export function FormDialog({
             variant="outline"
             size="sm"
             disabled={pending}
-            data-dialog-dismiss=""
+            {...DISMISS_ATTR}
             onClick={() => onOpenChange(false)}
           >
             Cancel
@@ -861,24 +860,24 @@ export function RepeatRows({
       node
     );
 
-  const plusAdd = (
-    <IconButton size="sm" variant="ghost" disabled={addOff} label={addLabel} onClick={onAdd}>
-      <Glyph name="plus" size={16} strokeWidth={1.8} />
-    </IconButton>
-  );
-
-  const linkAdd = (
-    <Button
-      type="button"
-      variant="link"
-      size="sm"
-      disabled={addOff}
-      className={styles.addRow}
-      iconLeft={<Glyph name="plus" size={13} strokeWidth={2} />}
-      onClick={onAdd}
-    >
-      {addLabel}
-    </Button>
+  const add = withReason(
+    addAffordance === "plus-row" ? (
+      <IconButton size="sm" variant="ghost" disabled={addOff} label={addLabel} onClick={onAdd}>
+        <Glyph name="plus" size={16} strokeWidth={1.8} />
+      </IconButton>
+    ) : (
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        disabled={addOff}
+        className={styles.addRow}
+        iconLeft={<Glyph name="plus" size={13} strokeWidth={2} />}
+        onClick={onAdd}
+      >
+        {addLabel}
+      </Button>
+    ),
   );
 
   return (
@@ -904,9 +903,9 @@ export function RepeatRows({
       {addAffordance === "plus-row" ? (
         // Right-aligned over the remove column, so the "+" sits under the
         // column whose glyph it answers.
-        <div className={styles.addPlusRow}>{withReason(plusAdd)}</div>
+        <div className={styles.addPlusRow}>{add}</div>
       ) : (
-        withReason(linkAdd)
+        add
       )}
     </div>
   );
@@ -919,6 +918,14 @@ export function RepeatRows({
  * "@/components/patterns/FormDialog"` resolves.
  */
 export { TagField } from "@/components/ui/tag-field";
+
+/** Keys that step the value: direction, and whether the step is `pageStep`. */
+const STEP_KEYS: Partial<Record<string, { sign: 1 | -1; page: boolean }>> = {
+  ArrowUp: { sign: 1, page: false },
+  ArrowDown: { sign: -1, page: false },
+  PageUp: { sign: 1, page: true },
+  PageDown: { sign: -1, page: true },
+};
 
 /**
  * Numeric stepper with a floor — sizes, counts, quotas. The value is TYPED as
@@ -966,8 +973,9 @@ export function NumberStepper({
   const commit = () => {
     const raw = draft ?? String(value);
     const n = parseInt(raw.replace(/[^0-9]/g, ""), 10);
+    const clamped = clamp(n);
     setDraft(null);
-    if (!Number.isNaN(n) && clamp(n) !== value) onChange?.(clamp(n));
+    if (!Number.isNaN(n) && clamped !== value) onChange?.(clamped);
   };
   const shown = draft ?? String(value);
   const stepFrom = draft == null ? value : (parseInt(draft, 10) || value);
@@ -1031,18 +1039,11 @@ export function NumberStepper({
               }, 0);
             } else if (e.key === "Escape") {
               setDraft(null);
-            } else if (e.key === "ArrowUp") {
+            } else {
+              const delta = STEP_KEYS[e.key];
+              if (delta == null) return;
               e.preventDefault();
-              set(stepFrom + step);
-            } else if (e.key === "ArrowDown") {
-              e.preventDefault();
-              set(stepFrom - step);
-            } else if (e.key === "PageUp") {
-              e.preventDefault();
-              set(stepFrom + page);
-            } else if (e.key === "PageDown") {
-              e.preventDefault();
-              set(stepFrom - page);
+              set(stepFrom + (delta.page ? page : step) * delta.sign);
             }
           }}
         />

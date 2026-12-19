@@ -738,7 +738,7 @@ export function LoadBalancersDetailScreen({
             operating={view.operatingStatus}
             provisioning={view.provisioningStatus}
             provisioningOverrideLabel={actions.isFailoverPending ? "Failing over" : undefined}
-            size="md"
+
           />
         }
         id={view.id}

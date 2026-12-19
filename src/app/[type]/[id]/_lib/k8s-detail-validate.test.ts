@@ -130,10 +130,18 @@ describe("validateNodeCountInRange", () => {
     expect(validateNodeCountInRange("0", "gpu-pool", 0, null)).toBeNull();
   });
 
-  it("empty or non-numeric input reads 'Enter a node count.'", () => {
+  it("empty input reads 'Enter a node count.'", () => {
     expect(validateNodeCountInRange("", "gpu-pool", 0, null)).toBe("Enter a node count.");
     expect(validateNodeCountInRange("   ", "gpu-pool", 0, null)).toBe("Enter a node count.");
-    expect(validateNodeCountInRange("abc", "gpu-pool", 0, null)).toBe("Enter a node count.");
+  });
+
+  it("anything that is not a whole number reads the shared rule, never a truncated count", () => {
+    for (const raw of ["abc", "3abc", "1.5", "1e3"]) {
+      expect(validateNodeCountInRange(raw, "gpu-pool", 0, null)).toBe(
+        "Node count must be an integer",
+      );
+    }
+    expect(validateNodeCountInRange("3.0", "gpu-pool", 0, null)).toBeNull();
   });
 
   it("out-of-range names the group and its range", () => {

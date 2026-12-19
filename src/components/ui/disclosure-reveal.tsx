@@ -29,7 +29,11 @@
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
-import { DISCLOSURE_COLLAPSE, DISCLOSURE_EXPAND } from "./disclosure-motion";
+import {
+  DISCLOSURE_CLOSED,
+  DISCLOSURE_CLOSING,
+  DISCLOSURE_OPEN,
+} from "./disclosure-motion";
 
 export function DisclosureReveal({
   open,
@@ -42,17 +46,12 @@ export function DisclosureReveal({
   children: React.ReactNode;
 }) {
   const reduced = useReducedMotion();
+  const content = <div className={className}>{children}</div>;
 
   // No motion at all under a reduced-motion preference: the content is simply
-  // there or not there, as plain conditional rendering does. Both
-  // branches build the same two elements, so the structure a caller styles
-  // against does not depend on a motion preference.
+  // there or not there, as plain conditional rendering does.
   if (reduced) {
-    return open ? (
-      <div data-slot="disclosure-reveal">
-        <div className={className}>{children}</div>
-      </div>
-    ) : null;
+    return open ? <div data-slot="disclosure-reveal">{content}</div> : null;
   }
 
   return (
@@ -62,11 +61,11 @@ export function DisclosureReveal({
           key="disclosure-reveal"
           data-slot="disclosure-reveal"
           className="overflow-hidden"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1, transition: DISCLOSURE_EXPAND }}
-          exit={{ height: 0, opacity: 0, transition: DISCLOSURE_COLLAPSE }}
+          initial={DISCLOSURE_CLOSED}
+          animate={DISCLOSURE_OPEN}
+          exit={DISCLOSURE_CLOSING}
         >
-          <div className={className}>{children}</div>
+          {content}
         </motion.div>
       ) : null}
     </AnimatePresence>

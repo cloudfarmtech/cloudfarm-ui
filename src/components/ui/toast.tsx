@@ -21,7 +21,7 @@ import { toast as sonner } from "@/components/ui/sonner";
 export interface ToastOptions {
   /** Stable id to dedupe / update a toast in place. */
   id?: string | number;
-  /** Auto-dismiss after N ms (sonner default ~4s). `0` keeps it until dismissed. */
+  /** Auto-dismiss after N ms (the `<Toaster>` default is 4.5s). `0` keeps it until dismissed. */
   duration?: number;
   /** Optional action button (e.g. a create-success deep-link — "Open volume"). */
   action?: { label: string; onClick: () => void };
@@ -29,19 +29,20 @@ export interface ToastOptions {
 
 /** Translate the facade's `duration` (0 = persist) to sonner's option. */
 function sonnerOpts(description?: string, opts?: ToastOptions) {
-  const duration =
-    opts?.duration === 0 ? Infinity : opts?.duration ?? undefined;
+  const duration = opts?.duration === 0 ? Infinity : opts?.duration;
   return { id: opts?.id, description, duration, action: opts?.action };
 }
 
+/** One facade method per sonner kind; the sonner method is looked up per call. */
+const variant =
+  (kind: "success" | "warning" | "error" | "loading") =>
+  (title: string, description?: string, opts?: ToastOptions) =>
+    sonner[kind](title, sonnerOpts(description, opts));
+
 export const toast = {
-  success: (title: string, description?: string, opts?: ToastOptions) =>
-    sonner.success(title, sonnerOpts(description, opts)),
-  warning: (title: string, description?: string, opts?: ToastOptions) =>
-    sonner.warning(title, sonnerOpts(description, opts)),
-  error: (title: string, description?: string, opts?: ToastOptions) =>
-    sonner.error(title, sonnerOpts(description, opts)),
-  loading: (title: string, description?: string, opts?: ToastOptions) =>
-    sonner.loading(title, sonnerOpts(description, opts)),
+  success: variant("success"),
+  warning: variant("warning"),
+  error: variant("error"),
+  loading: variant("loading"),
   dismiss: (id?: string | number) => sonner.dismiss(id),
 };

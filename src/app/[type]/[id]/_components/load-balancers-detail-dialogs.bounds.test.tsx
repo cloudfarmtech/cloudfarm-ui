@@ -51,7 +51,7 @@ describe("ListenerDialog — protocol_port bounds", () => {
     expect(submitButton()).toBeEnabled();
   });
 
-  it.each(["0", "65536", "70000", ""])("refuses port %s before it reaches Octavia", async (port) => {
+  it.each(["0", "65536", "70000", "", "abc", "1.5"])("refuses port %s before it reaches Octavia", async (port) => {
     await renderWithPort(port);
     expect(submitButton()).toBeDisabled();
   });
@@ -99,8 +99,36 @@ describe("MemberDialog — port and weight bounds", () => {
     expect(submitButton()).toBeDisabled();
   });
 
-  /* A number input does not accept a lone "-" through keystrokes, so a pasted
-     or scripted value is the honest way to reach this state. */
+  /* Under `type="number"` the browser turned `abc` into "", `Number("")` is 0, and
+     0 is a legal weight — so a typo silently drained the member. */
+  it("states the whole-number rule for weight `abc` instead of submitting weight 0", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <MemberDialog
+        isOvn={false}
+        vipAddress="10.10.10.5"
+        subnetIdsByAddress={{ "10.10.10.21": ["subnet-1"] }}
+        subnetOptions={[{ id: "subnet-1", label: "internal · 10.10.10.0/24" }]}
+        editing={null}
+        open
+        onClose={() => {}}
+        onSubmit={onSubmit}
+      />,
+    );
+    await user.type(screen.getByLabelText("Name", { exact: false }), "web-01");
+    await user.type(screen.getByLabelText("IP address", { exact: false }), "10.10.10.21");
+    await setNumber(user, "Weight", "abc");
+
+    expect(screen.getByLabelText("Weight", { exact: false })).toHaveValue("abc");
+    expect(document.getElementById("cf-mem-weight-error")).toHaveTextContent(
+      "Weight must be an integer",
+    );
+    expect(submitButton()).toBeDisabled();
+    await user.click(submitButton());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("refuses a negative weight", async () => {
     await renderMember("80", "1");
     fireEvent.change(screen.getByLabelText("Weight", { exact: false }), { target: { value: "-5" } });
@@ -187,7 +215,7 @@ describe("HealthMonitorDialog — retry counts and HTTP check format", () => {
     render(<HealthMonitorDialog isOvn={false} editing={null} open onClose={() => {}} onSubmit={vi.fn()} />);
     if (over.retries !== undefined) await setNumber(user, "Max retries down", over.retriesDown ?? "3");
     if (over.retries !== undefined) {
-      const field = screen.getByRole("spinbutton", { name: "Max retries" });
+      const field = screen.getByRole("textbox", { name: "Max retries" });
       await user.clear(field);
       if (over.retries !== "") await user.type(field, over.retries);
     }

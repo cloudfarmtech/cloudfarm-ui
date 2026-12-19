@@ -131,8 +131,9 @@ describe("Tooltip — the offsets and timing", () => {
   });
 
   it("defaults the timing on the wrapper, not only at the app root", () => {
-    // Nested providers (ReasonTooltip, SubResourceTable, DetailHeader,
-    // security-group-cells) never see a value set in src/app/providers.tsx.
+    // Nested providers (ReasonTooltip, ClipTooltip, SubResourceTable,
+    // DetailHeader, security-group-cells) never see a value set in
+    // src/app/providers.tsx.
     expect(/delayDuration = 500/.test(SRC)).toBe(true);
     expect(/skipDelayDuration = 300/.test(SRC)).toBe(true);
   });

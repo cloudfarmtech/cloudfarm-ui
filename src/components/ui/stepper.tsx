@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import { Glyph } from "@/components/icons";
-import type { HintTone } from "@/components/patterns/hint-tone";
+import { hintToneIcon, type HintTone } from "@/components/patterns/hint-tone";
 
 // Step-progress indicator for create-resource wizards and multi-section forms.
 // `current` is 0-based: steps before it are "done" (sienna check), the current
@@ -50,7 +50,22 @@ function CheckMark() {
   );
 }
 
-function AlertMarker({ tone }: { tone: "warning" | "error" }) {
+type AlertTone = Exclude<HintTone, "info">;
+
+function isAlert(status?: HintTone): status is AlertTone {
+  return status === "warning" || status === "error";
+}
+
+// Label ink: an alert tone wins, then active, then done, then the caller's idle ink.
+function labelColor(status: HintTone | undefined, active: boolean, done: boolean, idle: string): string {
+  if (status === "error") return "var(--color-danger-fg)";
+  if (status === "warning") return "var(--color-warning-fg)";
+  if (active) return "var(--color-primary)";
+  if (done) return "var(--text-heading)";
+  return idle;
+}
+
+function AlertMarker({ tone }: { tone: AlertTone }) {
   return (
     <span
       style={{
@@ -65,15 +80,15 @@ function AlertMarker({ tone }: { tone: "warning" | "error" }) {
         flexShrink: 0,
       }}
     >
-      <Glyph name="alert" size={11} strokeWidth={2.2} />
+      <Glyph name={hintToneIcon(tone)} size={11} strokeWidth={2.2} />
     </span>
   );
 }
 
-function Marker({ index, current, status }: { index: number; current: number; status?: HintTone }) {
-  if (status === "warning" || status === "error") return <AlertMarker tone={status} />;
-  if (index < current) return <CheckMark />;
-  if (index === current) {
+function Marker({ done, active, status }: { done: boolean; active: boolean; status?: HintTone }) {
+  if (isAlert(status)) return <AlertMarker tone={status} />;
+  if (done) return <CheckMark />;
+  if (active) {
     return (
       <span
         style={{
@@ -119,45 +134,43 @@ export function Stepper({
 }: StepperProps) {
   const last = steps.length - 1;
 
-  const stepButton = (i: number, done: boolean, active: boolean, label: string, status?: HintTone) => (
-    <button
-      type="button"
-      onClick={onStepClick ? () => onStepClick(i) : undefined}
-      disabled={!onStepClick}
-      aria-label={
-        label +
-        (status === "warning" || status === "error"
-          ? ` (${status})`
-          : done
-            ? " (completed)"
-            : active
-              ? " (current)"
-              : "")
-      }
-      style={{
-        width: 18,
-        height: 18,
-        padding: 0,
-        border: "none",
-        background: "none",
-        cursor: onStepClick ? "pointer" : "default",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-    >
-      <Marker index={i} current={current} status={status} />
-    </button>
-  );
+  const stepState = (step: StepperStep, i: number) => ({
+    done: i < current,
+    active: i === current,
+    id: step.id ?? i,
+  });
+
+  const stepButton = (step: StepperStep, i: number) => {
+    const { done, active } = stepState(step, i);
+    return (
+      <button
+        type="button"
+        onClick={() => onStepClick?.(i)}
+        disabled={!onStepClick}
+        aria-label={step.label + (isAlert(step.status) ? ` (${step.status})` : done ? " (completed)" : active ? " (current)" : "")}
+        style={{
+          width: 18,
+          height: 18,
+          padding: 0,
+          border: "none",
+          background: "none",
+          cursor: onStepClick ? "pointer" : "default",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <Marker done={done} active={active} status={step.status} />
+      </button>
+    );
+  };
 
   if (orientation === "horizontal") {
     return (
       <ul style={{ display: "flex", alignItems: "flex-start", listStyle: "none", margin: 0, padding: 0, ...style }}>
         {steps.map((step, i) => {
-          const done = i < current;
-          const active = i === current;
-          const id = step.id != null ? step.id : i;
+          const { done, active, id } = stepState(step, i);
           return (
             <React.Fragment key={id}>
               <li
@@ -170,7 +183,7 @@ export function Stepper({
                   minWidth: 0,
                 }}
               >
-                {stepButton(i, done, active, step.label, step.status)}
+                {stepButton(step, i)}
                 <div
                   style={{
                     marginTop: 8,
@@ -179,16 +192,7 @@ export function Stepper({
                     fontWeight: active ? 600 : done ? 500 : 400,
                     fontSize: 13,
                     lineHeight: 1.3,
-                    color:
-                      step.status === "error"
-                        ? "var(--color-danger-fg)"
-                        : step.status === "warning"
-                          ? "var(--color-warning-fg)"
-                          : active
-                            ? "var(--color-primary)"
-                            : done
-                              ? "var(--text-heading)"
-                              : "var(--text-muted)",
+                    color: labelColor(step.status, active, done, "var(--text-muted)"),
                   }}
                 >
                   {step.label}
@@ -239,14 +243,12 @@ export function Stepper({
   return (
     <nav aria-label="Steps" style={{ display: "flex", flexDirection: "column", ...style }}>
       {steps.map((step, i) => {
-        const done = i < current;
-        const active = i === current;
-        const id = step.id != null ? step.id : i;
+        const { done, active, id } = stepState(step, i);
         return (
           <button
             key={id}
             type="button"
-            onClick={onStepClick ? () => onStepClick(i) : undefined}
+            onClick={() => onStepClick?.(i)}
             disabled={!onStepClick}
             aria-current={active ? "step" : undefined}
             style={{
@@ -270,7 +272,7 @@ export function Stepper({
                 width: 18,
               }}
             >
-              <Marker index={i} current={current} status={step.status} />
+              <Marker done={done} active={active} status={step.status} />
               {i < last ? (
                 <span
                   style={{
@@ -298,16 +300,7 @@ export function Stepper({
                   fontFamily: "var(--font-heading)",
                   fontWeight: 600,
                   fontSize: 14,
-                  color:
-                    step.status === "error"
-                      ? "var(--color-danger-fg)"
-                      : step.status === "warning"
-                        ? "var(--color-warning-fg)"
-                        : active
-                          ? "var(--color-primary)"
-                          : done
-                            ? "var(--text-heading)"
-                            : "var(--text-body)",
+                  color: labelColor(step.status, active, done, "var(--text-body)"),
                 }}
               >
                 {step.label}

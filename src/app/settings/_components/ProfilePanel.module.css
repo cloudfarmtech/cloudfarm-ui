@@ -12,7 +12,7 @@
   padding: var(--space-1) var(--space-5);
 }
 
-/* One label/value row. 160px label column (wider than the standard FieldRow),
+/* One label/value row. 160px label column (wider than ViewDialog's rows),
  * value in --text-body. The var(--space-4) gap here is the label↔value column
  * gap, not row spacing. */
 .row {

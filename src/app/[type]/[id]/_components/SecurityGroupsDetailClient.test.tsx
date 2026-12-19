@@ -568,4 +568,22 @@ describe("SecurityGroupsDetailClient — the delete-rule confirm dialog names th
     expect(within(dialog).getByText(/from another group/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/from undefined/)).toBeNull();
   });
+
+  it("calls an ICMPv6 rule's fields type/code when Neutron returns it as `ipv6-icmp`", async () => {
+    const view: SecurityGroupDetailView = {
+      ...editableView,
+      rules: [{ ...editableView.rules[0], protocol: "ipv6-icmp", portMin: 128, portMax: 0 }],
+    };
+    mockDetail = { view, pageState: "ready", isError: false, refetch: vi.fn(), peerGroups: [] };
+    mockPorts = { phase: "ready", ports: [], retry: vi.fn() };
+    const user = userEvent.setup();
+    renderClient();
+
+    expect(screen.getByText("Type 128 / Code 0")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Delete rule Ingress IPv6 ICMPv6 /i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/type\/code/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/ports? 128/)).toBeNull();
+  });
 });
