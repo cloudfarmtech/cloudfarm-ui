@@ -135,7 +135,6 @@ function CreateBackupDialogBody({
       onOpenChange={(o) => { if (!o) onClose(); }}
       verb={VERBS.create}
       resourceType="backups"
-      size="standard"
       submit={{
         disabled: !canSubmit,
         disabledReason: blockedReason,

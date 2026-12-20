@@ -22,6 +22,10 @@
  *  - **AZ is required and explicit.** There is no scheduler-choice option.
  *  - **The password is never echoed.** It appears in no summary row, no toast and no log, and
  *    is cleared the moment submit fires.
+ *  - **A restore is this same form.** Opened with `?backup=<id>`, the datastore is locked to the
+ *    backup's type, the volume starts large enough to hold it, and submit carries the backup's
+ *    id. It fails closed: until the backup resolves to one that can be restored, and whose type is
+ *    offered, the engine section carries the reason and submit refuses.
  *
  * Two-function split, mirroring the sibling create clients: a presentational
  * screen fed plain props (so render tests need no hooks) and a thin wrapper
@@ -29,6 +33,7 @@
  */
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 
 import { CreateShell, type CreateSection } from "@/components/patterns/CreateShell";
 import { CreateFootprint, gaugeMetric } from "@/components/patterns/CreateFootprint";
@@ -43,16 +48,28 @@ import { Glyph, PlusIcon, NetworkIcon } from "@/components/icons";
 import {
   useDatabaseCreatePickers,
   useDatabaseCreateLauncher,
+  useRestoreSource,
   type DatabaseCreatePickers,
   type FlavorOption,
 } from "@/hooks/use-create-database";
+import { TROVE_MAX_VOLUME_GB } from "@/lib/openstack/trove-limits";
+import { isValidCidr, TROVE_HOST_HINT } from "@/lib/validation/field-rules";
 import {
   validateDatabaseCreate,
   hostApplies,
-  isValidCidr,
+  schemaNameHint,
+  userNameHint,
   type DatabaseCreateForm,
 } from "@/app/[type]/new/_lib/databases-create-form";
 import type { DatabaseCreateInput } from "@/app/[type]/new/_lib/databases-create-body";
+import {
+  restoreBlockMessage,
+  restoreConstraint,
+  restoreDefaultVolumeGb,
+  type RestoreSource,
+} from "@/app/[type]/new/_lib/databases-restore";
+
+import { InfoNote } from "./lb-create-fields";
 
 import styles from "./databases-create.module.css";
 
@@ -74,9 +91,12 @@ function clip(value: string, max: number): string {
 export function DatabasesCreateScreen({
   pickers,
   onSubmit,
+  restore,
 }: {
   pickers: DatabaseCreatePickers;
   onSubmit: (input: DatabaseCreateInput) => void;
+  /** Present when the page was opened to restore a backup (`?backup=<id>`). */
+  restore?: RestoreSource;
 }) {
   const { datastores, flavors, networks, precondition, availabilityZones, configurations } = pickers;
 
@@ -139,21 +159,46 @@ export function DatabasesCreateScreen({
   // reusable here — its entire input is a `min_ram` that does not exist. Leaving the select
   // unchosen turns a silent wrong choice into an explicit one; `validateDatabaseCreate` holds
   // submit with "Select a flavor".
+  //
+  // In restore mode the seed is the backup's, not `datastores[0]`: it waits for the backup to
+  // resolve to a `ready` one whose type is offered, then fills datastore, version (the backup's
+  // own version when it is still offered, else the newest) and a volume that holds the backup,
+  // once.
   React.useEffect(() => {
-    if (!form.datastore && datastores.length) {
+    if (form.datastore) return;
+    if (restore) {
+      if (restore.state !== "ready") return;
+      const d = datastores.find((x) => x.name === restore.datastoreType);
+      if (!d) return;
+      const own =
+        (restore.versionId ? d.versions.find((v) => v.id === restore.versionId) : undefined) ??
+        d.versions.find((v) => v.name === restore.versionName);
+      set({
+        datastore: d.name,
+        version: (own ?? d.versions[0])?.name ?? "",
+        volume: String(restoreDefaultVolumeGb(restore.minVolumeGb)),
+      });
+      return;
+    }
+    if (datastores.length) {
       const d = datastores[0];
       set({ datastore: d.name, version: d.versions[0]?.name ?? "" });
     }
-  }, [datastores, form.datastore, set]);
+  }, [datastores, form.datastore, restore, set]);
   React.useEffect(() => {
     if (!form.az && availabilityZones.length) set({ az: availabilityZones[0] });
   }, [availabilityZones, form.az, set]);
 
   const datastore = datastores.find((d) => d.name === form.datastore);
   const blocked = precondition !== "ok";
+  // `null` until the datastore picker settles, so a restorable backup is never called
+  // "not offered" against a list that has not arrived.
+  const offeredTypes = pickers.isLoading ? null : datastores.map((d) => d.name);
+  const restoreBlock = restoreBlockMessage(restore, offeredTypes);
   const { sections: sectionErrors, fields, count } = validateDatabaseCreate(
     form,
     networks.some((n) => n.selectable),
+    restoreConstraint(restore, offeredTypes),
   );
   const showErr = submitAttempted;
   const fieldError = (id: string) => (showErr ? fields[id] : undefined);
@@ -192,6 +237,7 @@ export function DatabasesCreateScreen({
       availabilityZone: form.az,
       allowedCidrs: form.cidrs,
       configurationId: form.group || undefined,
+      restoreBackupId: restore?.state === "ready" ? restore.id : undefined,
     };
     // Cleared before the op is even started — the value must not survive the
     // form, and nothing downstream ever reads it back.
@@ -200,6 +246,11 @@ export function DatabasesCreateScreen({
   };
 
   /* ------------------------------- sections ------------------------------- */
+
+  // A restore offers only the backup's own datastore, and none while the backup is unresolved.
+  const lockedDatastores = restore
+    ? datastores.filter((d) => restore.state === "ready" && d.name === restore.datastoreType)
+    : datastores;
 
   const engineBody = (
     <div className={styles.stack}>
@@ -213,9 +264,13 @@ export function DatabasesCreateScreen({
         />
       </FormField>
 
-      <FormField label="Datastore" required>
+      <FormField
+        label="Datastore"
+        required
+        hint={restore ? "A backup restores only into its own datastore" : undefined}
+      >
         <div className={styles.datastoreGrid}>
-          {datastores.map((d) => (
+          {lockedDatastores.map((d) => (
             <SelectableCard
               key={d.name}
               // Single-select: the datastore is one choice, so this renders a
@@ -226,7 +281,12 @@ export function DatabasesCreateScreen({
               value={d.name}
               title={d.name}
               selected={form.datastore === d.name}
-              onToggle={() => set({ datastore: d.name, version: d.versions[0]?.name ?? "", group: "" })}
+              // Locked in restore mode: re-selecting the only card must not reset the version
+              // the backup came from to the newest.
+              onToggle={() => {
+                if (restore) return;
+                set({ datastore: d.name, version: d.versions[0]?.name ?? "", group: "" });
+              }}
             />
           ))}
         </div>
@@ -276,7 +336,11 @@ export function DatabasesCreateScreen({
         label="Volume size (GB)"
         htmlFor="db-volume"
         required
-        hint="Volume can be grown later."
+        hint={
+          restore?.state === "ready"
+            ? `At least ${restore.minVolumeGb} GB to fit the backup, up to ${TROVE_MAX_VOLUME_GB} GB. Volume can be grown later.`
+            : `1–${TROVE_MAX_VOLUME_GB} GB. Volume can be grown later.`
+        }
         error={fieldError("volume")}
       >
         <Input
@@ -322,14 +386,18 @@ export function DatabasesCreateScreen({
 
   const sourceRanges = (
     <div className={styles.divided}>
-      <FormField label="Allowed source ranges" error={fieldError("cidrs")}>
+      <FormField
+        label="Allowed source ranges"
+        hint="IPv4 only, in CIDR form such as 10.20.0.0/24."
+        error={fieldError("cidrs")}
+      >
         <div>
           {form.cidrs.length ? (
             <div className={styles.chips}>
               {form.cidrs.map((c, i) => (
                 <span
                   key={`${c}-${i}`}
-                  className={isValidCidr(c) ? styles.chip : `${styles.chip} ${styles.chipInvalid}`}
+                  className={isValidCidr(c, "4") ? styles.chip : `${styles.chip} ${styles.chipInvalid}`}
                 >
                   {c}
                   <button
@@ -428,7 +496,13 @@ export function DatabasesCreateScreen({
         Managed databases are created without a root account, so the user below is the only way to
         log in.
       </p>
-      <FormField label="Database" htmlFor="db-schema" required error={fieldError("schema")}>
+      <FormField
+        label="Database"
+        htmlFor="db-schema"
+        required
+        hint={schemaNameHint(form.datastore)}
+        error={fieldError("schema")}
+      >
         <Input
           id="db-schema"
           value={form.schema}
@@ -437,7 +511,13 @@ export function DatabasesCreateScreen({
           onChange={(e) => set({ schema: e.target.value })}
         />
       </FormField>
-      <FormField label="User" htmlFor="db-user" required error={fieldError("user")}>
+      <FormField
+        label="User"
+        htmlFor="db-user"
+        required
+        hint={userNameHint(form.datastore)}
+        error={fieldError("user")}
+      >
         <Input
           id="db-user"
           value={form.user}
@@ -451,7 +531,7 @@ export function DatabasesCreateScreen({
           label="Host"
           htmlFor="db-host"
           required
-          hint="Addresses the user may connect from. % allows any address the network permits."
+          hint={TROVE_HOST_HINT}
           error={fieldError("host")}
         >
           <Input
@@ -564,6 +644,7 @@ export function DatabasesCreateScreen({
     <div>
       {summaryRow("Name", form.name || "Not set", !form.name.trim(), "engine")}
       {summaryRow("Engine", `${form.datastore} ${form.version}`, false, "engine")}
+      {restore?.state === "ready" ? summaryRow("Backup", restore.name, false, "engine") : null}
       {summaryRow("Flavor", flavor ? flavorLabel(flavor) : "Not set", false, "size")}
       {/* Danger follows the FIELD's own rule, not a second bounds check that could read `1.5`
           as fine while the field refuses it. */}
@@ -678,6 +759,25 @@ export function DatabasesCreateScreen({
     />
   );
 
+  const banner = restore ? (
+    <div className={styles.restoreBanner}>
+      {restoreBlock ? (
+        <InfoNote tone="warning">
+          <div className={styles.restoreNoteRow}>
+            <span role={restore.state === "loading" ? "status" : "alert"}>{restoreBlock}</span>
+            {restore.state === "error" ? (
+              <Button variant="outline" size="sm" onClick={restore.retry}>
+                Retry
+              </Button>
+            ) : null}
+          </div>
+        </InfoNote>
+      ) : restore.state === "ready" ? (
+        <InfoNote tone="info">Restores backup {restore.name} into this new database.</InfoNote>
+      ) : null}
+    </div>
+  ) : undefined;
+
   return (
     <CreateShell
       backHref="/databases"
@@ -687,6 +787,7 @@ export function DatabasesCreateScreen({
       open={open}
       onOpenChange={(id, next) => setOpen((o) => ({ ...o, [id]: next }))}
       footprint={footprint}
+      banner={banner}
       ctaLabel="Create database"
       onSubmit={submit}
     />
@@ -701,5 +802,6 @@ export function DatabasesCreateScreen({
 export function DatabasesCreateClient() {
   const pickers = useDatabaseCreatePickers();
   const launch = useDatabaseCreateLauncher();
-  return <DatabasesCreateScreen pickers={pickers} onSubmit={launch} />;
+  const restore = useRestoreSource(useSearchParams().get("backup"));
+  return <DatabasesCreateScreen pickers={pickers} onSubmit={launch} restore={restore} />;
 }

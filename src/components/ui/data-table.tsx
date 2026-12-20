@@ -6,21 +6,20 @@ import type { Transition } from "motion/react";
 
 import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useColumnResizeDrag } from "@/hooks/use-column-resize-drag";
-import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
+import { useColumnWidths } from "@/hooks/use-column-widths";
 import {
   TABLE_RESIZED_COLUMN_MIN_WIDTH,
-  readRawWidths,
-  writeRawWidths,
+  rawColumnWidthStorage,
 } from "@/lib/table-layout";
 import { resolveRowMotion } from "@/lib/table-motion";
 
 // DataTable — the resource table. Column config is TanStack-shaped
 // (key / header / cell / sortable / sortAccessor). Supports controlled or
-// internal sorting, row selection, drag-to-resize columns (persisted via
-// `table-layout`'s raw storage helpers), a trailing row-action slot, a
-// selection-bar slot (bulk actions, rendered above the header when ≥1 row is
-// selected), a footer slot (pagination), sticky header, and an empty state.
+// internal sorting, row selection, drag-to-resize columns (state and persistence
+// owned by `useColumnWidths`, stored through `table-layout`'s raw storage
+// adapter), a trailing row-action slot, a selection-bar slot (bulk actions,
+// rendered above the header when ≥1 row is selected), a footer slot
+// (pagination), sticky header, and an empty state.
 
 export interface TableColumn<T = unknown> {
   key: string;
@@ -440,53 +439,21 @@ export function DataTable<T = unknown>({
     else setInternalSel(next);
   };
 
-  // Stored widths live in the browser's own storage, which the server cannot
-  // read. Seeding them during render would make the server and the hydrating
-  // client emit different `width` styles on the header cells. They are
-  // adopted in a layout effect instead — after hydration but before paint —
-  // mirroring `SubResourceTable`'s hydration guard (`table-layout`'s scope
-  // note). Read once per `storageKey`; a later resize owns the state from
-  // then on.
-  const [colW, setColW] = React.useState<Record<string, number> | null>(null);
-  const hydratedFor = React.useRef<string | null>(null);
-  useIsomorphicLayoutEffect(() => {
-    if (!storageKey || hydratedFor.current === storageKey) return;
-    hydratedFor.current = storageKey;
-    const stored = readRawWidths(storageKey);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time client-only mount hydration from the browser's own storage
-    if (Object.keys(stored).length) setColW(stored);
-  }, [storageKey]);
-
-  React.useEffect(() => {
-    // `!colW` is load-bearing: it stops the pre-hydration render (and every
-    // render before a real resize) from writing an empty map over whatever
-    // is already stored.
-    if (!storageKey || !colW) return;
-    writeRawWidths(storageKey, colW);
-  }, [colW, storageKey]);
-
-  const resizedRef = React.useRef(false);
-  const startDrag = useColumnResizeDrag();
-  const startResize =
-    (key: string, startW: number) =>
-    (e: React.MouseEvent | React.TouchEvent) => {
-      resizedRef.current = true;
-      // `startW` is this render's stored width when there is one.
-      const base = startW || RESIZE_FALLBACK_WIDTH;
-      startDrag(e, {
-        onDelta: (dx) => {
-          const w = Math.max(minColWidth, Math.round(base + dx));
-          setColW((prev) =>
-            prev?.[key] === w ? prev : { ...(prev ?? {}), [key]: w },
-          );
-        },
-        onEnd: () => {
-          setTimeout(() => {
-            resizedRef.current = false;
-          }, 0);
-        },
-      });
-    };
+  // Column widths — dragged or stored — are owned by `useColumnWidths`, which
+  // adopts the stored map after mount so the first render matches the server's.
+  // `resizingRef` is true during a drag and for one tick after it, so the
+  // pointer-up that ends a drag neither sorts the column nor animates the rows.
+  const columnIds = React.useMemo(() => columns.map((c) => c.key), [columns]);
+  const {
+    widths: colW,
+    startResize,
+    resizingRef,
+  } = useColumnWidths({
+    persistKey: storageKey,
+    storage: rawColumnWidthStorage,
+    columnIds,
+    minWidth: minColWidth,
+  });
 
   const { rowPad, rowMinHeight } = DENSITY[density];
   // Every list row is the same height, whether or not the resource has a row
@@ -520,7 +487,7 @@ export function DataTable<T = unknown>({
   }, [data, sort, columns, sortControlled]);
 
   const toggleSort = (col: TableColumn<T>) => {
-    if (!col.sortable || resizedRef.current) return;
+    if (!col.sortable || resizingRef.current) return;
     // The one order change the table can know is deliberate, because it is the
     // one it was asked for. Everything else arrives as new data with no note
     // saying who caused it.
@@ -749,10 +716,13 @@ export function DataTable<T = unknown>({
                     </span>
                     {canResize && (
                       <ResizeHandle
-                        onStart={startResize(
-                          col.key,
-                          typeof w === "number" ? w : RESIZE_FALLBACK_WIDTH,
-                        )}
+                        onStart={(e) =>
+                          startResize(e, col.key, {
+                            ...(colW ?? {}),
+                            [col.key]:
+                              (typeof w === "number" && w) || RESIZE_FALLBACK_WIDTH,
+                          })
+                        }
                       />
                     )}
                   </th>
@@ -797,7 +767,7 @@ export function DataTable<T = unknown>({
                     move={rowMotion.move}
                     // A column drag re-renders the table on every pointer move
                     // and never wants an animation out of it.
-                    layoutEnabled={!resizedRef.current}
+                    layoutEnabled={!resizingRef.current}
                     reduced={reduced}
                   >
                     {selectable && (

@@ -25,6 +25,7 @@ import type { DialogSectionItem, DialogSectionProps } from "@/components/pattern
 import { ProgressRail } from "@/components/ui/progress-rail";
 import type { Transfer } from "@/lib/transfers-store";
 import { s3CodeMessage } from "@/lib/openstack/s3/errors";
+import { OBJECT_KEY_MAX_BYTES } from "@/lib/openstack/swift";
 import { RESOLUTION_NOTE, type ConflictResolution } from "./_lib/upload-conflicts";
 import { Glyph } from "@/components/icons";
 import { VERBS } from "@/lib/notifications";
@@ -359,7 +360,7 @@ function NewFolderDialogBody({
               label: "Name",
               required: true,
               error: error ?? undefined,
-              hint: `Created inside ${prefix || `${bucket}/`}.`,
+              hint: `Created inside ${prefix || `${bucket}/`}. No slashes, and the full path is ${OBJECT_KEY_MAX_BYTES} bytes or fewer.`,
               control: (
                 <Input
                   id="folder-name"

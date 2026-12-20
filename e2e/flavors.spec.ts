@@ -459,8 +459,8 @@ test.describe("Flavors — View dialog (mock)", () => {
     await expect(valueOf(dlg, "Description")).toHaveText("—");
   });
 
-  // Nova sizes the root disk to the image when a flavor asks for 0, and this
-  // console boots every instance from a volume — so `0 GiB` would read as a
+  // A flavor that asks for 0 root disk leaves the size to whatever boots the
+  // instance (the image, or a boot volume) — so `0 GiB` would read as a
   // broken flavor rather than as the deliberate configuration it is.
   test("a ZERO root disk states its meaning, in the dialog AND the list column — never '0 GiB'", async ({
     page,
@@ -472,11 +472,11 @@ test.describe("Flavors — View dialog (mock)", () => {
     });
 
     const cell = row(page, "t1.nano");
-    await expect(cell.getByText("Set by the boot volume")).toBeVisible();
+    await expect(cell.getByText("Sized from the image or boot volume")).toBeVisible();
     await expect(cell.getByText("0 GiB")).toHaveCount(0);
 
     const dlg = await openView(page, "t1.nano");
-    await expect(valueOf(dlg, "Root Disk")).toHaveText("Set by the boot volume");
+    await expect(valueOf(dlg, "Root Disk")).toHaveText("Sized from the image or boot volume");
 
     // …and the treatment is scoped to the ROOT disk alone. Ephemeral 0 and
     // swap 0 are honest zeros — Nova means "none", not "decided elsewhere" —

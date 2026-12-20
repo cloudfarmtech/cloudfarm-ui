@@ -109,6 +109,11 @@ test.describe("Browsing", () => {
     await expect(page.getByText(/in this bucket/)).toHaveCount(0);
   });
 
+  test("shows the creation time from the container HEAD's X-Timestamp", async ({ page }) => {
+    await gotoBrowser(page);
+    await expect(page.getByText(/in this bucket · Created 15 Jan 2025/)).toBeVisible();
+  });
+
   test("the .. row is not a selection target, not even via select-all", async ({ page }) => {
     await gotoBrowser(page, {}, `/buckets/${ASSETS}?prefix=${encodeURIComponent("releases/")}`);
 

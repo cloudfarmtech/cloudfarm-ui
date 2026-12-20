@@ -47,7 +47,6 @@ function renderSection(volumes: ServerVolumeRow[], onResize = vi.fn()) {
       onConfirm={vi.fn()}
       onDialog={vi.fn()}
       onResize={onResize}
-      actionsMode="live"
     />,
   );
   return onResize;
@@ -55,27 +54,23 @@ function renderSection(volumes: ServerVolumeRow[], onResize = vi.fn()) {
 
 describe("resizeVolumeGate", () => {
   it("allows an in-use volume — the normal case for a volume attached to an instance", () => {
-    expect(resizeVolumeGate({ sizeGb: 80, status: "in-use" }, false)).toEqual({ ok: true });
+    expect(resizeVolumeGate({ sizeGb: 80, status: "in-use" })).toEqual({ ok: true });
   });
 
   it("allows an available volume too — Cinder extends both", () => {
-    expect(resizeVolumeGate({ sizeGb: 80, status: "available" }, false)).toEqual({ ok: true });
+    expect(resizeVolumeGate({ sizeGb: 80, status: "available" })).toEqual({ ok: true });
   });
 
   it("withdraws it mid-transition, naming the state", () => {
-    const gate = resizeVolumeGate({ sizeGb: 80, status: "extending" }, false);
+    const gate = resizeVolumeGate({ sizeGb: 80, status: "extending" });
     expect(gate.ok).toBe(false);
     expect(gate.ok === false && gate.reason).toMatch(/in use/i);
   });
 
   it("withdraws it when the size could not be read — there is no floor to grow past", () => {
-    const gate = resizeVolumeGate({ sizeGb: undefined, status: "in-use" }, false);
+    const gate = resizeVolumeGate({ sizeGb: undefined, status: "in-use" });
     expect(gate.ok).toBe(false);
     expect(gate.ok === false && gate.reason).toMatch(/size could not be read/i);
-  });
-
-  it("withdraws it while actions are blocked, whatever the volume says", () => {
-    expect(resizeVolumeGate({ sizeGb: 80, status: "in-use" }, true).ok).toBe(false);
   });
 });
 

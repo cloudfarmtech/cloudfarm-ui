@@ -64,7 +64,7 @@ const VIEW: ServerDetailView = {
 };
 
 function base() {
-  return { view: VIEW, blocked: false, onEdit: vi.fn(), admin: false };
+  return { view: VIEW, onEdit: vi.fn(), admin: false };
 }
 
 describe("OverviewSection — Flavor opens the shared View dialog", () => {

@@ -11,6 +11,9 @@
 
 import type * as trove from "@/lib/openstack/trove";
 import type { PageState } from "@/lib/async-state";
+import { isTroveTransitional } from "@/app/[type]/_components/database-config";
+import { isPostgres } from "@/app/[type]/new/_lib/databases-create-form";
+import { ALREADY_DELETING_BLOCK, backupDeleteBlock, backupRestoreBlock, toDatabaseBackupRows, type DatabaseBackupRow as RuledBackupRow } from "@/app/[type]/_components/_lib/database-backup-rules";
 
 export type { PageState };
 
@@ -20,6 +23,10 @@ export interface DatabaseReplicaRow {
   id: string;
   name: string;
   status: string;
+  /** The version name the replica runs ("11.4"); "" when none came back. */
+  version: string;
+  /** Its version number ("11.4.10") when Trove reports one. */
+  versionNumber: string | null;
 }
 
 export interface DatabaseSchemaRow {
@@ -38,6 +45,15 @@ export interface DatabaseBackupRow {
   status: string;
   size?: number;
   created: string;
+  /** Why Trove would refuse the delete right now, as a lowercase fragment, or
+   *  `null` when it can go ahead. */
+  deleteBlock: string | null;
+  /** How many incremental backups Trove also deletes with this one. */
+  cascadeCount: number;
+  /** Why this backup cannot seed a new database, as a lowercase fragment, or
+   *  `null` when it can. Reads the backup alone, so it never waits on the
+   *  incremental-backup check that holds Delete back. */
+  restoreBlock: string | null;
 }
 
 export interface DatabaseDetailView {
@@ -134,7 +150,13 @@ export interface DatabaseDetailView {
   databases: DatabaseSchemaRow[];
   users: DatabaseUserRow[];
   backups: DatabaseBackupRow[];
+  /** True when at least one backup row is blocked because the incremental-backups
+   *  check failed, so the section can offer a Retry for it. */
+  backupsCheckFailed: boolean;
   replicas: DatabaseReplicaRow[];
+  /** How many replicas the instance record lists. `replicas` can hold fewer
+   *  while their reads are unresolved, failed or past the fan-out bound. */
+  replicaCount: number;
 }
 
 export interface DetailReads {
@@ -143,6 +165,19 @@ export interface DetailReads {
   databases: trove.TroveDatabaseRef[];
   users: trove.TroveUser[];
   backups: trove.TroveBackup[];
+  /** The PROJECT's backups, which Trove cascades a delete across by
+   *  `parent_id` regardless of the source instance: an incremental of another
+   *  database can hang off a backup shown here. `"loading"` / `"error"` while
+   *  that read has not settled or failed; the Delete is blocked until it has. */
+  projectBackups: trove.TroveBackup[] | "loading" | "error";
+  /** What a refetch of the project list, made for exactly the ids it was
+   *  missing, settled to. `"absent"`: the list still lacks them, so their rules
+   *  come from this instance's own backups. `"error"`: that read failed.
+   *  Undefined while no such refetch has settled — the rows stay blocked. */
+  missingFromProject?: "absent" | "error";
+  /** Backups whose delete Trove accepted and whose row has not disappeared:
+   *  their Restore and Delete are blocked as already being deleted. */
+  pendingBackupDeletes?: ReadonlySet<string>;
   /** Fan-out reads for `replicas[]` (ids-only on the instance record) and, for
    *  a replica instance, its single primary — both resolved to name/status. */
   replicaInstances: trove.TroveInstance[];
@@ -169,12 +204,53 @@ function role(instance: trove.TroveInstance): DatabaseRole {
   return "standalone";
 }
 
+const CHECKING_BLOCK = "checking incremental backups…";
+const CHECK_FAILED_BLOCK = "couldn’t check incremental backups";
+
+/** The Backups section's notice when that check failed: the row reason above,
+ *  plus what it costs the operator. */
+export const BACKUPS_CHECK_FAILED_NOTICE = "Couldn’t check incremental backups, so Delete stays unavailable.";
+
+/** This instance's backups, with the delete rules read off the project-wide
+ *  list merged with this instance's own rows (an incremental can reach this
+ *  instance's list before the project list's next read). Without the project
+ *  list the cascade is unknown, so Delete stays blocked; a backup that list
+ *  still lacks after a refetch for it takes its rules from the merged rows. */
+function assembleBackupRows(reads: DetailReads): DatabaseBackupRow[] {
+  const { projectBackups, missingFromProject, pendingBackupDeletes } = reads;
+  const listed = Array.isArray(projectBackups) ? new Set(projectBackups.map((b) => b.id)) : null;
+  let ruled: Map<string, RuledBackupRow> | null = null;
+  if (Array.isArray(projectBackups)) {
+    const byId = new Map<string, trove.TroveBackup>();
+    for (const b of projectBackups) byId.set(b.id, b);
+    for (const b of reads.backups) byId.set(b.id, b);
+    ruled = new Map(toDatabaseBackupRows(Array.from(byId.values())).map((r) => [r.id, r] as const));
+  }
+  return reads.backups.map((b) => {
+    const missing = !listed?.has(b.id);
+    const row = !missing || missingFromProject === "absent" ? ruled?.get(b.id) : undefined;
+    const failed = projectBackups === "error" || (missing && missingFromProject === "error");
+    const deleting = pendingBackupDeletes?.has(b.id) ?? false;
+    return {
+      id: b.id,
+      name: b.name,
+      status: b.status,
+      size: b.size ?? undefined,
+      created: b.created,
+      deleteBlock: deleting ? ALREADY_DELETING_BLOCK : row ? backupDeleteBlock(row) : failed ? CHECK_FAILED_BLOCK : CHECKING_BLOCK,
+      cascadeCount: row?.descendantIds.length ?? 0,
+      restoreBlock: deleting ? ALREADY_DELETING_BLOCK : backupRestoreBlock(b),
+    };
+  });
+}
+
 export function assembleDatabaseDetailView(reads: DetailReads): DatabaseDetailView {
   const { instance } = reads;
   // `addresses` is absent entirely when Trove has a `hostname` for the instance
   // — the view emits one or the other, never both (trove/instance/views.py:54-62)
   // — so no hostname guard is needed here: there is simply nothing to read.
   const addresses = instance.addresses ?? [];
+  const backups = assembleBackupRows(reads);
 
   return {
     id: instance.id,
@@ -212,14 +288,16 @@ export function assembleDatabaseDetailView(reads: DetailReads): DatabaseDetailVi
 
     databases: reads.databases.map((d) => ({ name: d.name })),
     users: reads.users.map((u) => ({ name: u.name, host: u.host, databases: u.databases.map((d) => d.name) })),
-    backups: reads.backups.map((b) => ({
-      id: b.id,
-      name: b.name,
-      status: b.status,
-      size: b.size ?? undefined,
-      created: b.created,
+    backups,
+    backupsCheckFailed: backups.some((b) => b.deleteBlock === CHECK_FAILED_BLOCK),
+    replicas: reads.replicaInstances.map((r) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      version: r.datastore?.version ?? "",
+      versionNumber: r.datastore?.version_number ?? null,
     })),
-    replicas: reads.replicaInstances.map((r) => ({ id: r.id, name: r.name, status: r.status })),
+    replicaCount: instance.replicas?.length ?? 0,
   };
 }
 
@@ -257,7 +335,9 @@ export function emptyDatabaseDetailView(id: string): DatabaseDetailView {
     databases: [],
     users: [],
     backups: [],
+    backupsCheckFailed: false,
     replicas: [],
+    replicaCount: 0,
   };
 }
 
@@ -313,4 +393,143 @@ export function defaultBackupName(instanceName: string, now: Date = new Date()):
     `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
     `-${pad(now.getHours())}${pad(now.getMinutes())}`;
   return `${instanceName}-${stamp}`;
+}
+
+/* -------------------------------- upgrade ---------------------------------- */
+
+/** A version as Trove names it and, when it reports one, numbers it. */
+interface VersionRef {
+  name: string;
+  number: string | null;
+}
+
+const hasDigits = (v: string) => /\d/.test(v);
+
+/**
+ * Numeric order of two version strings, comparing their digit runs left to
+ * right with a missing part as 0, so "11.8" sorts above "11.4" and "10.6" (a
+ * string sort puts "10.6" above "9.9"). `null` when either side has no digits:
+ * "latest" or "stable" has no place in the order, and guessing one is how a
+ * downgrade gets offered.
+ */
+function compareVersions(a: string, b: string): number | null {
+  if (!hasDigits(a) || !hasDigits(b)) return null;
+  const pa = a.match(/\d+/g)!.map(Number);
+  const pb = b.match(/\d+/g)!.map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** Orders two versions like with like: by number when both carry one, else by
+ *  name. A number against a bare name would read "11.8.2" above "11.8". */
+function compareRefs(a: VersionRef, b: VersionRef): number | null {
+  return a.number !== null && b.number !== null ? compareVersions(a.number, b.number) : compareVersions(a.name, b.name);
+}
+
+const targetRef = (v: trove.TroveDatastoreVersion): VersionRef => ({ name: v.name, number: v.version ?? null });
+const currentRef = (view: Pick<DatabaseDetailView, "versionNumber" | "datastoreVersion">): VersionRef => ({
+  name: view.datastoreVersion,
+  number: view.versionNumber,
+});
+const replicaRef = (r: DatabaseReplicaRow): VersionRef => ({ name: r.version, number: r.versionNumber });
+
+type UpgradeView = Pick<DatabaseDetailView, "datastoreVersion" | "versionNumber" | "role" | "replicas">;
+
+/** The database's own datastore among the listed ones, matched on its name. */
+export function datastoreFor(
+  datastores: readonly trove.TroveDatastoreEntry[] | undefined,
+  view: Pick<DatabaseDetailView, "datastoreType">,
+): trove.TroveDatastoreEntry | undefined {
+  return datastores?.find((d) => d.name === view.datastoreType);
+}
+
+/** Active versions of the datastore that are provably newer than the one the
+ *  database runs, oldest first. The same version is excluded by name, and so is
+ *  any version whose order against the current one cannot be told.
+ *
+ *  Only newer: MySQL and MariaDB convert their data files on the way up and do
+ *  not start on files written by a newer major version, so an older target ends
+ *  in ERROR with no rollback. */
+function newerVersions(
+  entry: trove.TroveDatastoreEntry | undefined,
+  view: UpgradeView,
+): trove.TroveDatastoreVersion[] {
+  if (!entry) return [];
+  const current = currentRef(view);
+  return (entry.versions ?? [])
+    .filter((v) => v.active !== false && v.name !== view.datastoreVersion)
+    .filter((v) => (compareRefs(targetRef(v), current) ?? 0) > 0)
+    .sort((a, b) => compareVersions(a.version ?? a.name, b.version ?? b.name) ?? 0);
+}
+
+/**
+ * The versions this database can be upgraded to, oldest first: the newer active
+ * versions of its own datastore (see `newerVersions`).
+ *
+ * On a primary the target is also no newer than any replica. A replica must run
+ * the source's version or newer, and Trove checks none of it. A replica whose
+ * version cannot be ordered against the target rules the target out.
+ */
+export function upgradeTargets(
+  entry: trove.TroveDatastoreEntry | undefined,
+  view: UpgradeView,
+): trove.TroveDatastoreVersion[] {
+  const newer = newerVersions(entry, view);
+  if (view.role !== "primary") return newer;
+  return newer.filter((v) => view.replicas.every((r) => (compareRefs(targetRef(v), replicaRef(r)) ?? 1) <= 0));
+}
+
+/**
+ * Why Upgrade is unavailable right now, as a lowercase fragment, or `null` when
+ * it can go ahead. Trove checks nothing before it starts an upgrade, so this is
+ * the only gate, and it is read again wherever the write could go out.
+ *
+ * `datastores` is the datastore list once it has loaded and `undefined` before.
+ * A primary is blocked when newer versions exist but none is at or below its
+ * oldest replica. Without the list that is judged from the replicas alone: one
+ * runs nothing newer than the primary, so no newer target can satisfy it.
+ */
+export function upgradeBlock(
+  view: Pick<DatabaseDetailView, "status" | "datastoreType" | "datastoreVersion" | "versionNumber" | "role" | "replicas" | "replicaCount">,
+  datastores?: readonly trove.TroveDatastoreEntry[],
+): string | null {
+  if (isPostgres(view.datastoreType)) return "not supported for PostgreSQL";
+  if (isTroveTransitional(view.status)) return "locked";
+  if (view.status === "RESTART_REQUIRED") return "restart first";
+  if (view.status !== "ACTIVE") return "not active";
+  const current = currentRef(view);
+  if (!hasDigits(current.number ?? current.name)) return "version order unknown";
+  if (view.role === "primary") {
+    if (view.replicas.length < view.replicaCount) return "replica versions unknown";
+    if (view.replicas.some((r) => compareRefs(replicaRef(r), current) === null)) return "replica versions unknown";
+    if (datastores) {
+      const entry = datastoreFor(datastores, view);
+      if (newerVersions(entry, view).length > 0 && upgradeTargets(entry, view).length === 0) return "upgrade replicas first";
+    } else if (view.replicas.some((r) => (compareRefs(replicaRef(r), current) ?? 0) <= 0)) {
+      return "upgrade replicas first";
+    }
+  }
+  return null;
+}
+
+/**
+ * The refusal for upgrading to `versionId` right now, as a lowercase fragment,
+ * or `null` when the write may go out: the database's own block, or the chosen
+ * version no longer being one of its targets. Read live at the picker's submit,
+ * at the confirm and again, on fresh reads, immediately before the write.
+ */
+export function upgradeRefusal(
+  view: Parameters<typeof upgradeBlock>[0],
+  datastores: readonly trove.TroveDatastoreEntry[] | undefined,
+  versionId: string,
+): string | null {
+  const block = upgradeBlock(view, datastores);
+  if (block) return block;
+  if (!datastores) return "version list not loaded";
+  return upgradeTargets(datastoreFor(datastores, view), view).some((v) => v.id === versionId)
+    ? null
+    : "version no longer available";
 }

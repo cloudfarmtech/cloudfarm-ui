@@ -14,7 +14,7 @@ import styles from "../volume-actions.module.css";
 
 /* --------------------------------- icons ---------------------------------- */
 // The action glyph set (paths, the Lucide override map and the `VolumeGlyph`
-// renderer) lives in the single icon home, `src/components/icons.tsx`
+// renderer) lives in the single icon home, `src/components/icons`
 // (CONTRIBUTING.md, "Icons and tokens"). Re-exported here for the importers of
 // this module (and of `volume-actions.tsx`, which re-exports it in turn).
 export { VolumeGlyph };

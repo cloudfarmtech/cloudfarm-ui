@@ -24,7 +24,8 @@ import { hasService } from "@/lib/openstack/catalog";
 import { parseOpenStackError } from "@/lib/openstack/errors";
 import { stateReportTitle, VERBS } from "@/lib/notifications";
 import type { CreateBackupInput } from "@/lib/openstack/trove";
-import { useDatabaseBackupList, type DatabaseBackupRow } from "@/hooks/use-database-backups";
+import { useDatabaseBackupList } from "@/hooks/use-database-backups";
+import type { DatabaseBackupRow } from "./_lib/database-backup-rules";
 import { useDatabaseBackupActions } from "@/hooks/use-database-backup-actions";
 
 import { ResourceListClient } from "./ResourceListClient";

@@ -124,3 +124,21 @@ describe("buildDatabaseCreateBody — availability zone", () => {
     );
   });
 });
+
+describe("buildDatabaseCreateBody — restore", () => {
+  const BACKUP = "7f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+
+  it("adds restorePoint with the raw backup uuid and leaves every other key as it was", () => {
+    const plain = buildDatabaseCreateBody(input());
+    const restored = buildDatabaseCreateBody(input({ restoreBackupId: BACKUP }));
+    expect(restored.restorePoint).toEqual({ backupRef: BACKUP });
+    const { restorePoint, ...rest } = restored;
+    expect(restorePoint).toBeDefined();
+    expect(rest).toEqual(plain);
+  });
+
+  it("sends no restorePoint on a plain create", () => {
+    expect(buildDatabaseCreateBody(input())).not.toHaveProperty("restorePoint");
+    expect(buildDatabaseCreateBody(input({ restoreBackupId: "" }))).not.toHaveProperty("restorePoint");
+  });
+});

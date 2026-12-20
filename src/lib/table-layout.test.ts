@@ -13,6 +13,8 @@ import {
   storageKey,
   readRawWidths,
   writeRawWidths,
+  rawColumnWidthStorage,
+  versionedColumnWidthStorage,
   type ColumnLike,
 } from "./table-layout";
 
@@ -168,6 +170,14 @@ describe("table-layout — persistence (v2, keyed by column id)", () => {
     expect(readWidths("t", ["a", "b"])).toBeNull();
   });
 
+  it("readWidths drops non-finite column values", () => {
+    localStorage.setItem(
+      storageKey("t"),
+      JSON.stringify({ version: 2, columns: { name: "abc", cidr: 140 } }),
+    );
+    expect(readWidths("t", ["name", "cidr"])).toEqual({ cidr: 140 });
+  });
+
   it("resetWidths clears v2 plus every retired key generation", () => {
     writeWidths("t", { a: 100 });
     localStorage.setItem("subtable:t:v1", JSON.stringify({ version: 1, columns: { a: 100 } }));
@@ -216,5 +226,28 @@ describe("table-layout — persistence (raw, unversioned — the list data-table
       JSON.stringify({ good: 150, str: "150", flag: true, nested: { x: 1 }, bad: null }),
     );
     expect(readRawWidths("mixed")).toEqual({ good: 150 });
+  });
+});
+
+describe("table-layout — column width storage adapters", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("the raw adapter reads and writes the bare map under the caller's key; an empty store reads as null; nothing to clear", () => {
+    expect(rawColumnWidthStorage.read("cf-x-cols", ["name"])).toBeNull();
+    rawColumnWidthStorage.write("cf-x-cols", { name: 200 });
+    expect(JSON.parse(localStorage.getItem("cf-x-cols")!)).toEqual({ name: 200 });
+    expect(rawColumnWidthStorage.read("cf-x-cols", ["name"])).toEqual({ name: 200 });
+    expect(rawColumnWidthStorage.clear).toBeUndefined();
+  });
+
+  it("the versioned adapter reads, writes and clears the v2 envelope by table id", () => {
+    versionedColumnWidthStorage.write("t", { name: 200, cidr: 120 });
+    expect(JSON.parse(localStorage.getItem(storageKey("t"))!)).toEqual({
+      version: 2,
+      columns: { name: 200, cidr: 120 },
+    });
+    expect(versionedColumnWidthStorage.read("t", ["name"])).toEqual({ name: 200 });
+    versionedColumnWidthStorage.clear?.("t");
+    expect(localStorage.getItem(storageKey("t"))).toBeNull();
   });
 });

@@ -21,6 +21,13 @@ import type { ClientAuthentication, LbProvider, TlsVersion } from "@/lib/opensta
 const CIPHERS_MAX = 2048;
 
 /**
+ * The hint under every Cipher list field: the same two constraints
+ * `cipherErrors` enforces (colon-separated shape, `CIPHERS_MAX` length), then
+ * what a blank field means. The length is interpolated, never typed.
+ */
+export const CIPHER_LIST_HINT = `Colon-separated cipher names, ${CIPHERS_MAX} characters or fewer. Blank uses the deployment’s default suite.`;
+
+/**
  * The listener and the pool apply the identical pair of cipher rules, so they
  * are composed once here rather than written out twice — the second copy is
  * where the two would drift.

@@ -26,7 +26,12 @@
  *   GET /trove/v1.0/{project}/flavors/{flavorId}         → flavor resolve
  *   GET /trove/v1.0/{project}/instances/{id}/databases   → schemas section
  *   GET /trove/v1.0/{project}/instances/{id}/users       → users section
+ *   PUT /trove/v1.0/{project}/instances/{id}/users/{name@host}                 → edit user (recorded)
+ *   GET|PUT /trove/v1.0/{project}/instances/{id}/users/{name@host}/databases    → access read / grant (recorded)
+ *   DELETE /trove/v1.0/{project}/instances/{id}/users/{name@host}/databases/{db} → revoke (recorded)
  *   GET /trove/v1.0/{project}/instances/{id}/backups     → backups section
+ *   GET /trove/v1.0/{project}/backups                    → project-wide list the
+ *                                                          backup delete rules read
  *   GET /trove/v1.0/{project}/instances/{replicaId}      → replica fan-out (≤3)
  */
 import type { Page, Route } from "@playwright/test";
@@ -67,10 +72,25 @@ export interface MockInstance {
   service_status_updated?: string;
 }
 
+/** One user write the page sent: the raw (still percent-encoded) path and the
+ *  parsed JSON body, `null` for a request with none. */
+export interface UserWrite { method: string; path: string; body: unknown }
+
+/** The MariaDB versions `GET /datastores` serves: 11.9 is inactive, so it is
+ *  never an upgrade target. */
+export const UPGRADE_VERSION_IDS = {
+  v106: "5f0d7c1e-3b2a-4e6d-8a10-1c2b3d4e5f01",
+  v114: "5f0d7c1e-3b2a-4e6d-8a10-1c2b3d4e5f02",
+  v118: "5f0d7c1e-3b2a-4e6d-8a10-1c2b3d4e5f03",
+  v119: "5f0d7c1e-3b2a-4e6d-8a10-1c2b3d4e5f04",
+} as const;
+
 export interface MockDatabase { name: string }
 export interface MockUser { name: string; host: string; databases: { name: string }[] }
 export interface MockBackup {
   id: string; name: string; status: string; size?: number; created: string; instance_id: string;
+  /** Set on an incremental backup: the backup it is built on. */
+  parent_id?: string;
 }
 export interface MockFlavor { str_id: string; id: null; name: string; ram: number; vcpus: number }
 
@@ -173,6 +193,10 @@ export interface DatabaseDetailMockInit {
   databases?: MockDatabase[];
   users?: MockUser[];
   backups?: MockBackup[];
+  /** Answer this many leading reads of the project-wide backups list with a 500
+   *  before serving it normally. The app retries a failed read once on its own, so
+   *  `2` leaves the incremental-backups check failed until the user presses Retry. */
+  projectBackupsFailures?: number;
   /** Extra instances resolvable via the replica fan-out GET, keyed by id. */
   replicaInstances?: MockInstance[];
   region?: string;
@@ -235,6 +259,8 @@ export async function installDatabaseDetailMock(
   instance: MockInstance;
   createdInstances: Record<string, unknown>[];
   accessWrites: Record<string, unknown>[];
+  userWrites: UserWrite[];
+  upgradeWrites: Record<string, unknown>[];
 }> {
   const instance = init.instance ?? readyInstance();
   /** Every `POST /instances` body the page sent, in order — the Create Replica
@@ -247,11 +273,18 @@ export async function installDatabaseDetailMock(
   // Recorded for specs that assert the access write, which the screen sends only
   // when `PUBLIC_ACCESS_SUPPORTED` (DatabasesDetailClient.tsx) is on.
   const accessWrites: Record<string, unknown>[] = [];
+  /** Every write under `/users/{name@host}` — edit, grant, revoke — in order.
+   *  The path is the raw pathname, so the percent-encoded `name@host` segment
+   *  is asserted exactly as it went on the wire. */
+  const userWrites: UserWrite[] = [];
+  /** Every `PUT /instances/{id}` body carrying `datastore_version`, in order. */
+  const upgradeWrites: Record<string, unknown>[] = [];
   const flavor = init.flavor === undefined ? READY_FLAVOR : init.flavor;
   const databases = init.databases ?? readyDatabases();
   const users = init.users ?? readyUsers();
   const backups = init.backups ?? readyBackups(instance.id);
   const replicaInstances = init.replicaInstances ?? [REPLICA_1, REPLICA_2];
+  let projectBackupsFailuresLeft = init.projectBackupsFailures ?? 0;
   const instancesById = new Map<string, MockInstance>([[instance.id, instance], ...replicaInstances.map((r) => [r.id, r] as const)]);
 
   await seedDetailEnv(page, init);
@@ -315,11 +348,31 @@ export async function installDatabaseDetailMock(
 
     if (!/\/trove\/v1\.0\//.test(path)) return json(route, {}, 200);
 
+    /* ---- one user: edit, access read, grant, revoke. `{seg}` is the
+       percent-encoded `name@host`; the access read is served from the same
+       fixture the Users table is, so the two agree. ---- */
+    const userMatch = new RegExp(`/instances/${instance.id}/users/([^/]+)(/databases(?:/([^/]+))?)?$`).exec(path);
+    if (userMatch) {
+      const [, seg, databasesPath] = userMatch;
+      if (method === "GET" && databasesPath === "/databases") {
+        const [name, host] = decodeURIComponent(seg).split("@");
+        const found = users.find((u) => u.name === name && u.host === host);
+        if (!found) return json(route, { itemNotFound: { message: `User ${name} cannot be found on the instance.`, code: 404 } }, 404);
+        return json(route, { databases: found.databases });
+      }
+      if (method === "PUT" || method === "DELETE") {
+        const raw = req.postData();
+        userWrites.push({ method, path, body: raw ? JSON.parse(raw) : null });
+        return json(route, {}, 202);
+      }
+    }
+
     /* ---- access / name / configuration writes ---- */
     if (method === "PUT" && new RegExp(`/instances/${instance.id}$`).test(path)) {
       const body = JSON.parse(req.postData() ?? "{}") as { instance?: Record<string, unknown> };
       const patch = body.instance ?? {};
       if (patch.access) accessWrites.push(patch.access as Record<string, unknown>);
+      if (patch.datastore_version !== undefined) upgradeWrites.push(patch);
       return json(route, {}, 202);
     }
 
@@ -329,6 +382,22 @@ export async function installDatabaseDetailMock(
       createdInstances.push(body.instance ?? {});
       return json(route, {
         instance: { ...instance, id: "new-replica-0001", name: String(body.instance?.name ?? ""), status: "BUILD", operating_status: "", replicas: undefined, replica_of: { id: instance.id } },
+      });
+    }
+
+    /* ---- the Upgrade dialog's version list ---- */
+    if (method === "GET" && /\/datastores$/.test(path)) {
+      return json(route, {
+        datastores: [{
+          id: "ds-mariadb",
+          name: "MariaDB",
+          versions: [
+            { id: UPGRADE_VERSION_IDS.v118, name: "11.8", version: "11.8.2", active: true },
+            { id: UPGRADE_VERSION_IDS.v106, name: "10.6", version: "10.6.21", active: true },
+            { id: UPGRADE_VERSION_IDS.v119, name: "11.9", version: "11.9.0", active: false },
+            { id: UPGRADE_VERSION_IDS.v114, name: "11.4", version: "11.4.10", active: true },
+          ],
+        }],
       });
     }
 
@@ -367,9 +436,17 @@ export async function installDatabaseDetailMock(
     if (method === "GET" && path.endsWith(`/instances/${instance.id}/databases`)) return json(route, { databases });
     if (method === "GET" && path.endsWith(`/instances/${instance.id}/users`)) return json(route, { users });
     if (method === "GET" && path.endsWith(`/instances/${instance.id}/backups`)) return json(route, { backups });
+    /* ---- the project-wide backup list the delete rules are read off ---- */
+    if (method === "GET" && /\/v1\.0\/[^/]+\/backups$/.test(path)) {
+      if (projectBackupsFailuresLeft > 0) {
+        projectBackupsFailuresLeft -= 1;
+        return json(route, { computeFault: { message: "Trove is unavailable.", code: 500 } }, 500);
+      }
+      return json(route, { backups });
+    }
 
     return json(route, {}, 200);
   });
 
-  return { instance, createdInstances, accessWrites };
+  return { instance, createdInstances, accessWrites, userWrites, upgradeWrites };
 }

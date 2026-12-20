@@ -42,7 +42,7 @@ interface ActionSpec {
   past: string;
   /**
    * The action's mark, by canonical name. Every entry resolves in the single
-   * icon home (`src/components/icons.tsx`) — the list draws it through
+   * icon home (`src/components/icons`) — the list draws it through
    * `<Glyph name=…>`, exactly as the instance-detail action bar does, so an
    * instance action reads as the same glyph on every screen.
    */

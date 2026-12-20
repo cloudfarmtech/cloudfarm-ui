@@ -47,7 +47,7 @@ import {
 import styles from "../resource-list.module.css";
 
 /* --------------------------------- glyphs ---------------------------------- */
-// The wrapper is the shared PathGlyph (src/components/icons.tsx);
+// The wrapper is the shared PathGlyph (src/components/icons);
 // only this file's `d`-string constant stays local.
 
 const PATH = {

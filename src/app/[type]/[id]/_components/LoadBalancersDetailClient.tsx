@@ -778,9 +778,9 @@ export function LoadBalancersDetailScreen({
                   <Glyph name="chevronDown" size={14} strokeWidth={1.8} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {/* A disabled menu item cannot host a tooltip reliably, so a
-                      lock reason rides the item's trailing `hint` as a lowercase
-                      fragment; the full sentence stays on Edit. */}
+                  {/* A lock reason rides the item's trailing `hint` as a lowercase
+                      fragment, visible without a hover; the full sentence stays
+                      on Edit. */}
                   <DropdownMenuItem
                     disabled={actDisabled}
                     hint={actDisabled ? lockHint : undefined}
@@ -807,9 +807,8 @@ export function LoadBalancersDetailScreen({
                       icon={<LbGlyph name="failover" size={16} strokeWidth={1.7} />}
                       onSelect={recoveryLocked ? undefined : () => setDialog({ kind: "failover" })}
                     >
-                      {/* No tooltip on what this does: a focusable tooltip wrapper
-                          inside a menu item is a nested control, and the confirm
-                          below already says it recreates the amphora. */}
+                      {/* No tooltip on what this does: the confirm below already says
+                          it recreates the amphora. */}
                       Fail over
                     </DropdownMenuItem>
                   ) : null}

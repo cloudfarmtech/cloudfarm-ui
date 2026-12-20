@@ -11,7 +11,7 @@ import * as React from "react";
 
 import { ViewDialog, type ViewDialogRow } from "@/components/patterns/ViewDialog";
 import { BackupIcon } from "@/components/icons";
-import type { DatabaseBackupRow } from "@/hooks/use-database-backups";
+import type { DatabaseBackupRow } from "./_lib/database-backup-rules";
 
 import { BackupStatusCell } from "./database-config";
 import { backupTypeLabel } from "./database-backup-config";

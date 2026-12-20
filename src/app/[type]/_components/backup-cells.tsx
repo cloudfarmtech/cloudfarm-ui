@@ -16,8 +16,10 @@ import { ClipTooltip, useClipped } from "@/components/patterns/clip-tooltip";
 
 // Backup status chip — reuses the shared StatusIndicator treatment (spinner for
 // progress, dot for terminal, the 6-bucket vocabulary). On an error bucket the
-// chip carries the verbatim `fail_reason` as its tooltip.
-export function BackupStatusCell({ status, failReason }: { status: string; failReason: string }) {
+// chip carries the verbatim `fail_reason` as its tooltip. A caller that already
+// prints the fault in prose beside the chip leaves `failReason` out and gets the
+// bare chip.
+export function BackupStatusCell({ status, failReason }: { status: string; failReason?: string }) {
   // Unknown routes FIRST → neutral grey dot (never a spinner). Only then the
   // mapped progress/error/good treatment.
   const kind = isBackupUnknown(status)

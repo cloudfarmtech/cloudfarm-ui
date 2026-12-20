@@ -19,7 +19,6 @@ import * as React from "react";
 
 import type { ConfirmConfig, DialogConfig } from "./server-detail-dialog-types";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Glyph, type GlyphName } from "@/components/icons";
-import { type ActionsMode, type ServerDetailView } from "./server-detail-view";
+import { type ServerDetailView } from "./server-detail-view";
 import { actionGate, vncConsoleGate, type ActionGate } from "../_lib/action-gating";
 import { buildDeleteConsequence } from "../_lib/delete-consequence";
 import { dialogFor } from "./server-detail-dialogs";
@@ -49,7 +48,6 @@ function ActButton({
   icon,
   valid,
   reason,
-  blocked,
   variant = "outline",
   onClick,
 }: {
@@ -57,69 +55,25 @@ function ActButton({
   icon: GlyphName;
   valid: boolean;
   reason?: string;
-  blocked: boolean;
   /** Visible-slot styling: `primary` for the first button, `outline` for the
    *  second, `danger` for a lone destructive control. */
   variant?: "primary" | "outline" | "danger";
   onClick?: () => void;
 }) {
-  const disabled = blocked || !valid;
-  const title = blocked
-    ? undefined
-    : valid
-      ? undefined
-      : reason ?? "This action isn’t available in the current state";
-  // Accessible disable: stay focusable so keyboard + SR users can reach the
-  // control and hear WHY it is unavailable (a native `disabled` button drops out
-  // of the tab order and its `title` never reaches anyone). Mirror the More-menu
-  // pattern — `aria-disabled` + a visually-hidden reason wired via
-  // `aria-describedby`, activation no-oped. The disabled utility classes
-  // reproduce the native disabled look (50% opacity, not-allowed cursor, no hover
-  // change) pixel-for-pixel since `:disabled` no longer fires.
-  const descId = React.useId();
+  // An unavailable action stays focusable and says why: `Button`'s `reason`
+  // makes it accessibly disabled, so keyboard and screen-reader users reach the
+  // control and hear the reason, and its activation is a no-op.
   return (
-    <>
-      <ReasonTooltip reason={title}>
-        <Button
-          variant={variant}
-          size="sm"
-          aria-disabled={disabled || undefined}
-          aria-describedby={disabled && title ? descId : undefined}
-          onClick={(event) => {
-            if (disabled) {
-              event.preventDefault();
-              return;
-            }
-            onClick?.();
-          }}
-          className={
-            disabled
-              ? cn(
-                  "cursor-not-allowed opacity-50",
-                  variant === "danger"
-                    ? "hover:bg-[var(--color-danger)]"
-                    : variant === "primary"
-                      ? "hover:bg-primary"
-                      : "hover:bg-transparent",
-                )
-              : undefined
-          }
-          iconLeft={<Glyph name={icon} size={16} strokeWidth={1.7} />}
-          iconRight={
-            disabled && blocked ? (
-              <Glyph name="clock" size={13} strokeWidth={1.7} />
-            ) : undefined
-          }
-        >
-          {label}
-        </Button>
-      </ReasonTooltip>
-      {disabled && title && (
-        <span id={descId} className="sr-only">
-          {title}
-        </span>
-      )}
-    </>
+    <Button
+      variant={variant}
+      size="sm"
+      aria-disabled={!valid || undefined}
+      reason={valid ? undefined : reason || "This action isn’t available in the current state"}
+      onClick={onClick}
+      iconLeft={<Glyph name={icon} size={16} strokeWidth={1.7} />}
+    >
+      {label}
+    </Button>
   );
 }
 
@@ -137,13 +91,7 @@ type AdvItem =
       onClick?: () => void;
     };
 
-function MoreMenu({
-  items,
-  blocked,
-}: {
-  items: AdvItem[];
-  blocked: boolean;
-}) {
+function MoreMenu({ items }: { items: AdvItem[] }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -165,19 +113,13 @@ function MoreMenu({
           ) : (
             <DropdownMenuItem
               key={item.label}
-              disabled={blocked || !item.valid}
+              disabled={!item.valid}
+              reason={!item.valid ? item.reason : undefined}
               danger={item.danger}
               icon={<Glyph name={item.icon} size={16} strokeWidth={1.7} />}
               onSelect={item.onClick}
             >
-              <ReasonTooltip reason={!item.valid && !blocked ? item.reason : undefined}>
-                <span className="flex w-full items-center gap-[var(--space-2)]">
-                  <span className="flex-1">{item.label}</span>
-                  {blocked && (
-                    <Glyph name="clock" size={13} strokeWidth={1.7} />
-                  )}
-                </span>
-              </ReasonTooltip>
+              {item.label}
             </DropdownMenuItem>
           ),
         )}
@@ -189,7 +131,6 @@ function MoreMenu({
 function ActionBar({
   ref,
   view,
-  actionsMode,
   session,
   onAction,
   onConfirm,
@@ -200,7 +141,6 @@ function ActionBar({
   /** Root ref — used as the focus-restore fallback anchor on dialog close. */
   ref?: React.Ref<HTMLDivElement>;
   view: ServerDetailView;
-  actionsMode: ActionsMode;
   /** Ownership/policy session facts for `resourceEditGate` — gates Delete
    *  ownership independently of the transient-state matrix below. */
   session: EditGateSession;
@@ -218,7 +158,6 @@ function ActionBar({
   onConsole: () => void;
 }) {
   const status = view.status;
-  const blocked = actionsMode === "blocked";
   const locked = view.locked;
 
   // Single source of truth for enabled/disabled + reason per action — pure
@@ -494,7 +433,6 @@ function ActionBar({
             icon={primaryAction.icon}
             valid={primaryAction.valid}
             reason={primaryAction.reason}
-            blocked={blocked}
             variant={primaryAction.variant}
             onClick={primaryAction.onClick}
           />
@@ -503,12 +441,11 @@ function ActionBar({
             icon={secondAction.icon}
             valid={secondAction.valid}
             reason={secondAction.reason}
-            blocked={blocked}
             variant={secondAction.variant}
             onClick={secondAction.onClick}
           />
         </div>
-        <MoreMenu items={advItems} blocked={blocked} />
+        <MoreMenu items={advItems} />
       </div>
     </div>
   );

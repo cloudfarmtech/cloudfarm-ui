@@ -214,7 +214,6 @@ function CreateDatabaseConfigurationDialogBody({
       onOpenChange={(o) => { if (!o) onClose(); }}
       verb={VERBS.create}
       resourceType="database-configurations"
-      size="standard"
       submit={{ disabled: formInvalid, disabledReason: blockedReason }}
       keepOpenOnSubmit
       note="The group is created empty. Add parameters from its page. The datastore and version can’t be changed afterwards."

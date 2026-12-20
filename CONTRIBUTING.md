@@ -18,7 +18,7 @@ TanStack Query · pnpm · Vitest · Playwright.
 | `src/app/[type]/_components` | per-resource list configs consumed by `ResourceListClient` |
 | `src/components/ui` | UI primitives |
 | `src/components/patterns` | reusable product patterns — dialogs, detail header, create shell, tables |
-| `src/components/icons.tsx` | every icon in the product |
+| `src/components/icons` | every icon in the product |
 | `src/styles/tokens` | colour, typography and spacing tokens |
 | `src/hooks`, `src/lib` | data hooks, OpenStack clients, notifications |
 | `e2e` | Playwright journeys |
@@ -57,7 +57,7 @@ Every data surface implements loading, empty and error states.
 
 ## Icons and tokens
 
-- Icons come only from `src/components/icons.tsx`. One glyph per concept, system-wide.
+- Icons come only from `src/components/icons`. One glyph per concept, system-wide.
 - Use tokens. Do not introduce new colour, size or spacing literals.
 - Focus uses `--border-focus` / `--color-focus-ring`, never brand primary.
 

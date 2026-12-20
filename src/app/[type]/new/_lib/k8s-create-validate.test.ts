@@ -4,10 +4,10 @@
 import { describe, it, expect } from "vitest";
 import {
   isValidClusterName,
-  isValidCidr,
   validateK8sCreate,
   WORKER_COUNT_MAX,
 } from "./k8s-create-validate";
+import { isValidCidr } from "@/lib/validation/field-rules";
 import type { K8sCreateValidationInput } from "./k8s-create-validate";
 
 const base: K8sCreateValidationInput = {
@@ -34,13 +34,13 @@ describe("isValidClusterName", () => {
 
 describe("isValidCidr", () => {
   it.each(["10.0.0.0/8", "192.168.1.0/24", "0.0.0.0/0"])("accepts %s", (c) => {
-    expect(isValidCidr(c)).toBe(true);
+    expect(isValidCidr(c, "4")).toBe(true);
   });
   // "" is the fail-open guard: the shared `cidrError` treats blank as
   // acceptable (emptiness is `requiredError`'s message), so this predicate has
   // to keep saying `false` for its own callers.
   it.each(["10.0.0.0", "300.0.0.0/8", "10.0.0.0/33", "abc/8", "", "   "])("rejects %s", (c) => {
-    expect(isValidCidr(c)).toBe(false);
+    expect(isValidCidr(c, "4")).toBe(false);
   });
 });
 

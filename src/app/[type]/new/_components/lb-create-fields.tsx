@@ -12,14 +12,26 @@ import type { GroupId, IncludeState } from "./_lib/lb-create-model";
 import styles from "./servers-create.module.css";
 import lb from "./load-balancers-create.module.css";
 
-export function InfoNote({ children, tone }: { children: React.ReactNode; tone?: "muted" | "info" }) {
-  const muted = tone === "muted";
+const NOTE_TONE = {
+  info: { box: lb.noteInfo, icon: lb.noteIconInfo, body: lb.noteBodyInfo },
+  muted: { box: lb.noteMuted, icon: lb.noteIconMuted, body: lb.noteBodyMuted },
+  warning: { box: lb.noteWarning, icon: lb.noteIconWarning, body: lb.noteBodyInfo },
+} as const;
+
+export function InfoNote({
+  children,
+  tone,
+}: {
+  children: React.ReactNode;
+  tone?: "muted" | "info" | "warning";
+}) {
+  const t = NOTE_TONE[tone ?? "info"];
   return (
-    <div className={`${lb.note} ${muted ? lb.noteMuted : lb.noteInfo}`}>
-      <span className={`${lb.noteIcon} ${muted ? lb.noteIconMuted : lb.noteIconInfo}`}>
-        <Glyph name="info" size={16} strokeWidth={1.7} />
+    <div className={`${lb.note} ${t.box}`}>
+      <span className={`${lb.noteIcon} ${t.icon}`}>
+        <Glyph name={tone === "warning" ? "alert" : "info"} size={16} strokeWidth={1.7} />
       </span>
-      <div className={`${lb.noteBody} ${muted ? lb.noteBodyMuted : lb.noteBodyInfo}`}>{children}</div>
+      <div className={`${lb.noteBody} ${t.body}`}>{children}</div>
     </div>
   );
 }

@@ -25,9 +25,11 @@
  * values — mirrors the Load Balancers hook's PENDING_* poll.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
+import { shouldPollBackups } from "@/hooks/use-database-backups";
+import { resolveRefetchInterval } from "@/lib/transition-refetch";
 import { ApiError } from "@/lib/api";
 import * as trove from "@/lib/openstack/trove";
 import { isTroveTransitional } from "@/app/[type]/_components/database-config";
@@ -71,6 +73,10 @@ export interface UseDatabaseDetailResult {
   pageState: PageState;
   sectionStates: SectionStateMap;
   refetch: () => void;
+  /** Retry for the Backups section's incremental-backups check: refetches the
+   *  project-wide backups list the delete rules are read from. `retrying` is
+   *  true while that refetch is in flight. */
+  backupsCheck: { retry: () => void; retrying: boolean };
   retry: {
     databases: () => void;
     users: () => void;
@@ -79,7 +85,17 @@ export interface UseDatabaseDetailResult {
   };
 }
 
-export function useDatabaseDetail(id: string): UseDatabaseDetailResult {
+const NO_PENDING_DELETES: ReadonlySet<string> = new Set();
+
+/**
+ * `pendingBackupDeletes` holds the backups whose delete Trove accepted. Their
+ * rows are blocked as already being deleted, and both backup reads keep
+ * polling until the row is gone.
+ */
+export function useDatabaseDetail(
+  id: string,
+  pendingBackupDeletes: ReadonlySet<string> = NO_PENDING_DELETES,
+): UseDatabaseDetailResult {
   const { projectId, region } = useScope();
   const queryClient = useQueryClient();
   const enabled = projectId != null && Boolean(id);
@@ -172,8 +188,55 @@ export function useDatabaseDetail(id: string): UseDatabaseDetailResult {
   const backupsQuery = useQuery({
     queryKey: backupsKey,
     enabled: subEnabled(),
+    refetchInterval: (q) =>
+      resolveRefetchInterval(
+        q.state.data?.backups.some((b) => pendingBackupDeletes.has(b.id)) ?? false,
+        5000,
+        null,
+      ),
     queryFn: () => trove.listInstanceBackups(id),
   });
+
+  // Trove cascades a backup delete by `parent_id` across the whole project, so
+  // the delete rules are read off the SAME query `/database-backups` uses
+  // (shared cache, no extra endpoint), not off this instance's rows alone.
+  const projectBackupsQuery = useQuery({
+    queryKey: qk.databaseBackups.list(projectId, region),
+    enabled: enabled && instanceQuery.isSuccess && instance != null,
+    refetchOnMount: "always",
+    refetchInterval: (q) =>
+      resolveRefetchInterval(shouldPollBackups(q.state.data as trove.TroveBackup[] | undefined, pendingBackupDeletes), 5000, null),
+    queryFn: async () => (await trove.listBackups()).backups,
+  });
+  const projectBackups: DetailReads["projectBackups"] = projectBackupsQuery.data
+    ? projectBackupsQuery.data
+    : projectBackupsQuery.isError
+      ? "error"
+      : "loading";
+
+  // The project list polls only while its own rows show a running backup, so a
+  // backup that reaches this instance's list first (made elsewhere, or before
+  // the list's last read) would sit at "checking…" indefinitely. One refetch
+  // per new set of missing ids settles it: either the id arrives, or the list
+  // really does not carry it and the view falls back to this instance's rows.
+  const projectData = projectBackupsQuery.data;
+  const instanceBackups = backupsQuery.data?.backups;
+  const missingKey = useMemo(() => {
+    if (!projectData || !instanceBackups) return "";
+    const known = new Set(projectData.map((b) => b.id));
+    return instanceBackups.filter((b) => !known.has(b.id)).map((b) => b.id).sort().join(",");
+  }, [projectData, instanceBackups]);
+  const recheckedKey = useRef("");
+  const [settledKey, setSettledKey] = useState("");
+  const projectIdle = !projectBackupsQuery.isFetching;
+  const refetchProjectBackups = projectBackupsQuery.refetch;
+  useEffect(() => {
+    if (!missingKey || !projectIdle || recheckedKey.current === missingKey) return;
+    recheckedKey.current = missingKey;
+    void refetchProjectBackups().then(() => setSettledKey(missingKey));
+  }, [missingKey, projectIdle, refetchProjectBackups]);
+  const missingFromProject: DetailReads["missingFromProject"] =
+    missingKey !== "" && settledKey === missingKey ? (projectBackupsQuery.isError ? "error" : "absent") : undefined;
 
   const replicaIds = instance?.replica_of
     ? [instance.replica_of.id]
@@ -196,12 +259,15 @@ export function useDatabaseDetail(id: string): UseDatabaseDetailResult {
       databases: databasesQuery.data?.databases ?? [],
       users: usersQuery.data?.users ?? [],
       backups: backupsQuery.data?.backups ?? [],
+      projectBackups,
+      missingFromProject,
+      pendingBackupDeletes,
       replicaInstances,
       replicaOfInstance,
       networkName: networkQuery.data?.name ?? null,
     };
     return assembleDatabaseDetailView(reads);
-  }, [instance, flavorQuery.data, databasesQuery.data, usersQuery.data, backupsQuery.data, replicasQuery.data, networkQuery.data]);
+  }, [instance, flavorQuery.data, databasesQuery.data, usersQuery.data, backupsQuery.data, projectBackups, missingFromProject, pendingBackupDeletes, replicasQuery.data, networkQuery.data]);
 
   const isNotFound = instanceQuery.isSuccess && instanceQuery.data?.notFound === true;
   const pageState: PageState = !enabled
@@ -247,12 +313,20 @@ export function useDatabaseDetail(id: string): UseDatabaseDetailResult {
       void databasesQuery.refetch();
       void usersQuery.refetch();
       void backupsQuery.refetch();
+      void projectBackupsQuery.refetch();
       void replicasQuery.refetch();
+    },
+    backupsCheck: {
+      retry: () => void projectBackupsQuery.refetch(),
+      retrying: projectBackupsQuery.isFetching,
     },
     retry: {
       databases: () => void databasesQuery.refetch(),
       users: () => void usersQuery.refetch(),
-      backups: () => void backupsQuery.refetch(),
+      backups: () => {
+        void backupsQuery.refetch();
+        void projectBackupsQuery.refetch();
+      },
       replicas: () => void replicasQuery.refetch(),
     },
   };

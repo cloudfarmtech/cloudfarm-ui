@@ -65,12 +65,6 @@ export type { PageState };
 import type { BackingSnapshot, CompoundStatusKey } from "@/lib/openstack/instance-snapshot";
 import type { InstanceSnapshotRow } from "@/app/[type]/_components/instance-snapshot-config";
 
-/**
- * Action availability mode. `live` enables the actions, subject to each
- * action's own gating; `blocked` disables every action.
- */
-export type ActionsMode = "blocked" | "live";
-
 export interface IpEntry {
   ip: string;
 }

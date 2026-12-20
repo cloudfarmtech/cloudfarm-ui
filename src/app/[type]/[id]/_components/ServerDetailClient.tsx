@@ -95,7 +95,6 @@ import {
   STATUS_MODEL,
   RESCUE_STATUS,
   emptyView,
-  type ActionsMode,
   type PageState,
   resolveBootSource,
   type ServerDetailView,
@@ -237,7 +236,6 @@ interface SectionStates {
 export function ServerDetailScreen({
   view,
   pageState,
-  actionsMode,
   busyLabel,
   onAction,
   paramActions,
@@ -253,7 +251,6 @@ export function ServerDetailScreen({
 }: {
   view: ServerDetailView;
   pageState: PageState;
-  actionsMode: ActionsMode;
   /** Contextual transition verb for the status spinner (e.g. "Stopping"). */
   busyLabel?: string;
   onAction: (name: string) => void;
@@ -779,12 +776,10 @@ export function ServerDetailScreen({
       // The accordion meta slot carries NOTHING beside a section title.
       meta: "",
       errorLabel: "overview",
-      // The Description Edit affordance opens an inline-edit dialog. It stays
-      // disabled only when actions are blocked (no write endpoint).
+      // The Description Edit affordance opens an inline-edit dialog.
       body: (
         <OverviewSection
           view={view}
-          blocked={actionsMode === "blocked"}
           onEdit={openEditDialog}
           admin={admin}
           onViewFlavor={flavorRow ? openViewFlavor : undefined}
@@ -809,7 +804,7 @@ export function ServerDetailScreen({
       icon: "net",
       meta: readyMeta(secReadState(sectionStates.networks), view.networks.length),
       errorLabel: "networks",
-      body: <NetworksSection view={view} onConfirm={openConfirm} onDialog={openDialog} actionsMode={actionsMode} />,
+      body: <NetworksSection view={view} onConfirm={openConfirm} onDialog={openDialog} />,
       state: sectionStates.networks,
       columns: NETWORKS_SKELETON_COLUMNS,
       actionCount: 1,
@@ -826,7 +821,6 @@ export function ServerDetailScreen({
           onConfirm={openConfirm}
           onDialog={openDialog}
           onResize={openResizeVolume}
-          actionsMode={actionsMode}
         />
       ),
       state: sectionStates.volumes,
@@ -845,7 +839,6 @@ export function ServerDetailScreen({
       body: (
         <MetadataSection
           view={view}
-          actionsMode={actionsMode}
           metadataActions={metadataActions}
           onRemove={openRemoveMeta}
         />
@@ -861,7 +854,7 @@ export function ServerDetailScreen({
       icon: "camera",
       meta: readyMeta(secReadState(sectionStates.snapshots), view.snapshots.length),
       errorLabel: "snapshots",
-      body: <SnapshotsSection view={view} onConfirm={openConfirm} onDialog={openDialog} actionsMode={actionsMode} />,
+      body: <SnapshotsSection view={view} onConfirm={openConfirm} onDialog={openDialog} />,
       state: sectionStates.snapshots,
       columns: SNAPSHOTS_SKELETON_COLUMNS,
       actionCount: 1,
@@ -932,8 +925,7 @@ export function ServerDetailScreen({
           <ActionBar
             ref={actionBarRef}
             view={view}
-            actionsMode={actionsMode}
-            session={session}
+              session={session}
             onAction={fireAction}
             onConfirm={openConfirm}
             onDialog={openDialog}
@@ -1225,7 +1217,6 @@ export function ServerDetailClient() {
       <ServerDetailScreen
         view={view}
         pageState={primary.pageState}
-        actionsMode="live"
         busyLabel={view.status === "transitioning" ? busyLabel : undefined}
         onAction={onAction}
         paramActions={paramActions}

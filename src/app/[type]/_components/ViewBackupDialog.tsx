@@ -33,7 +33,11 @@ export function ViewBackupDialog({ open, onClose, backup, onRestore }: ViewBacku
     ? [
         {
           label: "Status",
-          value: <BackupStatusCell status={r.status} failReason={r.fail_reason} />,
+          // The fault is the dialog's notice below, so the chip carries no
+          // tooltip of its own: focus lands on the first body control, and a
+          // tooltip trigger there opens on that focus and takes the first
+          // Escape, leaving the dialog open.
+          value: <BackupStatusCell status={r.status} />,
         },
         {
           label: "Type",
@@ -136,8 +140,8 @@ export function ViewBackupDialog({ open, onClose, backup, onRestore }: ViewBacku
       subject={r ? (r.name || r.id) : undefined}
       icon={<BackupIcon size={20} strokeWidth={1.6} aria-hidden="true" />}
       size="standard"
-      // The Cinder fault is prose, not a label/value pair. It reads first;
-      // the status chip carries the same text only as a title attribute.
+      // The Cinder fault is prose, not a label/value pair. It reads first, and
+      // the status chip is bare here, so this notice is the one place it appears.
       notice={r && isBackupError(r.status) && r.fail_reason ? `The service reported: ${r.fail_reason}` : undefined}
       noticeTone="warning"
       rows={rows}

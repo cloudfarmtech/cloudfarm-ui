@@ -255,11 +255,19 @@ function friendlyError(
   friendly: {
     friendly403?: string;
     friendly409?: string;
+    /** When set, `friendly409` applies only to a fault whose message matches. */
+    friendly409Match?: RegExp;
     friendly501?: string;
   } = {},
 ): Error {
   if (err instanceof ApiError) {
-    if (err.status === 409 && friendly.friendly409) return new Error(friendly.friendly409);
+    if (
+      err.status === 409 &&
+      friendly.friendly409 &&
+      (!friendly.friendly409Match || friendly.friendly409Match.test(parseOpenStackError(err).message))
+    ) {
+      return new Error(friendly.friendly409);
+    }
     // Nova returns 501 Not Implemented for an interface hot-unplug the
     // instance/hypervisor doesn't support.
     if (err.status === 501 && friendly.friendly501) return new Error(friendly.friendly501);
@@ -342,6 +350,8 @@ interface DataJob {
   run: () => Promise<unknown>;
   friendly403?: string;
   friendly409?: string;
+  /** When set, `friendly409` applies only to a 409 whose fault message matches. */
+  friendly409Match?: RegExp;
   friendly501?: string;
   /** Optional action on the success toast (e.g. a create-success deep-link). */
   successAction?: Operation["action"];
@@ -706,6 +716,7 @@ export function useServerParamActions(
             throw friendlyError(e, {
               friendly403: job.friendly403,
               friendly409: job.friendly409,
+              friendly409Match: job.friendly409Match,
               friendly501: job.friendly501,
             });
           }
@@ -839,9 +850,12 @@ export function useServerParamActions(
         // the address the dialog offered — the port picker excludes an
         // already-taken fixed IP (see hydrateDialog), so this override only
         // fires on a race (another operator/process associated the same fixed
-        // IP between the picker load and this submit).
+        // IP between the picker load and this submit). Other 409s — a floating
+        // IP that forwards ports (FipInUseByPortForwarding) — are not about the
+        // fixed IP, so they keep Neutron's own message.
         friendly409:
           "That fixed IP already has a floating IP. Detach it first, or attach another interface.",
+        friendly409Match: /already has a floating ?ip/i,
         // A 400 (e.g. ExternalGatewayForFloatingIPNotFound) has no override:
         // routing validity is only known server-side, so Neutron's own message
         // surfaces verbatim through `friendlyError`'s fallback.

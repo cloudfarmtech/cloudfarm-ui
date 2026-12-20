@@ -16,6 +16,7 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ImagesCreateClient } from "./ImagesCreateClient";
+import { DISK_FORMATS } from "../_lib/image-seed-params";
 
 let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
@@ -526,5 +527,18 @@ describe("ImagesCreateClient — Min disk / Min RAM stay permissive", () => {
     expect(launchCreateMock).not.toHaveBeenCalled();
     expect(minDisk).toHaveAttribute("aria-invalid", "true");
     expect(describedText(minDisk)).toBe("Min disk must be an integer");
+  });
+});
+
+describe("ImagesCreateClient — the file dropzone names the disk formats it offers", () => {
+  it("lists every format of the Disk format picker, from the same constant", () => {
+    enabledMethods = "glance-direct";
+    render(<ImagesCreateClient />);
+
+    const sub = screen.getByText(/^Disk formats:/);
+    expect(sub).toHaveTextContent(
+      `Disk formats: ${DISK_FORMATS.join(", ")}. Streamed straight to the image store.`,
+    );
+    expect(DISK_FORMATS).toContain("vhdx");
   });
 });

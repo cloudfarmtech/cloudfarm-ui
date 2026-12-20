@@ -26,7 +26,7 @@ import { runBulkDelete } from "@/lib/notifications";
 import type { ConfirmTarget } from "@/components/patterns/ConfirmDialog";
 import { qk } from "@/lib/query-keys";
 
-import { pruneCascaded, type DatabaseBackupRow } from "./use-database-backups";
+import { pruneCascaded, type DatabaseBackupRow } from "@/app/[type]/_components/_lib/database-backup-rules";
 
 const TYPE = "database-backups";
 

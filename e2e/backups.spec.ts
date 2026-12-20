@@ -270,6 +270,8 @@ test.describe("Backups — create (mock)", () => {
   test("picker lists available + in-use and EXCLUDES creating volumes", async ({ page }) => {
     await gotoList(page);
     const dlg = await openCreate(page);
+    // A create form with a picker and a description: the `wide` role step.
+    await expect(dlg).toHaveCSS("max-width", "660px");
 
     await dlg.locator("#cf-backup-source").click();
     const listbox = page.getByRole("listbox");

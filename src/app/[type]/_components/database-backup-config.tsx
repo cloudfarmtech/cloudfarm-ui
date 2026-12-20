@@ -25,7 +25,7 @@ import { ListLoading } from "./states";
 import { DATABASE_BACKUPS_LOADING } from "./list-loading-columns";
 import { BackupStatusCell, TROVE_BACKUP_STATUS } from "./database-config";
 import { DatastoreCell } from "./database-configuration-config";
-import type { DatabaseBackupRow } from "@/hooks/use-database-backups";
+import type { DatabaseBackupRow } from "./_lib/database-backup-rules";
 import type { GenericResourceConfig } from "./_lib/list-adapter";
 import type { ListColumnOf } from "./_lib/list-config";
 
@@ -165,6 +165,7 @@ const placeholderRows: DatabaseBackupRow[] = [
     updated: "2025-01-15T03:02:00",
     descendantIds: [],
     runningDescendantsCreated: [],
+    restoreBlock: null,
   },
 ];
 

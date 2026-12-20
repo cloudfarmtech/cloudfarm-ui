@@ -126,3 +126,44 @@ describe("ImportKeyPairDialog — the same Name rule as Create", () => {
     expect(importKey).not.toHaveBeenCalled();
   });
 });
+
+describe("ImportKeyPairDialog — the name rule Nova enforces", () => {
+  it("states the rule in the Name hint", () => {
+    render(<ImportKeyPairDialog open onClose={() => {}} />);
+    expect(field("cf-kp-import-name")).toHaveAccessibleDescription(
+      "Letters, digits, spaces, hyphens and underscores. 255 characters or fewer.",
+    );
+  });
+
+  it.each(["a.b", "me@host"])("refuses %j on the field and makes NO request", (bad) => {
+    render(<ImportKeyPairDialog open onClose={() => {}} />);
+    fireEvent.change(field("cf-kp-import-name"), { target: { value: bad } });
+    fireEvent.change(field("cf-kp-import-pub"), { target: { value: PUBLIC_KEY } });
+
+    expect(field("cf-kp-import-name").getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById("cf-kp-import-name-error")?.textContent).toBe(
+      "Use letters, digits, spaces, hyphens and underscores",
+    );
+    expect(submit().disabled).toBe(true);
+    fireEvent.click(submit());
+    expect(importKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("ImportKeyPairDialog — the Public key hint names what Nova accepts", () => {
+  it("says an OpenSSH public key or a PEM certificate when the paste looks like neither", () => {
+    render(<ImportKeyPairDialog open onClose={() => {}} />);
+    fireEvent.change(field("cf-kp-import-pub"), { target: { value: "not a key" } });
+
+    expect(field("cf-kp-import-pub")).toHaveAccessibleDescription(
+      "This doesn’t look like an OpenSSH public key or a PEM certificate. Nova will reject it if it isn’t valid.",
+    );
+  });
+
+  it("shows no hint for a well-formed public key", () => {
+    render(<ImportKeyPairDialog open onClose={() => {}} />);
+    fireEvent.change(field("cf-kp-import-pub"), { target: { value: PUBLIC_KEY } });
+
+    expect(field("cf-kp-import-pub")).not.toHaveAccessibleDescription();
+  });
+});

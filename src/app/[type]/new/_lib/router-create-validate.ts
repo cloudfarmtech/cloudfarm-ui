@@ -19,15 +19,15 @@
  * router detail page.
  */
 
+import { isValidCidr } from "@/lib/validation/field-rules";
 import {
-  isValidCidr,
   isValidIp,
   isValidIpv4,
   isValidIpv6,
   type IpVersion,
 } from "./network-create-validate";
 
-export { isValidCidr, isValidIp, isValidIpv4, isValidIpv6 };
+export { isValidIp, isValidIpv4, isValidIpv6 };
 
 /** True for a bare IPv4 or IPv6 address (version inferred from the literal). */
 export function isValidAnyIp(value: string): boolean {

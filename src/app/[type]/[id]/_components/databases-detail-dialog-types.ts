@@ -11,6 +11,8 @@ export type OpenDialog =
   | { kind: "name" }
   | { kind: "access" }
   | { kind: "attachConfig" }
+  | { kind: "upgrade" }
+  | { kind: "confirmUpgrade"; versionId: string; versionName: string }
   | { kind: "createReplica" }
   | { kind: "backup" }
   | { kind: "addSchema" }
@@ -24,6 +26,8 @@ export type OpenDialog =
   | { kind: "reset" }
   | { kind: "exposePublic"; values: { isPublic: boolean; cidrs: string[] } }
   | { kind: "delSchema"; name: string }
+  | { kind: "editUser"; name: string; host: string }
+  | { kind: "userAccess"; name: string; host: string }
   | { kind: "delUser"; name: string; host: string }
   | { kind: "delBackup"; id: string; name: string }
   | null;

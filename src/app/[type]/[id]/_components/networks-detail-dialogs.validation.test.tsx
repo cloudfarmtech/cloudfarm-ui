@@ -76,6 +76,21 @@ describe("EditNetworkDialog — MTU", () => {
   });
 });
 
+describe("SubnetDialog — DNS nameservers hint", () => {
+  it("states the accepted form, and adds the no-DNS consequence only while the field is empty", async () => {
+    const user = userEvent.setup();
+    render(<SubnetDialog mode="add" open onClose={() => {}} />);
+
+    const dns = screen.getByLabelText("DNS nameservers");
+    expect(dns).toHaveAccessibleDescription(
+      "Comma-separated IPv4 addresses. Without DNS, instances on this subnet boot but can’t resolve names.",
+    );
+
+    await user.type(dns, "1.1.1.1");
+    expect(dns).toHaveAccessibleDescription("Comma-separated IPv4 addresses.");
+  });
+});
+
 describe("SubnetDialog — CIDR and gateway containment", () => {
   it("rejects a gateway outside the CIDR, not just a malformed one", async () => {
     const user = userEvent.setup();

@@ -12,6 +12,7 @@
 
 import {
   cidrError,
+  isValidCidr,
   maxLengthError,
   numberRangeError,
   requiredError,
@@ -43,6 +44,12 @@ export const CLUSTER_NAME_RULE =
   "Use lowercase letters, digits and hyphens; start with a letter (max 30)";
 
 /**
+ * The hint under the name field: the same rule as `CLUSTER_NAME_RULE`, with the
+ * length stated as a count of characters. The error keeps its one-clause form.
+ */
+export const CLUSTER_NAME_HINT = `Use lowercase letters, digits and hyphens; start with a letter. ${CLUSTER_NAME_MAX} characters or fewer.`;
+
+/**
  * Worker-count ceiling.
  *
  * Magnum itself has no maximum `node_count`, so an unbounded value such as
@@ -60,19 +67,6 @@ export const WORKER_COUNT_MAX = 5000;
 
 export function isValidClusterName(name: string): boolean {
   return NAME_RE.test(name);
-}
-
-/**
- * Delegates the shape check to the shared `cidrError`, but keeps this
- * predicate's own blank contract: `cidrError` returns `undefined` (= acceptable)
- * for a blank value because emptiness is `requiredError`'s message, whereas
- * `isValidCidr("")` is `false` and callers rely on that. Dropping the guard
- * would fail OPEN.
- */
-export function isValidCidr(v: string): boolean {
-  const s = String(v).trim();
-  if (!s) return false;
-  return !cidrError(s, "4", "CIDR");
 }
 
 /** Every validated field on the screen — the key is the field, not the section. */
@@ -226,7 +220,7 @@ export function validateK8sCreate(input: K8sCreateValidationInput): K8sCreateVal
   for (const c of input.cidrs) {
     // The message names the offending chip rather than the field: the list is
     // a chip row, not a single control, so "which one" is the whole point.
-    if (!isValidCidr(c)) {
+    if (!isValidCidr(c, "4")) {
       fail("apiCidrs", `“${c}” is not a valid CIDR`);
       break;
     }

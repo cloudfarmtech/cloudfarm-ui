@@ -192,13 +192,12 @@ describe("ReasonTooltip as a Dropdown's trigger", () => {
     // of the wrapper span. Both would be different if the forwarded props went
     // to the span instead: the button's disabledness would stop mattering.
     //
-    // What is deliberately NOT asserted is whether the menu opens. Radix gates
-    // its trigger on its OWN `disabled` prop
-    // (@radix-ui/react-dropdown-menu: `if (!disabled && event.button === 0)`),
-    // which `Dropdown` does not expose, so a disabled custom trigger is only as
-    // inert as the environment's willingness to fire `pointerdown` on a
-    // disabled element — jsdom does, browsers do not. That gap belongs to
-    // `Dropdown`'s API, not to this forwarding contract.
+    // What is deliberately NOT asserted is whether the menu opens. Blocking
+    // the menu is `Dropdown`'s own `disabled` prop, pinned in dropdown.test.tsx;
+    // a natively disabled custom trigger with no such prop is only as inert as
+    // the environment's willingness to fire `pointerdown` on a disabled
+    // element — jsdom does, browsers do not. That belongs to `Dropdown`'s API,
+    // not to this forwarding contract.
     render(
       <Dropdown
         trigger={

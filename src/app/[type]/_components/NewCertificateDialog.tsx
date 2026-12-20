@@ -100,6 +100,7 @@ import {
   CERTIFICATES_INSECURE_DIALOG_MESSAGE,
   CERTIFICATES_INSECURE_SUBMIT_REASON,
 } from "./certificate-config";
+import { SECRET_STRING_MAX, secretNameLengthError } from "./_lib/secret-create";
 import {
   fetchPendingPrivateKey,
   LocalCertificateError,
@@ -359,6 +360,7 @@ function NewCertificateDialogBody({
   if (mode === "complete" && !pending) return null;
 
   const busy = isGenerating || isIssuing;
+  const nameError = secretNameLengthError(name);
 
   /** The one place a thrown failure is sorted into its shape. A
    *  `LocalCertificateError` means nothing was sent, so it belongs in the
@@ -370,7 +372,7 @@ function NewCertificateDialogBody({
   };
 
   const submitRequest = async () => {
-    if (!cn.trim() || busy) return;
+    if (!cn.trim() || nameError || busy) return;
     // A previous refusal is cleared on the retry itself, so a panel can never
     // outlive the attempt that produced it.
     setLocalError(null);
@@ -516,9 +518,10 @@ function NewCertificateDialogBody({
               {
                 id: NAME_ID,
                 label: "Name",
+                error: nameError,
                 hint: selfSigned
-                  ? "Optional. How this appears in the certificates list."
-                  : "Optional. How this appears in the certificates list while it waits for a signature.",
+                  ? `Optional, ${SECRET_STRING_MAX} characters or fewer. How this appears in the certificates list.`
+                  : `Optional, ${SECRET_STRING_MAX} characters or fewer. How this appears in the certificates list while it waits for a signature.`,
                 control: (
                   <Input
                     id={NAME_ID}
@@ -581,7 +584,9 @@ function NewCertificateDialogBody({
             ? { disabled: true, disabledReason: CERTIFICATES_INSECURE_SUBMIT_REASON }
             : !cn.trim()
               ? { disabled: true, disabledReason: "Enter a common name" }
-              : undefined
+              : nameError
+                ? { disabled: true, disabledReason: nameError }
+                : undefined
         }
       />
     );

@@ -15,6 +15,7 @@ import {
   internalHostWarning,
   ipv4Error,
   ipv4InCidr,
+  isValidCidr,
   isValidIpv4,
   isValidIpv6,
   maxLengthError,
@@ -733,5 +734,30 @@ describe("allocationPoolsError", () => {
     expect(allocationPoolsError([["nope", "2001:db8::ff"]], "2001:db8::/64", "6")).toBe(
       "Allocation pool 1: “nope” is not a valid IPv6 address",
     );
+  });
+});
+
+// ─── isValidCidr ──────────────────────────────────────────────────────────────
+
+describe("isValidCidr", () => {
+  it("accepts a well-formed IPv4 CIDR", () => {
+    expect(isValidCidr("10.0.0.0/24", "4")).toBe(true);
+  });
+  it("trims surrounding whitespace, as cidrError does", () => {
+    expect(isValidCidr(" 10.0.0.0/24 ", "4")).toBe(true);
+  });
+  it("is false for blank, where cidrError is blank-tolerant", () => {
+    expect(isValidCidr("", "4")).toBe(false);
+    expect(isValidCidr("   ", "6")).toBe(false);
+  });
+  it("refuses a zero-padded prefix", () => {
+    expect(isValidCidr("10.0.0.0/024", "4")).toBe(false);
+  });
+  it("checks the IPv6 range for version 6", () => {
+    expect(isValidCidr("fd00::/64", "6")).toBe(true);
+    expect(isValidCidr("fd00::/129", "6")).toBe(false);
+  });
+  it("refuses an address of the other family", () => {
+    expect(isValidCidr("10.0.0.0/24", "6")).toBe(false);
   });
 });

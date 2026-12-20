@@ -203,13 +203,12 @@ export const RESOURCE_LIST_LOADING = {
   columns: RESOURCE_LIST_LOADING_COLUMNS,
 };
 
-// `buckets-list` — four columns, sized for the bucket table rather than
+// `buckets-list` — three columns, sized for the bucket table rather than
 // `ListLoading`'s generic 4-column default.
 export const BUCKETS_LOADING_COLUMNS: ListLoadingColumn[] = [
   { headerWidth: 170, rowWidth: "72%", flex: 2 },
   { headerWidth: 80, rowWidth: "48%", flex: 1 },
   { headerWidth: 80, rowWidth: "48%", flex: 1 },
-  { headerWidth: 110, rowWidth: "48%", flex: 1 },
 ];
 export const BUCKETS_LOADING = { rows: 6, rowPaddingY: 14, columns: BUCKETS_LOADING_COLUMNS };
 

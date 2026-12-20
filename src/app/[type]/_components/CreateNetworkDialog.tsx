@@ -407,7 +407,7 @@ function CreateNetworkDialogBody({
       id: "cf-net-gateway",
       label: "Gateway IP",
       hint: isV6
-        ? "Blank for no gateway."
+        ? "Blank for no gateway, otherwise an IPv6 address."
         : "Blank for no gateway, otherwise an address inside the CIDR.",
       // Shape and containment are checked separately: `10.99.99.99` against
       // `10.77.0.0/24` would create a subnet with an unreachable gateway. Neutron
@@ -429,7 +429,7 @@ function CreateNetworkDialogBody({
       id: "cf-net-dns",
       label: "DNS nameservers",
       span: 2,
-      hint: "Without DNS, instances boot but can’t resolve names.",
+      hint: `Comma-separated ${isV6 ? "IPv6" : "IPv4"} addresses. Without DNS, instances boot but can’t resolve names.`,
       // An unvalidated `not-an-ip` would reach Neutron after the network was
       // created, and the subnet 400 would come back as a CIDR-overlap or quota
       // problem. The entry is checked here, and the message names the offending

@@ -86,7 +86,6 @@ function CreateSnapshotDialogBody({ open, onClose, volumes, onCreate }: CreateSn
       onOpenChange={(o) => { if (!o) onClose(); }}
       verb={VERBS.create}
       resourceType="volume-snapshots"
-      size="standard"
       groups={[
         {
           // source-volume picker — the one genuinely-new field on a create dialog

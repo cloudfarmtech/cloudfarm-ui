@@ -260,6 +260,8 @@ test.describe("Snapshots — create (mock)", () => {
   test("picker lists available + in-use and EXCLUDES creating volumes", async ({ page }) => {
     await gotoList(page);
     const dlg = await openCreate(page);
+    // A create form with a picker and a description: the `wide` role step.
+    await expect(dlg).toHaveCSS("max-width", "660px");
 
     await dlg.locator("#cf-snap-source").click();
     const listbox = page.getByRole("listbox");
@@ -446,6 +448,8 @@ test.describe("Snapshots — create volume from snapshot (mock)", () => {
     await menu.getByRole("menuitem", { name: "Create volume from snapshot" }).click();
     const dlg = page.getByRole("dialog", { name: "Create volume" });
     await expect(dlg).toBeVisible();
+    // A name and a size: the `narrow` role step.
+    await expect(dlg).toHaveCSS("max-width", "480px");
 
     // Default size == the snapshot's own size (the floor). The floor is structural
     // in the NumberStepper: there is no typed entry and Decrease is disabled at the

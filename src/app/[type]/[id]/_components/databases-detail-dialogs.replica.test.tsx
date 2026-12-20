@@ -89,6 +89,13 @@ describe("CreateReplicaDialog — copy", () => {
 
 });
 
+describe("CreateReplicaDialog — source range hint", () => {
+  it("states the accepted form and what an empty list means", () => {
+    renderDialog();
+    expect(screen.getByText("IPv4 only, such as 10.0.0.0/8. An empty list means no restriction.")).toBeInTheDocument();
+  });
+});
+
 describe("CreateReplicaDialog — what it does not ask for", () => {
   it("offers no flavor, volume, datastore, availability-zone or replica-count control", () => {
     renderDialog();

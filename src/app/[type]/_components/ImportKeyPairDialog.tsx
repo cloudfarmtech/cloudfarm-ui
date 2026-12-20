@@ -14,7 +14,7 @@ import { formatFault, serviceErrorMessage } from "@/lib/openstack/errors";
 
 import { KpGlyph, KP_PATH } from "@/components/icons";
 import type { KeypairType } from "./keypair-cells";
-import { importValidity, importErrorField } from "./_lib/keypair-validate";
+import { KEYPAIR_NAME_HINT, importValidity, importErrorField } from "./_lib/keypair-validate";
 
 const TYPE_OPTIONS = [
   { value: "ssh", label: "SSH", icon: <KpGlyph d={KP_PATH.keyLuc} size={15} sw={1.7} /> },
@@ -116,6 +116,7 @@ function ImportKeyPairDialogBody({ open, onClose, onImported }: ImportKeyPairDia
               id: NAME_ID,
               label: "Name",
               required: true,
+              hint: KEYPAIR_NAME_HINT,
               error: nameError || undefined,
               control: (
                 <Input
@@ -140,7 +141,7 @@ function ImportKeyPairDialogBody({ open, onClose, onImported }: ImportKeyPairDia
               // submit and never occupies the error slot.
               hint:
                 !pubError && courtesy
-                  ? "This doesn’t look like an OpenSSH or PEM public key. Nova will reject it if it isn’t valid."
+                  ? "This doesn’t look like an OpenSSH public key or a PEM certificate. Nova will reject it if it isn’t valid."
                   : undefined,
               error: pubError || undefined,
               control: (

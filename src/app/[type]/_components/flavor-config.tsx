@@ -27,13 +27,12 @@ import type { GenericResourceConfig } from "./_lib/list-adapter";
 import fl from "./flavor.module.css";
 import { ListEmpty } from "./states";
 
-/** What a `disk: 0` flavor means. Nova sizes the root disk to the image when the
- *  flavor asks for 0; this console boots every instance from a volume
- *  (`buildServerCreatePayload` in `src/app/[type]/new/_lib/server-payload.ts`),
- *  so the boot volume picked at create time is what
- *  decides the size. Shared by the list cell and the View dialog — the same
- *  fact may not read two ways. */
-export const ZERO_DISK = "Set by the boot volume";
+/** What a `disk: 0` flavor means. The root disk is sized by whatever boots the
+ *  instance, and `buildServerCreatePayload` (`src/app/[type]/new/_lib/server-payload.ts`)
+ *  has both cases: booting from an image with no boot volume sizes the root disk
+ *  from the image, and booting from a volume lets the volume decide the size.
+ *  Shared by the list cell and the View dialog — the same fact may not read two ways. */
+export const ZERO_DISK = "Sized from the image or boot volume";
 
 /* ---------------------------------- types --------------------------------- */
 

@@ -525,15 +525,14 @@ function PortsDetailScreen({
                   disabled={!d.enabled}
                   danger={d.danger}
                   icon={iconNode(d)}
+                  // An overflow row always carries the SHORT reason, never an
+                  // action-specific one. The in-section Add button keeps its
+                  // specific port-security reason; a menu row is too narrow for a
+                  // full gate sentence.
+                  reason={d.enabled ? undefined : shortReason}
                   onSelect={d.enabled ? d.onClick : undefined}
                 >
-                  {/* An overflow row always carries the SHORT reason, never an
-                      action-specific one. The in-section Add button keeps its
-                      specific port-security reason; a menu row is too narrow for a
-                      full gate sentence. */}
-                  <ReasonTooltip reason={d.enabled ? undefined : shortReason}>
-                    <span className="flex-1">{d.label}</span>
-                  </ReasonTooltip>
+                  {d.label}
                 </DropdownMenuItem>
               );
             })}

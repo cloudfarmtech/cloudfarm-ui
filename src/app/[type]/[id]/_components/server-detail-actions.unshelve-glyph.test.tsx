@@ -17,7 +17,6 @@ function renderBar(status: "shelved" | "off") {
   return render(
     <ActionBar
       view={{ ...emptyView("srv-1"), status }}
-      actionsMode="live"
       session={{ projectId: "proj-1", isAdmin: true }}
       onAction={noop}
       onConfirm={noop}

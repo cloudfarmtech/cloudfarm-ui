@@ -102,9 +102,8 @@ export function ViewFlavorDialog({
     ? [
         { label: "vCPUs", value: r.vcpus, type: "numeric" },
         { label: "RAM", value: ramGiB(r.ram), type: "mono" },
-        // A zero root disk is not "no disk": Nova sizes the root to the image,
-        // and this console boots every instance from a volume, so the boot
-        // volume chosen at create time is what decides. `0 GiB` reads as a
+        // A zero root disk is not "no disk": the root is sized by whatever
+        // boots the instance (the image, or a boot volume). `0 GiB` reads as a
         // broken flavor; the meaning is the honest value
         // (`docs/UI-CONVENTIONS.md`, "Status, chips and values": a scalar takes
         // the dash unless absence carries a domain meaning).

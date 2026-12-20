@@ -687,6 +687,49 @@ describe("attachFloatingIp — branch resolution into the right Neutron call", (
     expect(neutron.createFloatingIp).not.toHaveBeenCalled();
   });
 
+  it("a 409 for a floating IP that forwards ports surfaces Neutron's own message, not the fixed-IP override", async () => {
+    const message =
+      "Floating IP 5d1e0b1a-6b3f-4c2e-9a41-0f6c2f0e7a10 with ip_address 203.0.113.20 has port forwardings; cannot associate it with port 1b8d7b1c-3a55-4e0a-8f2d-7a0c3f1d9e22.";
+    vi.mocked(neutron.associateFloatingIp).mockRejectedValueOnce(
+      new ApiError(
+        "Request failed (409).",
+        409,
+        "unknown",
+        JSON.stringify({
+          NeutronError: { type: "FipInUseByPortForwarding", message, detail: "" },
+        }),
+      ),
+    );
+    const { result } = setup();
+    act(() => result.current.attachFloatingIp({ fipId: "f1", portId: "p1" }));
+    await waitFor(() => expect(result.current.error).toBe(message));
+  });
+
+  it("a 409 for a fixed IP that already has a floating IP still surfaces the override copy", async () => {
+    vi.mocked(neutron.associateFloatingIp).mockRejectedValueOnce(
+      new ApiError(
+        "Request failed (409).",
+        409,
+        "unknown",
+        JSON.stringify({
+          NeutronError: {
+            type: "FloatingIPPortAlreadyAssociated",
+            message:
+              "Cannot associate floating IP 203.0.113.20 (5d1e0b1a) with port 1b8d7b1c using fixed IP 10.0.0.5, as that fixed IP already has a floating IP on external network 9c2d.",
+            detail: "",
+          },
+        }),
+      ),
+    );
+    const { result } = setup();
+    act(() => result.current.attachFloatingIp({ fipId: "f1", portId: "p1" }));
+    await waitFor(() =>
+      expect(result.current.error).toBe(
+        "That fixed IP already has a floating IP. Detach it first, or attach another interface.",
+      ),
+    );
+  });
+
   it("neither id → surfaces 'No floating IP selected.' and calls no Neutron API", async () => {
     const { result } = setup();
     act(() => result.current.attachFloatingIp({ portId: "p1" }));

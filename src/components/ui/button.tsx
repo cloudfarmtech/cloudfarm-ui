@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 
 import { cn } from "@/lib/utils";
 import { usePressTap } from "./button-press";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 /* Geometry and weight, value for value:
  *
@@ -36,7 +37,7 @@ import { usePressTap } from "./button-press";
  * every `sm`/`md`/`lg` button in the product.
  * `leading-none` after `text-*` keeps both classes. */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
+  "inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
   {
     // Every variant carries a 1px border: transparent on `primary`, `ghost`,
     // `danger` and `link`, visible on `outline` and `secondary`. The transparent
@@ -46,14 +47,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "border border-transparent bg-primary text-primary-foreground hover:bg-[var(--color-primary-hover)] active:bg-[var(--color-primary-hover)]",
+          "border border-transparent bg-primary text-primary-foreground hover:bg-[var(--color-primary-hover)] active:bg-[var(--color-primary-hover)] aria-disabled:hover:bg-primary aria-disabled:active:bg-primary",
         secondary:
-          "border border-input bg-card text-foreground shadow-[var(--shadow-md)] hover:bg-muted active:bg-muted",
+          "border border-input bg-card text-foreground shadow-[var(--shadow-md)] hover:bg-muted active:bg-muted aria-disabled:hover:bg-card aria-disabled:active:bg-card",
         outline:
-          "border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted",
-        ghost: "border border-transparent bg-transparent text-muted-foreground hover:bg-muted active:bg-muted",
+          "border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
+        ghost:
+          "border border-transparent bg-transparent text-muted-foreground hover:bg-muted active:bg-muted aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
         danger:
-          "border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)]",
+          "border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] aria-disabled:hover:bg-[var(--color-danger)] aria-disabled:active:bg-[var(--color-danger)]",
         // A clickable text affordance for a low-weight add inside a form or a
         // tree row ("Add pool", "Add route"). Sans / --fw-link / --text-link,
         // underline on hover. Padding/height are stripped in `compoundVariants`
@@ -65,7 +67,7 @@ const buttonVariants = cva(
         // resource's identity, and Button's own focus treatment is a ring
         // (`--color-focus-ring`) where the shared recipe draws an outline —
         // wearing both would stack two focus indicators on one control.
-        link: "border border-transparent bg-transparent text-[var(--text-link)] hover:bg-transparent hover:text-[var(--color-primary-hover)] hover:underline underline-offset-2",
+        link: "border border-transparent bg-transparent text-[var(--text-link)] hover:bg-transparent hover:text-[var(--color-primary-hover)] hover:underline underline-offset-2 aria-disabled:hover:text-[var(--text-link)] aria-disabled:hover:no-underline",
       },
       size: {
         sm: "min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none",
@@ -94,6 +96,14 @@ export interface ButtonProps
   children?: React.ReactNode;
   iconLeft?: React.ReactNode;
   iconRight?: React.ReactNode;
+  /**
+   * Why the action is unavailable. A non-empty reason makes the button
+   * accessibly disabled: `aria-disabled` instead of a native `disabled`, so it
+   * stays a Tab stop, the reason described to assistive technology and shown in
+   * a tooltip on hover and focus, and every activation swallowed. It wins over
+   * `disabled` and `title`. An empty or missing reason renders a plain button.
+   */
+  reason?: string;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -108,23 +118,73 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       type = "button",
       children,
       disabled,
+      reason,
+      title,
+      onClick,
+      onKeyDown,
       ...props
     },
     ref,
-  ) => (
-    <motion.button
-      ref={ref}
-      {...props}
-      type={type}
-      disabled={disabled}
-      whileTap={usePressTap({ disabled })}
-      className={cn(buttonVariants({ variant, size, fullWidth }), className)}
-    >
-      {iconLeft}
-      {children}
-      {iconRight}
-    </motion.button>
-  ),
+  ) => {
+    const reasonId = React.useId();
+    const hasReason = !!reason;
+    // A plain `aria-disabled` without a reason is honoured the same way: it is
+    // what `Dropdown` puts on a custom trigger and what a reasonless blocked
+    // action passes.
+    const blocked = hasReason || props["aria-disabled"] === true || props["aria-disabled"] === "true";
+    const describedBy = hasReason
+      ? [props["aria-describedby"], reasonId].filter(Boolean).join(" ")
+      : props["aria-describedby"];
+    const button = (
+      <motion.button
+        ref={ref}
+        {...props}
+        type={type}
+        title={hasReason ? undefined : title}
+        disabled={hasReason ? undefined : disabled}
+        aria-disabled={hasReason ? true : props["aria-disabled"]}
+        aria-describedby={describedBy}
+        onClick={
+          blocked
+            ? (event) => {
+                event.preventDefault();
+              }
+            : onClick
+        }
+        onKeyDown={
+          blocked
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") event.preventDefault();
+                else onKeyDown?.(event);
+              }
+            : onKeyDown
+        }
+        whileTap={usePressTap({ disabled: disabled || blocked })}
+        className={cn(buttonVariants({ variant, size, fullWidth }), className)}
+      >
+        {iconLeft}
+        {children}
+        {iconRight}
+        {/* `hidden` keeps the reason out of the accessible name while
+            `aria-describedby` still reads it. */}
+        {hasReason ? (
+          <span id={reasonId} hidden>
+            {reason}
+          </span>
+        ) : null}
+      </motion.button>
+    );
+    // The button's own `aria-describedby` wins over the tooltip's while it is
+    // open, so the description stays the reason alone.
+    return hasReason ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+    ) : (
+      button
+    );
+  },
 );
 Button.displayName = "Button";
 

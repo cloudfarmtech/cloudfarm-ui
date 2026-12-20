@@ -9,20 +9,26 @@
  * not-found/load-error CTAs — routes to `/databases`. The header back is a
  * `<button>` on the shared `.backButton` class in `resource-detail.module.css`.
  *
- * Two-function split (mirrors LoadBalancersDetailClient.tsx): the screen is a
- * pure presentational component fed a plain view-model, so render tests can
- * mount it without the two data hooks; the client wrapper owns routing,
- * session and the hooks.
+ * Two-function split (mirrors LoadBalancersDetailClient.tsx): the screen is
+ * fed a plain view-model, so render tests can mount it without the two data
+ * hooks; the client wrapper owns routing, session and the hooks. The one read
+ * the screen makes itself is the datastore list the Upgrade targets come from,
+ * which render tests supply through the scope and trove mocks.
  */
 
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 
 import { isAdminRoles } from "@/lib/auth";
 import { useAuthenticatedSession } from "@/hooks/use-authenticated-session";
 import { useDatabaseDetail } from "@/hooks/use-database-detail";
 import { useDatabaseDetailActions } from "@/hooks/use-database-detail-actions";
 import { useFlavorList } from "@/hooks/use-flavors";
+import { useScope } from "@/hooks/use-overview";
+import * as trove from "@/lib/openstack/trove";
+import { qk } from "@/lib/query-keys";
+import { isPostgres } from "@/app/[type]/new/_lib/databases-create-form";
 import { ConsoleShell } from "@/components/console/ConsoleShell";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -32,6 +38,7 @@ import { Dropdown, type DropdownItemSpec } from "@/components/ui/dropdown";
 import { ConfirmDialog } from "@/components/patterns/ConfirmDialog";
 import { ResourceLink } from "@/components/patterns/cells";
 import { DetailHeader } from "@/components/patterns/DetailHeader";
+import { PickerState } from "@/components/patterns/PickerState";
 import { SectionState } from "@/components/patterns/SectionState";
 import { SubResourceTable, type SubColumn } from "@/components/patterns/SubResourceTable";
 import { ValueCell, ValueLink, ValueLinkButton, MissDash } from "@/components/patterns/ValueCell";
@@ -41,8 +48,8 @@ import { ValueCell, ValueLink, ValueLinkButton, MissDash } from "@/components/pa
 import { ViewFlavorDialog } from "@/app/[type]/_components/ViewFlavorDialog";
 import { canLaunchFlavor } from "@/app/[type]/_components/_lib/flavor-format";
 import { type FlavorRow } from "@/app/[type]/_components/flavor-config";
-import { Glyph, DatabaseIcon, BackupIcon } from "@/components/icons";
-import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
+import { Glyph, DatabaseIcon, BackupIcon, BK_PATH, BkGlyph } from "@/components/icons";
+import { deleteConsequence } from "@/app/[type]/_components/_lib/database-backup-rules";
 import { DetailField } from "./detail-field";
 import { DetailBackLink, DetailSkeleton, DetailNotFound, DetailLoadError, DetailSections, type DetailSection } from "./detail-chrome";
 import { DatabaseStatusPair, InstanceStatusCell, BackupStatusCell, isTroveTransitional } from "@/app/[type]/_components/database-config";
@@ -52,7 +59,12 @@ import { formatDateTime } from "@/lib/format";
 import type { SectionStateMap } from "@/lib/async-state";
 import type { PageState } from "@/lib/async-state";
 import {
+  BACKUPS_CHECK_FAILED_NOTICE,
+  datastoreFor,
   emptyDatabaseDetailView,
+  upgradeBlock,
+  upgradeRefusal,
+  upgradeTargets,
   type DatabaseDetailView,
   type DatabaseSchemaRow,
   type DatabaseUserRow,
@@ -63,7 +75,7 @@ import type { OpenDialog } from "./databases-detail-dialog-types";
 import {
   ResizeDialog, EditNameDialog, EditAccessDialog,
   AttachConfigDialog, BackupNowDialog, AddSchemaDialog, AddUserDialog,
-  CreateReplicaDialog,
+  CreateReplicaDialog, EditUserDialog, ManageAccessDialog, UpgradeDialog,
 } from "./databases-detail-dialogs";
 import type { UseDatabaseDetailActionsResult } from "@/hooks/use-database-detail-actions";
 import styles from "../resource-detail.module.css";
@@ -107,23 +119,68 @@ const LOCALITY_HINT =
 
 /* -------------------------------- screen ----------------------------------- */
 
+/** A lowercase delete-block fragment as the sentence a confirm shows. */
+function blockSentence(fragment: string): string {
+  const text = fragment.charAt(0).toUpperCase() + fragment.slice(1);
+  return /[.…]$/.test(text) ? text : `${text}.`;
+}
+
+/** What the upgrade confirm says is about to happen. It states the downtime and
+ *  that there is no way back, and names the attached configuration group, which
+ *  keeps its old version and cannot be attached again once it is detached. */
+function upgradeConsequence(view: DatabaseDetailView, versionName: string): string {
+  const base =
+    `${view.name} restarts on ${view.datastoreType} ${versionName} and is unavailable until the upgrade finishes. ` +
+    `Its data is converted, so it cannot return to ${view.datastoreVersion}; if the upgrade fails the database stops in Error. ` +
+    "This action cannot be undone.";
+  return view.configuration
+    ? `${base} Configuration group ${view.configuration.name} stays registered for ${view.datastoreVersion} and cannot be attached again once detached.`
+    : base;
+}
+
+/**
+ * A backup row's Delete. When Trove would refuse (a running backup, or a
+ * running incremental built on it) the control stays focusable and says why
+ * through its tooltip and its description, and its activation is a no-op — a
+ * native `disabled` button drops out of the tab order and hides the reason from
+ * keyboard and screen-reader users.
+ */
+function DeleteBackupButton({ row, onDelete }: { row: DatabaseBackupRow; onDelete: () => void }) {
+  return (
+    <IconButton
+      size="sm"
+      variant="ghost"
+      label={`Delete ${row.name}`}
+      tone="danger"
+      reason={row.deleteBlock ?? undefined}
+      onClick={onDelete}
+    >
+      <Glyph name="trash" size={16} strokeWidth={1.8} />
+    </IconButton>
+  );
+}
+
 export function DatabasesDetailScreen({
   view,
   admin,
   pageState,
   sectionStates,
   onRetry,
+  backupsCheck,
   onBack,
   actions,
   flavorRow,
   flavorTaxonomyAbsent,
   onLaunchFlavor,
+  onRestoreBackup,
 }: {
   view: DatabaseDetailView;
   admin: boolean;
   pageState: PageState;
   sectionStates: SectionStateMap;
   onRetry: () => void;
+  /** Retry for the Backups section's incremental-backups check. */
+  backupsCheck: { retry: () => void; retrying: boolean };
   onBack: () => void;
   actions: UseDatabaseDetailActionsResult;
   /** The instance's flavor, resolved against the Nova catalogue. Null when it
@@ -133,10 +190,28 @@ export function DatabasesDetailScreen({
   flavorTaxonomyAbsent: boolean;
   /** The shared dialog's own footer action, identical to the Flavors list's. */
   onLaunchFlavor: (flavor: FlavorRow) => void;
+  /** Opens Create database pre-filled from the backup with this id. */
+  onRestoreBackup: (id: string) => void;
 }) {
   const [openSections, setOpenSections] = React.useState<string[]>(["overview", "databases", "users", "replicas", "backups"]);
   const [viewFlavorOpen, setViewFlavorOpen] = React.useState(false);
   const [dialog, setDialog] = React.useState<OpenDialog>(null);
+  // Read live off `view`, so a poll that lands while the confirm is open
+  // updates both the cascade count and whether the delete may go ahead.
+  const backupRow = (id: string) => view.backups.find((b) => b.id === id);
+  const delRow = dialog?.kind === "delBackup" ? backupRow(dialog.id) : undefined;
+  const delCascade = delRow?.cascadeCount ?? 0;
+  const delBlock = delRow?.deleteBlock ?? null;
+
+  // The datastore list the Upgrade targets come from: the same read, under the
+  // same key, as the create form's engine picker. A PostgreSQL database has no
+  // upgrade, so it never asks.
+  const { projectId, region } = useScope();
+  const datastoresQuery = useQuery({
+    queryKey: qk.databases.datastores(projectId, region),
+    enabled: pageState === "ready" && projectId != null && !isPostgres(view.datastoreType),
+    queryFn: async () => (await trove.listDatastores()).datastores ?? [],
+  });
 
   // A bare button on the shared `.backButton` class, as in
   // `LoadBalancersDetailClient` and `K8sDetailClient`. Glyph-free: plain text
@@ -188,10 +263,27 @@ export function DatabasesDetailScreen({
   const pendingNote = (noun: string) => `${noun} appear once ${view.name} finishes starting up.`;
   const lockReason = `A database operation is in progress. Actions unlock when ${view.name} settles.`;
 
+  const upgradeBlocked = upgradeBlock(view, datastoresQuery.data);
+  // Read live off `view`, like a backup's delete block: a poll or a refetch that
+  // lands while the picker or the confirm is open can close the gate under it.
+  const upgradeHold = dialog?.kind === "confirmUpgrade" ? upgradeRefusal(view, datastoresQuery.data, dialog.versionId) : null;
+  const upgradeReason = (fragment: string | null) =>
+    fragment === null ? undefined : fragment === "locked" ? lockReason : `Can’t upgrade ${view.name}: ${fragment}.`;
+  const upgradeVersions = upgradeTargets(datastoreFor(datastoresQuery.data, view), view);
+
   const menu: DropdownItemSpec[] = [
     { label: "Add database", icon: <Glyph name="dbDown" />, disabled: transitional, hint: transitional ? "locked" : undefined, onClick: () => setDialog({ kind: "addSchema" }) },
     { label: "Add user", icon: <Glyph name="users" />, disabled: transitional, hint: transitional ? "locked" : undefined, onClick: () => setDialog({ kind: "addUser" }) },
     { label: "Resize", icon: <Glyph name="resize" />, disabled: transitional, hint: transitional ? "locked" : undefined, onClick: () => setDialog({ kind: "resize" }) },
+    // Trove runs an upgrade without checking the status, the direction or the
+    // replicas, so every refusal is made here (`upgradeBlock`).
+    {
+      label: "Upgrade", icon: <Glyph name="upload" />,
+      disabled: upgradeBlocked !== null,
+      hint: upgradeBlocked ?? undefined,
+      reason: upgradeReason(upgradeBlocked),
+      onClick: () => setDialog({ kind: "upgrade" }),
+    },
     { label: "Edit name", icon: <Glyph name="pencil" />, disabled: transitional, hint: transitional ? "locked" : undefined, onClick: () => setDialog({ kind: "name" }) },
     ...(PUBLIC_ACCESS_SUPPORTED
       ? [{ label: "Edit access", icon: <Glyph name="shield" />, disabled: transitional, hint: transitional ? "locked" : undefined, onClick: () => setDialog({ kind: "access" }) }]
@@ -229,31 +321,29 @@ export function DatabasesDetailScreen({
   // Unlocked has nothing to explain that "Back up now"/"Restart" don't
   // already say as their own visible label — only the standing lock reason
   // is a genuine reason.
-  const actionTitle = () => (transitional ? lockReason : undefined);
+  const actionReason = transitional ? lockReason : undefined;
 
   const actionBar = (
     <div className={styles.actionBar}>
       <div className={styles.actionRow}>
-        <ReasonTooltip reason={actionTitle()}>
-          <Button
-            variant="primary" size="sm" disabled={transitional}
-            iconLeft={<BackupIcon size={16} strokeWidth={1.7} />}
-            iconRight={transitional ? <Glyph name="clock" size={13} strokeWidth={1.7} /> : undefined}
-            onClick={transitional ? undefined : () => setDialog({ kind: "backup" })}
-          >
-            Back up now
-          </Button>
-        </ReasonTooltip>
-        <ReasonTooltip reason={actionTitle()}>
-          <Button
-            variant="outline" size="sm" disabled={transitional}
-            iconLeft={<Glyph name="reboot" size={16} strokeWidth={1.7} />}
-            iconRight={transitional ? <Glyph name="clock" size={13} strokeWidth={1.7} /> : undefined}
-            onClick={transitional ? undefined : () => setDialog({ kind: "restart" })}
-          >
-            Restart
-          </Button>
-        </ReasonTooltip>
+        <Button
+          variant="primary" size="sm"
+          reason={actionReason}
+          iconLeft={<BackupIcon size={16} strokeWidth={1.7} />}
+          iconRight={transitional ? <Glyph name="clock" size={13} strokeWidth={1.7} /> : undefined}
+          onClick={transitional ? undefined : () => setDialog({ kind: "backup" })}
+        >
+          Back up now
+        </Button>
+        <Button
+          variant="outline" size="sm"
+          reason={actionReason}
+          iconLeft={<Glyph name="reboot" size={16} strokeWidth={1.7} />}
+          iconRight={transitional ? <Glyph name="clock" size={13} strokeWidth={1.7} /> : undefined}
+          onClick={transitional ? undefined : () => setDialog({ kind: "restart" })}
+        >
+          Restart
+        </Button>
         <Dropdown items={menu} align="right" width={226} label="More actions" trigger={<Button variant="outline" size="sm" iconLeft={<Glyph name="more" size={18} strokeWidth={1.9} />} iconRight={<Glyph name="chevronDown" size={15} strokeWidth={2} />}>More</Button>} />
       </div>
       {view.status === "RESTART_REQUIRED" ? (
@@ -450,10 +540,10 @@ export function DatabasesDetailScreen({
     },
   ];
   const usersBody = (
-    <SectionState state={sectionStates.users ?? "ready"} label="users" onRetry={onRetry} columns={userColumns} actionCount={1} pendingNote={pendingNote("Users")}>
+    <SectionState state={sectionStates.users ?? "ready"} label="users" onRetry={onRetry} columns={userColumns} actionCount={2} pendingNote={pendingNote("Users")}>
       <SubResourceTable
         tableId="databases:users"
-        actionCount={1}
+        actionCount={2}
         columns={userColumns}
         rows={view.users}
         empty="No users yet: nothing can connect to this database."
@@ -462,17 +552,34 @@ export function DatabasesDetailScreen({
         // carry two rows of the same name — for example `healthcheck@127.0.0.1`
         // and `healthcheck@::1`. The accessible name and the confirmation
         // therefore both address the pair; a label of just the name would name
-        // two different rows identically and destroy whichever one the URL
+        // two different rows identically and act on whichever one the URL
         // happened to resolve.
-        rowActions={(r) => (
-          <IconButton
-            size="sm" variant="ghost" tone="danger"
-            label={`Delete ${r.name}@${r.host}`} title={`Delete ${r.name}@${r.host}`}
-            onClick={() => setDialog({ kind: "delUser", name: r.name, host: r.host })}
-          >
-            <Glyph name="trash" size={16} strokeWidth={1.8} />
-          </IconButton>
-        )}
+        // Edit stays inline; Manage access and Delete sit in the row menu so the
+        // track stays at two actions. Every one is a guest-agent operation
+        // Trove refuses while the instance is transitional, so each stays
+        // focusable and says why.
+        rowActions={(r) => {
+          const ref = `${r.name}@${r.host}`;
+          const lock = transitional ? { disabled: true, hint: "locked", reason: lockReason } : {};
+          const items: DropdownItemSpec[] = [
+            { label: "Manage access", icon: <Glyph name="lock" size={16} strokeWidth={1.8} />, ...lock, onClick: () => setDialog({ kind: "userAccess", name: r.name, host: r.host }) },
+            { divider: true },
+            { label: "Delete", icon: <Glyph name="trash" size={16} strokeWidth={1.8} />, danger: true, ...lock, onClick: () => setDialog({ kind: "delUser", name: r.name, host: r.host }) },
+          ];
+          return (
+            <>
+              <IconButton
+                size="sm" variant="ghost"
+                label={`Edit ${ref}`} title={`Edit ${ref}`}
+                reason={transitional ? lockReason : undefined}
+                onClick={() => setDialog({ kind: "editUser", name: r.name, host: r.host })}
+              >
+                <Glyph name="pencil" size={16} strokeWidth={1.8} />
+              </IconButton>
+              <Dropdown align="right" width={226} label={`Actions for ${ref}`} items={items} />
+            </>
+          );
+        }}
       />
     </SectionState>
   );
@@ -488,18 +595,32 @@ export function DatabasesDetailScreen({
     { key: "created", header: "Created", preset: "date", font: "body", cell: (r) => formatDateTime(r.created) },
   ];
   const backupsBody = (
-    <SectionState state={sectionStates.backups ?? "ready"} label="backups" onRetry={onRetry} columns={backupColumns} actionCount={1} pendingNote={pendingNote("Backups")}>
+    <SectionState state={sectionStates.backups ?? "ready"} label="backups" onRetry={onRetry} columns={backupColumns} actionCount={2} pendingNote={pendingNote("Backups")}>
+      {view.backupsCheckFailed ? (
+        <div className="mb-3">
+          <PickerState state="error" message={BACKUPS_CHECK_FAILED_NOTICE} onRetry={backupsCheck.retry} retrying={backupsCheck.retrying} />
+        </div>
+      ) : null}
       <SubResourceTable
         tableId="databases:backups"
-        actionCount={1}
+        actionCount={2}
         columns={backupColumns}
         rows={view.backups}
         empty="No backups yet."
         emptyAction={<Button variant="outline" size="sm" iconLeft={<BackupIcon size={14} strokeWidth={1.7} />} onClick={() => setDialog({ kind: "backup" })}>Back up now</Button>}
         rowActions={(r) => (
-          <IconButton size="sm" variant="ghost" label={`Delete ${r.name}`} title={`Delete ${r.name}`} tone="danger" onClick={() => setDialog({ kind: "delBackup", id: r.id, name: r.name })}>
-            <Glyph name="trash" size={16} strokeWidth={1.8} />
-          </IconButton>
+          <>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              label={`Restore ${r.name}`}
+              reason={r.restoreBlock ?? undefined}
+              onClick={() => onRestoreBackup(r.id)}
+            >
+              <BkGlyph d={BK_PATH.restore} size={16} sw={1.8} />
+            </IconButton>
+            <DeleteBackupButton row={r} onDelete={() => setDialog({ kind: "delBackup", id: r.id, name: r.name })} />
+          </>
         )}
       />
     </SectionState>
@@ -625,6 +746,25 @@ export function DatabasesDetailScreen({
           setDialog(null);
         }}
       />
+      {dialog?.kind === "confirmUpgrade" ? (
+        <ConfirmDialog
+          open onOpenChange={(o) => { if (!o) setDialog(null); }}
+          tone="destructive" verb={VERBS.upgrade} resourceType="databases" targets={target} gate
+          consequence={upgradeConsequence(view, dialog.versionName)}
+          confirmDisabled={upgradeHold !== null}
+          confirmDisabledReason={upgradeReason(upgradeHold)}
+          pending={actions.pending.upgrade}
+          keepOpenOnConfirm
+          onConfirm={() => {
+            // The gate may have closed since the confirm rendered; it then stays
+            // open on the reason instead of sending an upgrade Trove would run.
+            if (upgradeHold !== null) return;
+            // Closes whatever the outcome: a failed or withheld write is reported
+            // by the toast, and going again means reopening the flow.
+            actions.upgrade(dialog.versionId, { onSettled: () => setDialog((d) => (d?.kind === "confirmUpgrade" ? null : d)) });
+          }}
+        />
+      ) : null}
       {dialog?.kind === "delSchema" ? (
         <ConfirmDialog
           open onOpenChange={(o) => { if (!o) setDialog(null); }}
@@ -638,16 +778,28 @@ export function DatabasesDetailScreen({
           open onOpenChange={(o) => { if (!o) setDialog(null); }}
           tone="destructive" verb={VERBS.delete} resourceType="user"
           targets={[{ id: `${dialog.name}@${dialog.host}`, name: `${dialog.name}@${dialog.host}` }]}
-          consequence="Any application still connecting with these credentials starts failing immediately. There is no way to edit a user back — a replacement has to be added with its password and grants set again."
+          consequence="Any application still connecting with these credentials starts failing immediately. This action cannot be undone."
           onConfirm={() => { actions.deleteUser({ name: dialog.name, host: dialog.host }); setDialog(null); }}
         />
       ) : null}
       {dialog?.kind === "delBackup" ? (
         <ConfirmDialog
           open onOpenChange={(o) => { if (!o) setDialog(null); }}
-          tone="destructive" verb={VERBS.delete} resourceType="database-backup" targets={[{ id: dialog.id, name: dialog.name }]}
-          consequence="The stored copy is removed and can no longer be restored."
-          onConfirm={() => { actions.deleteBackup(dialog.id, dialog.name); setDialog(null); }}
+          tone="destructive" verb={VERBS.delete} resourceType="database-backup"
+          targets={[{ id: dialog.id, name: dialog.name || dialog.id }]} gate
+          consequence={deleteConsequence(delCascade)}
+          consequenceTone={delCascade > 0 ? "warning" : undefined}
+          confirmDisabled={delBlock !== null}
+          confirmDisabledReason={delBlock ? blockSentence(delBlock) : undefined}
+          keepOpenOnConfirm
+          onConfirm={() => {
+            // The row may have turned blocked since the confirm rendered; the
+            // dialog then stays open on the reason instead of sending a
+            // DELETE that Trove refuses.
+            if (backupRow(dialog.id)?.deleteBlock) return;
+            actions.deleteBackup(dialog.id, dialog.name);
+            setDialog(null);
+          }}
         />
       ) : null}
 
@@ -662,6 +814,19 @@ export function DatabasesDetailScreen({
         onLaunch={onLaunchFlavor}
       />
       <ResizeDialog view={view} open={dialog?.kind === "resize"} onClose={() => setDialog(null)} onSubmit={(v) => { actions.resize(v); setDialog(null); }} />
+      {/* Hands off to the confirm, like the access dialog below: the close is
+          conditional so it cannot wipe the confirm `onSubmit` just queued. */}
+      <UpgradeDialog
+        view={view}
+        targets={upgradeVersions}
+        blocked={upgradeBlocked !== null}
+        blockedReason={upgradeReason(upgradeBlocked)}
+        state={datastoresQuery.isError ? "error" : datastoresQuery.data ? "ready" : "loading"}
+        onRetry={() => void datastoresQuery.refetch()}
+        open={dialog?.kind === "upgrade"}
+        onClose={() => setDialog((d) => (d?.kind === "upgrade" ? null : d))}
+        onSubmit={(v) => setDialog({ kind: "confirmUpgrade", versionId: v.id, versionName: v.name })}
+      />
       <EditNameDialog view={view} open={dialog?.kind === "name"} onClose={() => setDialog(null)} onSubmit={(n) => { actions.editName(n); setDialog(null); }} />
       {/* The ONE dialog that hands off to another. Widening to public asks for a
           confirmation first, and that handoff has to survive FormDialog closing
@@ -691,11 +856,45 @@ export function DatabasesDetailScreen({
       <AttachConfigDialog view={view} open={dialog?.kind === "attachConfig"} onClose={() => setDialog(null)} onSubmit={(v) => { actions.attachConfiguration(v); setDialog(null); }} />
       <CreateReplicaDialog view={view} open={dialog?.kind === "createReplica"} onClose={() => setDialog(null)} onSubmit={(v) => { actions.createReplica(v); setDialog(null); }} />
       <BackupNowDialog view={view} open={dialog?.kind === "backup"} onClose={() => setDialog(null)} onSubmit={(n) => { actions.backupNow(n); setDialog(null); }} />
-      <AddSchemaDialog open={dialog?.kind === "addSchema"} onClose={() => setDialog(null)} onSubmit={(n) => { actions.addSchema(n); setDialog(null); }} />
+      <AddSchemaDialog datastoreType={view.datastoreType} open={dialog?.kind === "addSchema"} onClose={() => setDialog(null)} onSubmit={(n) => { actions.addSchema(n); setDialog(null); }} />
       <AddUserDialog
+        datastoreType={view.datastoreType}
         availableDatabases={view.databases.map((d) => d.name)}
         open={dialog?.kind === "addUser"} onClose={() => setDialog(null)}
         onSubmit={(v) => { actions.addUser(v); setDialog(null); }}
+      />
+      {/* These two close from the write's own success rather than on submit, so
+          a rejection lands on the form the operator filled in. The close is
+          conditional for the same reason `EditAccessDialog`'s is. */}
+      <EditUserDialog
+        user={dialog?.kind === "editUser" ? { name: dialog.name, host: dialog.host } : null}
+        datastoreType={view.datastoreType}
+        open={dialog?.kind === "editUser"}
+        pending={actions.pending.editUser}
+        onClose={() => setDialog((d) => (d?.kind === "editUser" ? null : d))}
+        onSubmit={(changes) => {
+          if (dialog?.kind !== "editUser") return;
+          actions.editUser(
+            { user: { name: dialog.name, host: dialog.host }, changes },
+            { onSuccess: () => setDialog((d) => (d?.kind === "editUser" ? null : d)) },
+          );
+        }}
+      />
+      <ManageAccessDialog
+        instanceId={view.id}
+        user={dialog?.kind === "userAccess" ? { name: dialog.name, host: dialog.host } : null}
+        availableDatabases={view.databases.map((d) => d.name)}
+        datastoreType={view.datastoreType}
+        open={dialog?.kind === "userAccess"}
+        pending={actions.pending.manageAccess}
+        onClose={() => setDialog((d) => (d?.kind === "userAccess" ? null : d))}
+        onSubmit={({ grant, revoke }) => {
+          if (dialog?.kind !== "userAccess") return;
+          actions.manageAccess(
+            { user: { name: dialog.name, host: dialog.host }, grant, revoke },
+            { onSuccess: () => setDialog((d) => (d?.kind === "userAccess" ? null : d)) },
+          );
+        }}
       />
     </div>
   );
@@ -709,9 +908,13 @@ export function DatabasesDetailClient() {
   const id = params.id ?? "";
   const { session, resolved } = useAuthenticatedSession();
   const admin = isAdminRoles(session?.roles);
-  const { view, pageState, sectionStates, refetch } = useDatabaseDetail(id);
+  // Backups whose delete Trove accepted, kept until their rows disappear.
+  const [pendingBackupDeletes, setPendingBackupDeletes] = React.useState<ReadonlySet<string>>(() => new Set());
+  const { view, pageState, sectionStates, refetch, backupsCheck } = useDatabaseDetail(id, pendingBackupDeletes);
   const activeView = view ?? emptyDatabaseDetailView(id);
-  const actions = useDatabaseDetailActions(activeView);
+  const actions = useDatabaseDetailActions(activeView, (backupId) =>
+    setPendingBackupDeletes((prev) => new Set(prev).add(backupId)),
+  );
 
   // A Trove flavor IS a Nova flavor — `trove/flavor/models.py` fetches it
   // through the Nova client and serializes the Nova id as `str_id` — so the
@@ -736,6 +939,7 @@ export function DatabasesDetailClient() {
         pageState={pageState}
         sectionStates={sectionStates}
         onRetry={refetch}
+        backupsCheck={backupsCheck}
         onBack={() => router.push("/databases")}
         actions={actions}
         flavorRow={flavorRow}
@@ -744,6 +948,7 @@ export function DatabasesDetailClient() {
           if (!canLaunchFlavor(f)) return;
           router.push(`/servers/new?flavor=${encodeURIComponent(f.id)}`);
         }}
+        onRestoreBackup={(backupId) => router.push(`/databases/new?backup=${encodeURIComponent(backupId)}`)}
       />
     </ConsoleShell>
   );

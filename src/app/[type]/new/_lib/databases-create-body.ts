@@ -18,6 +18,11 @@
  *    read — so `addresses` comes back empty and nothing can connect. The array
  *    is capped at ONE entry by the schema.
  *
+ * A RESTORE is this same body plus `restorePoint: { backupRef }`, where
+ * `backupRef` is the backup's uuid (not an href). Trove then seeds the new
+ * volume from that backup; the datastore `type` must match the backup's and
+ * `volume.size` must hold its data.
+ *
  * Omission is meaningful throughout: `volume.type` omitted takes the default
  * volume type, and an empty `allowed_cidrs` is NOT sent at all (an
  * empty array would be a different, explicit statement).
@@ -43,6 +48,8 @@ export interface DatabaseCreateInput {
   availabilityZone: string;
   allowedCidrs?: string[];
   configurationId?: string;
+  /** The backup to restore into the new database. Omitted for a plain create. */
+  restoreBackupId?: string;
 }
 
 export interface TroveCreateBody {
@@ -56,6 +63,7 @@ export interface TroveCreateBody {
   availability_zone: string;
   access?: { allowed_cidrs: string[] };
   configuration?: string;
+  restorePoint?: { backupRef: string };
 }
 
 export function buildDatabaseCreateBody(input: DatabaseCreateInput): TroveCreateBody {
@@ -89,6 +97,9 @@ export function buildDatabaseCreateBody(input: DatabaseCreateInput): TroveCreate
 
   // `configuration`, NOT `configuration_id` — see rule 1 above.
   if (input.configurationId) body.configuration = input.configurationId;
+
+  // The raw uuid: `apischema` takes `backupRef` as a uuid, not a backup href.
+  if (input.restoreBackupId) body.restorePoint = { backupRef: input.restoreBackupId };
 
   return body;
 }

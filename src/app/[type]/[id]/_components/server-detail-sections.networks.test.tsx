@@ -51,7 +51,6 @@ describe("NetworksSection — stacked Subnet auto-title", () => {
         view={viewWithNics()}
         onConfirm={() => {}}
         onDialog={() => {}}
-        actionsMode="live"
       />,
     );
     const subnet = screen.getByText("a-very-long-private-subnet-name");

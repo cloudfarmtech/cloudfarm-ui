@@ -32,7 +32,6 @@ function renderBar(status: ServerStatusKey, overrides: Partial<ServerDetailView>
   return render(
     <ActionBar
       view={{ ...emptyView("srv-1"), status, ...overrides }}
-      actionsMode="live"
       session={{ projectId: "proj-1", isAdmin: true }}
       onAction={noop}
       onConfirm={noop}
@@ -195,7 +194,6 @@ function renderDetail(overrides: Partial<UseServerParamActionsResult> = {}) {
       <ServerDetailScreen
         view={view}
         pageState="ready"
-        actionsMode="live"
         onAction={vi.fn()}
         paramActions={noopParamActions(overrides)}
         metadataActions={noopMetadataActions()}

@@ -26,6 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as swift from "@/lib/openstack/swift";
 import { useScope } from "@/hooks/use-overview";
 import { bulkTitle, opTitle, trackBulkOperation, VERBS } from "@/lib/notifications";
+import { parseOpenStackError } from "@/lib/openstack/errors";
 import { qk } from "@/lib/query-keys";
 import type { BrowserEntry } from "@/hooks/use-bucket-objects";
 
@@ -174,6 +175,15 @@ export function useBucketObjectActions(
         ? opTitle("error", { verb: VERBS.delete, type: single.kind === "folder" ? "folder" : "object", name: single.label })
         : bulkTitle("error", { verb: VERBS.delete, count: selection.length, type });
 
+      // Both trees: the browser's own listing, and the bucket list, whose
+      // cached object count and size a delete changes.
+      let refreshed = false;
+      const refresh = () => {
+        refreshed = true;
+        void queryClient.invalidateQueries({ queryKey: qk.buckets.all });
+        onDone?.();
+      };
+
       try {
         await trackBulkOperation<swift.BulkDeleteResult>({
           title: pendingTitle,
@@ -188,18 +198,22 @@ export function useBucketObjectActions(
             outcome = merged;
             for (let i = 0; i < expansion.names.length; i += swift.BULK_DELETE_LIMIT) {
               const chunk = expansion.names.slice(i, i + swift.BULK_DELETE_LIMIT);
-              const result = await swift.bulkDeleteObjects(bucket, chunk);
+              let result: swift.BulkDeleteResult;
+              try {
+                result = await swift.bulkDeleteObjects(bucket, chunk);
+              } catch (err) {
+                // Earlier chunks are already gone, so the failure says how many.
+                if (merged.deleted === 0) throw err;
+                throw new Error(
+                  `${merged.deleted} of ${expansion.names.length} objects were deleted before the failure: ${parseOpenStackError(err).message}`,
+                );
+              }
               merged.deleted += result.deleted;
               merged.errors.push(...result.errors);
             }
             return merged;
           },
-          afterRun: () => {
-            // Both trees: the browser's own listing, and the bucket list, whose
-            // cached object count and size this delete just changed.
-            void queryClient.invalidateQueries({ queryKey: qk.buckets.all });
-            onDone?.();
-          },
+          afterRun: refresh,
           resolve: (result) => {
             const failed = result.errors.length;
             if (failed === 0) {
@@ -247,7 +261,9 @@ export function useBucketObjectActions(
         });
       } catch {
         // The toast already carries the failure; a thrown fan-out must not
-        // surface as an unhandled rejection.
+        // surface as an unhandled rejection. Chunks before the throw already
+        // deleted objects, so the listing is stale unless refreshed here.
+        if (!refreshed) refresh();
       }
       // Returned so the caller can open the per-key report. The toast can only
       // say ONE thing happened; a delete that refused three of forty keys needs

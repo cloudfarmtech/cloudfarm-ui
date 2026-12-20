@@ -52,13 +52,13 @@ function viewWith(tags: string[]): ServerDetailView {
 
 describe("OverviewSection — empty Tags placeholder", () => {
   it("renders an em-dash when the tag set is empty", () => {
-    render(<OverviewSection view={viewWith([])} blocked={false} onEdit={() => {}} admin={false} />);
+    render(<OverviewSection view={viewWith([])} onEdit={() => {}} admin={false} />);
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
   it("renders the tag chips and no placeholder when tags are present", () => {
     render(
-      <OverviewSection view={viewWith(["web", "prod"])} blocked={false} onEdit={() => {}} admin={false} />,
+      <OverviewSection view={viewWith(["web", "prod"])} onEdit={() => {}} admin={false} />,
     );
     expect(screen.getByText("web")).toBeInTheDocument();
     expect(screen.getByText("prod")).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe("OverviewSection — empty Tags placeholder", () => {
 describe("OverviewSection — Created/Updated render through ValueDateTime", () => {
   it("emits a native <time dateTime> element for both fields, carrying the raw ISO value", () => {
     const { container } = render(
-      <OverviewSection view={viewWith([])} blocked={false} onEdit={() => {}} admin={false} />,
+      <OverviewSection view={viewWith([])} onEdit={() => {}} admin={false} />,
     );
     const times = container.querySelectorAll("time");
     expect(times).toHaveLength(2);

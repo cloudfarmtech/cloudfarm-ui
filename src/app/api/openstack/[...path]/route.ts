@@ -2,7 +2,7 @@
  * Raw OpenStack service calls (nova, glance, neutron, cinder, …), forwarded to
  * the skyline host which reverse-proxies each service.
  *
- * The catalog values returned by `GET /api/v1/profile` are already in
+ * The catalog values returned by `GET /api/auth/profile` are already in
  * `/api/openstack/<region>/<service>` form, so the browser calls this mount
  * same-origin, carrying only the HttpOnly session cookie — never an
  * `X-Auth-Token` header, which this handler ignores. `createSkylineProxy`

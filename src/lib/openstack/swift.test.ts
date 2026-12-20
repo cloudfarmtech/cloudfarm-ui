@@ -177,6 +177,7 @@ describe("bucketMeta", () => {
           "x-container-object-count": "42",
           "x-container-bytes-used": "1048576",
           "x-container-read": PUBLIC_READ_ACL,
+          "x-timestamp": "1797740100.82870",
         },
       }),
     );
@@ -186,6 +187,7 @@ describe("bucketMeta", () => {
       bytesUsed: 1048576,
       readAcl: PUBLIC_READ_ACL,
       isPublic: true,
+      createdAt: "2026-12-20T04:15:00.828Z",
     });
     expect(requestCall()[0]).toBe(`${ACCOUNT}/photos`);
     expect(requestCall()[1].method).toBe("HEAD");
@@ -203,6 +205,23 @@ describe("bucketMeta", () => {
       readAcl: null,
       isPublic: false,
     });
+  });
+
+  it("reads the creation time from X-Timestamp, and null when it is absent or not a number", async () => {
+    mockApiRequest.mockResolvedValueOnce(
+      new Response(null, { status: 204, headers: { "x-timestamp": "1797740100" } }),
+    );
+    await expect(bucketMeta("whole-seconds")).resolves.toMatchObject({
+      createdAt: "2026-12-20T04:15:00.000Z",
+    });
+
+    mockApiRequest.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(bucketMeta("no-header")).resolves.toMatchObject({ createdAt: null });
+
+    mockApiRequest.mockResolvedValueOnce(
+      new Response(null, { status: 204, headers: { "x-timestamp": "yesterday" } }),
+    );
+    await expect(bucketMeta("garbled")).resolves.toMatchObject({ createdAt: null });
   });
 
   it("distinguishes a genuine zero from an ABSENT counter", async () => {

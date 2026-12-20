@@ -395,20 +395,18 @@ function VolumesDetailScreen({
   const actBtn = (label: string, icon: React.ReactNode, key: GateKey, variant: "primary" | "outline" | "danger" = "outline") => {
     const g = gate(key);
     const disabled = blocked || !g.ok;
-    const title = blocked ? undefined : g.ok ? undefined : g.reason;
+    const why = blocked || g.ok ? undefined : g.reason;
     return (
-      <ReasonTooltip reason={title}>
-        <Button
-          variant={variant}
-          size="sm"
-          aria-disabled={disabled || undefined}
-          iconLeft={icon}
-          className={disabled ? cn("cursor-not-allowed opacity-50", variant === "danger" ? "hover:bg-[var(--color-danger)]" : "hover:bg-transparent") : undefined}
-          onClick={(e) => { if (disabled) { e.preventDefault(); return; } openAct(key); }}
-        >
-          {label}
-        </Button>
-      </ReasonTooltip>
+      <Button
+        variant={variant}
+        size="sm"
+        aria-disabled={disabled || undefined}
+        reason={why}
+        iconLeft={icon}
+        onClick={() => openAct(key)}
+      >
+        {label}
+      </Button>
     );
   };
 

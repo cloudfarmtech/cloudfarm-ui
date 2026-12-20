@@ -84,7 +84,6 @@ function renderScreen() {
       <ServerDetailScreen
         view={view}
         pageState="ready"
-        actionsMode="live"
         onAction={vi.fn()}
         paramActions={noopParamActions()}
         metadataActions={noopMetadataActions()}

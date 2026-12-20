@@ -108,6 +108,18 @@
   font-weight: var(--fw-semibold);
 }
 
+/* ------------------------------ restore banner ----------------------------- */
+
+.restoreBanner {
+  margin-bottom: var(--space-4);
+}
+.restoreNoteRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 /* ---------------------- network precondition empty state ------------------- */
 
 .emptyPanel {

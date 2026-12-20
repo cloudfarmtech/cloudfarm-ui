@@ -15,7 +15,7 @@
  */
 
 import { isValidAnyIp } from "./router-create-validate";
-import { isValidCidr } from "./network-create-validate";
+import { isValidCidr } from "@/lib/validation/field-rules";
 
 export { isValidAnyIp };
 

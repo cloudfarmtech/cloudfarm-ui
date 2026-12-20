@@ -24,7 +24,7 @@ import { FormField } from "@/components/patterns/FormField";
 import { DialogSpinner } from "@/components/patterns/DialogShell";
 import { useBlockedReason } from "@/components/patterns/blocked-reason";
 import { typeLabel, type KeypairType } from "./keypair-cells";
-import { nameValidity, pemFileName } from "./_lib/keypair-validate";
+import { KEYPAIR_NAME_HINT, nameValidity, pemFileName } from "./_lib/keypair-validate";
 import styles from "./keypair.module.css";
 
 const TYPE_OPTIONS = [
@@ -176,6 +176,7 @@ function CreateKeyPairDialogBody({
               label="Name"
               htmlFor="cf-kp-name"
               required
+              hint={KEYPAIR_NAME_HINT}
               error={inlineError || undefined}
             >
               <Input

@@ -243,21 +243,14 @@ function ImagesDetailScreen({ view, admin, gateSession, pageState, faultDetail, 
   const deleteG = gate("delete");
 
   // Protect/Unprotect and Delete live as `DropdownMenuItem`s inside the "More"
-  // menu, not plain `<Button>`s — a disabled menu item can't reliably fire
-  // hover/focus, so an ownership-locked item carries its reason as short
-  // trailing text (LOCK_REASON_SHORT); the icon stays the action's own glyph. A
-  // transient-state lock keeps a `ReasonTooltip`.
-  const menuItemLabel = (g: Gate, label: string): React.ReactNode =>
-    g.ownershipLocked ? (
-      label
-    ) : (
-      <ReasonTooltip reason={!g.ok ? g.reason : undefined}>
-        <span>{label}</span>
-      </ReasonTooltip>
-    );
+  // menu, not plain `<Button>`s. An ownership-locked item carries its reason as
+  // short trailing text (LOCK_REASON_SHORT) beside the action's own glyph; a
+  // transient-state lock carries it as the row's `reason`, shown in the row's
+  // tooltip and announced through `aria-describedby`.
+  const menuItemReason = (g: Gate): React.ReactNode =>
+    !g.ownershipLocked && !g.ok ? g.reason : undefined;
   /** The ownership half of the split above: the reason rides `DropdownMenuItem`'s
-   *  own `hint` slot. The transient-state half keeps its `ReasonTooltip`, which is
-   *  a different placement decision, not an oversight. */
+   *  own `hint` slot. The transient-state half rides its `reason`. */
   const menuItemHint = (g: Gate): React.ReactNode =>
     g.ownershipLocked ? LOCK_REASON_SHORT[g.lockReason ?? "not-owned"] : undefined;
 
@@ -314,23 +307,25 @@ function ImagesDetailScreen({ view, admin, gateSession, pageState, faultDetail, 
           <DropdownMenuItem
             disabled={!protectG.ok}
             hint={menuItemHint(protectG)}
+            reason={menuItemReason(protectG)}
             // The detail page's ACTION icon: shieldKeyhole = Protect, shieldOff =
             // Unprotect. fileLock is the Protected STATE marker (the preflight
             // blocker below and the images-LIST row marker).
             icon={<ImgGlyph name={isProtected ? "shieldOff" : "shieldKeyhole"} size={16} strokeWidth={1.7} />}
             onSelect={() => actions.protect(!isProtected)}
           >
-            {menuItemLabel(protectG, isProtected ? "Unprotect" : "Protect")}
+            {isProtected ? "Unprotect" : "Protect"}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={!deleteG.ok}
             hint={menuItemHint(deleteG)}
+            reason={menuItemReason(deleteG)}
             danger
             icon={<Glyph name="trash" size={16} strokeWidth={1.7} />}
             onSelect={onDelete}
           >
-            {menuItemLabel(deleteG, "Delete")}
+            Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -18,6 +18,7 @@
  *   neutron  GET  …/neutron/v2.0/floatingips                ├→ Networks
  *   neutron  GET  …/neutron/v2.0/networks                   ┘
  *   neutron  GET  …/neutron/v2.0/security-groups            → Security
+ *   neutron  GET  …/neutron/v2.0/extensions                 → floating-IP capability probe
  *   glance   GET  …/glance/v2/images?instance_uuid=<id>     → Snapshots
  *
  * Because `serviceBase()` (catalog.ts) resolves the per-service proxy base from
@@ -1413,6 +1414,12 @@ export async function installServerDetailMock(
       if (ctx.sectionDelayMs) await sleep(ctx.sectionDelayMs);
       if (ctx.failNetworks) return fulfillJson(route, {}, 500);
       return fulfillJson(route, { networks: ctx.networks });
+    }
+    // GET /extensions — the floating-IP capability probe the Attach-floating-IP
+    // flow shares with the floating-IP list. An empty set leaves every optional
+    // capability off; an unstubbed 404 would log a browser console error.
+    if (method === "GET" && path.endsWith("/extensions")) {
+      return fulfillJson(route, { extensions: [] });
     }
     if (path.endsWith("/security-groups")) {
       ctx.calls.security.push(url.href);

@@ -227,6 +227,18 @@ describe("bucketMetaLine", () => {
     expect(bucketMetaLine(0, 0, count, size)).toBe("0 objects · 0 B in this bucket");
   });
 
+  it("appends the creation time after the counters", () => {
+    expect(bucketMetaLine(3, 2048, count, size, "20 Dec 2026, 04:15")).toBe(
+      "3 objects · 2048 B in this bucket · Created 20 Dec 2026, 04:15",
+    );
+  });
+
+  it("states the creation time alone when no counter arrived", () => {
+    expect(bucketMetaLine(null, null, count, size, "20 Dec 2026, 04:15")).toBe(
+      "Created 20 Dec 2026, 04:15",
+    );
+  });
+
   it("states the half it knows when only one counter arrived", () => {
     expect(bucketMetaLine(3, null, count, size)).toBe("3 objects");
     expect(bucketMetaLine(1, null, count, size)).toBe("1 object");

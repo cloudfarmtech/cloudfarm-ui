@@ -378,9 +378,9 @@ export function SubnetDialog({
       id: "cf-sub-dns",
       label: "DNS nameservers",
       error: dnsMsg,
-      hint: dns.trim()
-        ? undefined
-        : "No DNS nameservers: instances on this subnet will boot but can’t resolve names. Recommended unless a resolver is provided another way.",
+      hint: `Comma-separated ${ip === "6" ? "IPv6" : "IPv4"} addresses.${
+        dns.trim() ? "" : " Without DNS, instances on this subnet boot but can’t resolve names."
+      }`,
       control: (
         <Input
           id="cf-sub-dns"

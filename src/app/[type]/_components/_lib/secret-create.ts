@@ -62,11 +62,19 @@ export type SecretTypeValue = (typeof SECRET_TYPE_VALUES)[number];
 export const DEFAULT_SECRET_TYPE: SecretTypeValue = "opaque";
 
 /** `max_allowed_secret_in_bytes`. Measured on the payload AS RECEIVED, so for
- *  the text shape this is a plain UTF-8 byte count of what we send. */
+ *  the text shape this is a plain UTF-8 byte count of what we send. It is a
+ *  Barbican `[DEFAULT]` option (upstream default 20000; upstream source, not
+ *  observed) that no API exposes, so this constant is the one place the Payload
+ *  hint and the validator both read it from. */
 export const PAYLOAD_MAX_BYTES = 20_000;
 
 /** `maxLength` on `name`, `algorithm` and `mode` alike. */
 export const SECRET_STRING_MAX = 255;
+
+/** The one clause every secret and certificate Name field shows past `SECRET_STRING_MAX`. */
+export function secretNameLengthError(name: string): string | undefined {
+  return maxLengthError(name, SECRET_STRING_MAX, "Name");
+}
 
 /** `bit_length` is an integer bounded by MySQL's SMALLINT, not by cryptography
  *  — 0 and negatives are rejected by the schema, and so is anything above. */
@@ -507,7 +515,7 @@ export function validateSecretCreate(
   // `astralCharError` in `src/lib/validation/field-rules.ts`). Cyrillic and CJK names are
   // accepted — this is not a charset allow-list.
   const nameReason =
-    maxLengthError(form.name, SECRET_STRING_MAX, "Name") ??
+    secretNameLengthError(form.name) ??
     astralCharError(form.name, "Name") ??
     "";
   const nameBad = !!nameReason;

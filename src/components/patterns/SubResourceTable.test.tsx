@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, it, expect, beforeEach } from "vitest";
 
 import { SubResourceTable, type SubColumn } from "./SubResourceTable";
@@ -39,38 +40,36 @@ describe("SubResourceTable.module.css — .emptyRow is the one empty-row contain
   });
 });
 
-/**
- * The stored-width hydration guard. `widthById` must start `null` on every
- * render — server and client alike — and only be seeded from localStorage
- * inside `useIsomorphicLayoutEffect`, AFTER mount. A lazy initializer
- * (`useState(() => readWidths(...))`) would read browser-only storage during
- * the render React also runs on the server, producing a different
- * `gridTemplateColumns` in the markup the server sent than the one the client
- * commits first — a hydration mismatch. jsdom has no server/client boundary to
- * exercise that failure directly, so this reads the source the same way the
- * CSS tests above do: proving the shape rather than the runtime symptom.
- */
-describe("SubResourceTable — stored-width hydration", () => {
-  const src = readFileSync(resolve(__dirname, "./SubResourceTable.tsx"), "utf8");
-
-  it("seeds widthById with a plain null, never a lazy initializer that reads storage", () => {
-    expect(src).toMatch(/useState<Record<string, number> \| null>\(null\)/);
-  });
-
-  it("only calls readWidths inside the isomorphic layout effect, never during render", () => {
-    const effectBody = src.match(/useIsomorphicLayoutEffect\(\(\) => \{[\s\S]*?\n {2}\}, \[[^\]]*\]\);/)?.[0];
-    expect(effectBody).toBeTruthy();
-    expect(effectBody).toMatch(/readWidths\(/);
-    expect(src.indexOf("readWidths(")).toBe(src.indexOf(effectBody!) + effectBody!.indexOf("readWidths("));
-  });
-});
-
 interface Row { id: string; name: string; cidr: string }
 const COLS: SubColumn<Row>[] = [
   { key: "name", header: "Name", cell: (r) => r.name, font: "strong" },
   { key: "cidr", header: "CIDR", cell: (r) => r.cidr, font: "mono" },
 ];
 const ROWS: Row[] = [{ id: "1", name: "private-a", cidr: "10.0.10.0/24" }];
+
+/**
+ * The stored-width hydration guard. The first render — server and client alike
+ * — must emit the automatic template even with a populated store, and adopt the
+ * stored widths only after mount. Reading storage during render would make the
+ * server markup differ from the client's first commit. `renderToString` runs the
+ * render phase against jsdom's real `localStorage`, so a populated store that
+ * leaks into it shows up directly in the HTML.
+ */
+describe("SubResourceTable — stored-width hydration", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("the FIRST render carries no persisted width, even with a populated store", () => {
+    localStorage.setItem(
+      "subtable:hydration-probe:v2",
+      JSON.stringify({ version: 2, columns: { name: 310, cidr: 140 } }),
+    );
+    const html = renderToString(
+      <SubResourceTable columns={COLS} rows={ROWS} tableId="hydration-probe" empty="none" />,
+    );
+    expect(html).not.toContain("310px");
+    expect(html).toContain("minmax(");
+  });
+});
 
 describe("SubResourceTable", () => {
   it("renders column headers", () => {
@@ -327,6 +326,13 @@ describe("SubResourceTable — drag-to-resize", () => {
     localStorage.setItem("subtable:t:v2", JSON.stringify({ version: 2, columns: { name: 100 } })); // cidr missing
     const { container } = render(<SubResourceTable columns={COLS} rows={ROWS} tableId="t" empty="none" />);
     expect(scrollInnerOf(container).style.gridTemplateColumns).toBe("minmax(130px, 1.8fr) minmax(130px, 1.3fr)");
+  });
+
+  it("ignores a stored width that is not a finite number instead of emitting an invalid track", () => {
+    localStorage.setItem("subtable:t:v2", JSON.stringify({ version: 2, columns: { name: "abc", cidr: 140 } }));
+    const { container } = render(<SubResourceTable columns={COLS} rows={ROWS} tableId="t" empty="none" />);
+    expect(scrollInnerOf(container).style.gridTemplateColumns).toBe("minmax(130px, 1.8fr) minmax(130px, 1.3fr)");
+    expect(screen.queryByRole("button", { name: "Reset column widths" })).not.toBeInTheDocument();
   });
 
   it("double-clicking a resize handle resets the stored widths", () => {

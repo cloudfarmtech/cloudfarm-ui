@@ -56,7 +56,7 @@ async function openRowMenu(page: Page, name: string) {
 /* ------------------------------ the list itself ---------------------------- */
 
 test.describe("Bucket list", () => {
-  test("lists buckets name-ascending with counts, sizes and creation dates", async ({ page }) => {
+  test("lists buckets name-ascending with counts and sizes, and no Created column", async ({ page }) => {
     await gotoBuckets(page);
 
     await expect(row(page, BUCKET.assets)).toBeVisible();
@@ -71,6 +71,8 @@ test.describe("Bucket list", () => {
 
     await expect(row(page, BUCKET.assets)).toContainText("1,240");
     await expect(row(page, BUCKET.assets)).toContainText("5 GiB");
+    // The listing's `last_modified` tracks metadata changes, so no column names it a creation time.
+    await expect(page.getByRole("columnheader", { name: "Created" })).toHaveCount(0);
   });
 
   // Absent counters mean UNKNOWN. Rendering them as 0 would say a bucket is
@@ -119,6 +121,8 @@ test.describe("Create and delete", () => {
     const ctx = await gotoBuckets(page);
 
     await page.getByRole("button", { name: /create bucket/i }).first().click();
+    // One short field: the `narrow` role step.
+    await expect(page.getByRole("dialog")).toHaveCSS("max-width", "480px");
     await page.locator("#cf-bucket-name").fill("new-reports");
     await page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }).click();
 

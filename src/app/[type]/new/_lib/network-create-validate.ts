@@ -90,20 +90,6 @@ export function isValidIp(value: string, ipVersion: IpVersion): boolean {
   return ipVersion === "6" ? isValidIpv6(value) : isValidIpv4(value);
 }
 
-/**
- * True for a valid CIDR for the given ip_version: a valid address, a `/`, and a
- * prefix length in the protocol's range (IPv4 0–32, IPv6 0–128).
- *
- * Delegates to the shared `cidrError`, which is marginally STRICTER than a plain
- * `/^\d{1,3}$/` prefix check: a zero-padded prefix (`10.0.0.0/024`) is refused,
- * where that regex accepts it because `Number("024") === 24`. The
- * shared rule is blank-tolerant by contract (emptiness is `requiredError`'s
- * message), so blank is screened out here to keep this predicate's meaning.
- */
-export function isValidCidr(value: string, ipVersion: IpVersion): boolean {
-  return value.trim() !== "" && !cidrError(value, ipVersion, "CIDR");
-}
-
 // ─── message helpers ──────────────────────────────────────────────────────────
 
 /**

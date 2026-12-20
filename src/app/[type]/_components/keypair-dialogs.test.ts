@@ -11,7 +11,7 @@
  * `serviceErrorMessage` is imported for the 409-routing test.
  *
  * Covered:
- *  - Name validation: required (trim), charset [A-Za-z0-9 _\-.@], max 255.
+ *  - Name validation: required (trim), charset [A-Za-z0-9 _-] (Nova 2.79), max 255.
  *  - .pem filename derivation: `${name.trim() || "key"}.pem`.
  *  - Import public-key courtesy check (OpenSSH / PEM), NOT a submit gate.
  *  - 409 → Name field, 400 → Public-key field, anything else → no field (the
@@ -23,6 +23,8 @@ import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/api";
 import { serviceErrorMessage } from "@/lib/openstack/errors";
 import {
+  KEYPAIR_NAME_CHARSET_ERROR,
+  KEYPAIR_NAME_HINT,
   nameValidity,
   pemFileName,
   importValidity,
@@ -53,20 +55,37 @@ describe("name validation — required (after trim)", () => {
 
 /* ------------------------------ name: charset ----------------------------- */
 
-describe("name validation — charset [A-Za-z0-9 space _ - . @]", () => {
+describe("name validation — charset [A-Za-z0-9 space _ -] (Nova 2.79)", () => {
   it("accepts every allowed class together", () => {
-    const v = nameValidity("Abc xyz 09 _-.@");
+    const v = nameValidity("my key_1-a");
     expect(v.badChar).toBe(false);
+    expect(v.nameError).toBeUndefined();
     expect(v.canSubmit).toBe(true);
   });
 
-  it.each(["key/2", "user:host", "tag#1", "café", "emoji😀", "a\tb", "a\nb"])(
+  it.each(["a.b", "me@host", "key/2", "user:host", "tag#1", "café", "emoji😀", "a\tb", "a\nb"])(
     "rejects the disallowed input %j",
     (bad) => {
       expect(nameValidity(bad).badChar).toBe(true);
+      expect(nameValidity(bad).nameError).toBe(KEYPAIR_NAME_CHARSET_ERROR);
       expect(nameValidity(bad).canSubmit).toBe(false);
     },
   );
+
+  it("states the rule in one clause and in the hint", () => {
+    expect(KEYPAIR_NAME_CHARSET_ERROR).toBe("Use letters, digits, spaces, hyphens and underscores");
+    expect(KEYPAIR_NAME_HINT).toBe(
+      "Letters, digits, spaces, hyphens and underscores. 255 characters or fewer.",
+    );
+  });
+
+  it("refuses the same dotted and @ names on Import", () => {
+    expect(importValidity("a.b", "ssh-ed25519 AAAA").canSubmit).toBe(false);
+    expect(importValidity("me@host", "ssh-ed25519 AAAA").nameError).toBe(
+      KEYPAIR_NAME_CHARSET_ERROR,
+    );
+    expect(importValidity("my key_1-a", "ssh-ed25519 AAAA").canSubmit).toBe(true);
+  });
 });
 
 /* ------------------------------ name: length ------------------------------ */
@@ -96,8 +115,8 @@ describe(".pem filename derivation — `${name.trim() || 'key'}.pem`", () => {
     expect(pemFileName("  spaced-key  ")).toBe("spaced-key.pem");
   });
 
-  it("preserves allowed special chars (. @ _ -)", () => {
-    expect(pemFileName("a.b@c_d-e")).toBe("a.b@c_d-e.pem");
+  it("preserves allowed special chars (space _ -)", () => {
+    expect(pemFileName("a b_c-d")).toBe("a b_c-d.pem");
   });
 
   it("falls back to 'key.pem' for an empty / whitespace-only name", () => {

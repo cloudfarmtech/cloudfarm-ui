@@ -57,7 +57,7 @@ Rules a generating rule cannot reconstruct:
 
 ## Icons
 
-`src/components/icons.tsx` is the geometry home. A concept uses one shared glyph; screens do
+`src/components/icons` is the geometry home. A concept uses one shared glyph; screens do
 not copy SVG paths or select local alternatives.
 
 | Concept | Glyph |
@@ -291,7 +291,8 @@ a fifth.
 
 - Single named-resource deletion requires typing the resource name. Bulk or high-blast-radius
   deletion requires typing `DELETE`.
-- A blocked destructive dialog keeps its normal action title; the body explains the block.
+- A blocked destructive dialog keeps its normal action title; the reason sits in the footer beside
+  the held action, in a polite live region the action names with `aria-describedby`.
 - First-class resources use `Delete`; surviving associations use `Detach` or `Disassociate`;
   entries that exist only inside a parent use `Remove`.
 - In-section creation uses `Add <noun>`, and the trigger and submit verbs match.

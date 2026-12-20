@@ -375,6 +375,8 @@ test.describe("create configuration group", () => {
 
     await page.getByRole("button", { name: "Create Configuration Group" }).first().click();
     const dialog = page.getByRole("dialog");
+    // A create form with two pickers: the `wide` role step.
+    await expect(dialog).toHaveCSS("max-width", "660px");
     await dialog.getByLabel("Name").fill("pg-analytics");
     await dialog.getByLabel("Datastore").selectOption("PostgreSQL");
     await dialog.getByRole("button", { name: /^Create/ }).click();

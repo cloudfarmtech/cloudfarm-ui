@@ -44,6 +44,7 @@ import {
   listInstanceBackups,
   listUsers,
   updateInstance,
+  upgradeDatastoreVersion,
 } from "./trove";
 
 const mockApiFetch = vi.mocked(apiFetch);
@@ -129,6 +130,19 @@ describe("updateInstance", () => {
   it("resolves to undefined whatever the response carries", async () => {
     mockApiFetch.mockResolvedValueOnce({ ignored: true });
     await expect(updateInstance("inst-1", { name: "x" })).resolves.toBeUndefined();
+  });
+});
+
+describe("upgradeDatastoreVersion", () => {
+  it("PUTs {instance:{datastore_version:<uuid>}} to /instances/{id}", async () => {
+    await upgradeDatastoreVersion("inst-1", "5b1c7e0a-2f64-4d3e-9a18-0c7d2e4f6a91");
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+    expect(request()).toEqual({
+      path: `${BASE}/instances/inst-1`,
+      method: "PUT",
+      body: { instance: { datastore_version: "5b1c7e0a-2f64-4d3e-9a18-0c7d2e4f6a91" } },
+      headers: undefined,
+    });
   });
 });
 

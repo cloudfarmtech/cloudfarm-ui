@@ -260,6 +260,7 @@ export function BucketsDetailScreen({
         bucket?.bytes ?? null,
         (v) => formatCount(v) ?? String(v),
         (v) => formatSize(v, "B") ?? String(v),
+        bucket?.createdAt ? formatDateTime(bucket.createdAt) : null,
       )
     : null;
 

@@ -435,6 +435,11 @@ export async function getInstance(id: string): Promise<{ instance: TroveInstance
  * `apischema.instance.create`, and the subset this product sends is owned by
  * the create form's body builder, not by this transport.
  *
+ * A RESTORE is this same call with `restorePoint: { backupRef: "<backup uuid>" }`
+ * (upstream: trove/instance/models.py): the new volume is seeded from the
+ * backup, which Trove refuses unless it is `COMPLETED`/`RESTORED`, its `size`
+ * fits `volume.size` and its datastore type equals `datastore.type`.
+ *
  * A REPLICA is this same call with `replica_of` set to the source's id — not
  * an instance action. Trove refuses a source that is itself a replica and runs
  * the action gate (see `instanceAction`) against the source. Five keys a normal
@@ -503,6 +508,32 @@ export async function updateInstance(
     method: "PUT",
     body: JSON.stringify({ instance: body }),
   });
+}
+
+/**
+ * `PUT /instances/{id}` with `{instance: {datastore_version}}` — 202 with no
+ * body. The upgrade call; `PATCH` is a deprecated alias of the same handler.
+ *
+ * Always pass the version's UUID, never its name: a name can match several
+ * versions and answers `DatastoreVersionsNoUniqueMatch`. The version is
+ * resolved within the instance's own datastore, and a target of the same name
+ * is accepted and does nothing.
+ *
+ * Trove runs NO check before it acts: not the instance status, not the
+ * direction, not the replicas, and not the target's `active` flag. The record's
+ * `datastore_version_id` is written before the taskmanager starts, so a failed
+ * upgrade leaves the instance in ERROR with the new version still recorded and
+ * no rollback. Every gate is therefore the caller's (upstream:
+ * trove/instance/service.py, trove/instance/models.py,
+ * trove/taskmanager/models.py).
+ *
+ * MySQL and MariaDB swap the container image and convert the data files, which
+ * is why a downgrade does not start. PostgreSQL has no upgrade: the guest's
+ * `upgrade` is a no-op, so the recorded version changes and the engine does
+ * not (upstream: trove/guestagent/datastore/manager.py).
+ */
+export async function upgradeDatastoreVersion(id: string, datastoreVersionId: string): Promise<void> {
+  await updateInstance(id, { datastore_version: datastoreVersionId });
 }
 
 export async function deleteInstance(id: string): Promise<void> {
@@ -975,6 +1006,105 @@ function userPath(instanceId: string, name: string, host?: string): string {
 
 export async function deleteUser(instanceId: string, name: string, host?: string): Promise<void> {
   await apiFetch<void>(userPath(instanceId, name, host), { method: "DELETE" });
+}
+
+/** The attributes `PUT …/users/{name@host}` can change. Every key is optional
+ *  and at least one must be present (`minProperties: 1`). */
+export interface TroveUserUpdate {
+  name?: string;
+  host?: string;
+  password?: string;
+}
+
+/**
+ * `PUT /instances/{id}/users/{name@host}` with `{user: changes}` — rename a
+ * user, move it to another host, or set a new password. Answers 202.
+ *
+ * `host` is required: there is no bare-name fallback, because a user with a
+ * non-default host 404s when addressed by name alone.
+ *
+ * Send only what changed. Any `name` or `host` present in the body counts as a
+ * change, so a body that re-sends both unchanged is refused with
+ * `UserAlreadyExists` against the user itself. A rename keeps the user's
+ * grants: MySQL `RENAME USER` and PostgreSQL `ALTER ROLE … RENAME` both move
+ * privileges.
+ *
+ * 202 means "requested", not "applied". The edit is a guest-agent cast, so a
+ * guest failure is silent and the row catches up on the next read. Every user
+ * operation answers 422 unless the datastore is running. On PostgreSQL the
+ * guest ignores `host`.
+ *
+ * Upstream source; not observed.
+ */
+export async function updateUser(
+  instanceId: string,
+  user: { name: string; host: string },
+  changes: TroveUserUpdate,
+): Promise<void> {
+  await apiFetch<void>(userPath(instanceId, user.name, user.host), {
+    method: "PUT",
+    body: JSON.stringify({ user: changes }),
+  });
+}
+
+/**
+ * `GET /instances/{id}/users/{name@host}/databases` — the databases one user
+ * may access. Unpaged. A guest-agent call, so a failure comes back as the
+ * response; 422 unless the datastore is running.
+ *
+ * Upstream source; not observed.
+ */
+export async function listUserAccess(
+  instanceId: string,
+  name: string,
+  host: string,
+): Promise<{ databases: TroveDatabaseRef[] }> {
+  const res = await apiFetch<{ databases?: TroveDatabaseRef[] }>(
+    `${userPath(instanceId, name, host)}/databases`,
+  );
+  return { databases: res?.databases ?? [] };
+}
+
+/**
+ * `PUT /instances/{id}/users/{name@host}/databases` with
+ * `{databases: [{name}, …]}` — grant the user access to every listed database
+ * in one request. Existing grants stay. A guest-agent call, so a failure comes
+ * back as the response; 422 unless the datastore is running.
+ *
+ * Upstream source; not observed.
+ */
+export async function grantUserAccess(
+  instanceId: string,
+  name: string,
+  host: string,
+  databases: string[],
+): Promise<void> {
+  await apiFetch<void>(`${userPath(instanceId, name, host)}/databases`, {
+    method: "PUT",
+    body: JSON.stringify({ databases: databases.map((d) => ({ name: d })) }),
+  });
+}
+
+/**
+ * `DELETE /instances/{id}/users/{name@host}/databases/{db}` — revoke the
+ * user's access to one database. A database the user has no grant on answers
+ * 404 `DatabaseNotFound`. A guest-agent call, so a failure comes back as the
+ * response; 422 unless the datastore is running. On PostgreSQL the guest also
+ * runs `REVOKE CONNECT … FROM PUBLIC` on that database, which removes the
+ * default connect access other users have to it.
+ *
+ * Upstream source; not observed.
+ */
+export async function revokeUserAccess(
+  instanceId: string,
+  name: string,
+  host: string,
+  database: string,
+): Promise<void> {
+  await apiFetch<void>(
+    `${userPath(instanceId, name, host)}/databases/${encodeURIComponent(database)}`,
+    { method: "DELETE" },
+  );
 }
 
 /* ---------------------------------- backups --------------------------------- */

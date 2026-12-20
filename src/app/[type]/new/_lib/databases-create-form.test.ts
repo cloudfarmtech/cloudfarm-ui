@@ -4,10 +4,13 @@
 import { describe, it, expect } from "vitest";
 import {
   validateDatabaseCreate,
-  isValidCidr,
   hostApplies,
+  schemaNameHint,
+  userNameHint,
   type DatabaseCreateForm,
 } from "./databases-create-form";
+import { isValidCidr } from "@/lib/validation/field-rules";
+import { TROVE_MAX_VOLUME_GB } from "@/lib/openstack/trove-limits";
 
 function form(over: Partial<DatabaseCreateForm> = {}): DatabaseCreateForm {
   return {
@@ -123,15 +126,29 @@ describe("credentials — the only credential path, so all of it is required", (
     expect(validateDatabaseCreate(form({ host: "" }), true).fields.host).toBe("Host is required");
   });
 
-  // MySQL's `mysql.user.User` column is char(32). Trove accepts 260 characters
-  // and builds the instance around an out-of-spec account.
-  it("caps User at MySQL's own 32 characters", () => {
-    expect(validateDatabaseCreate(form({ user: "u".repeat(260) }), true).fields.user).toBe(
-      "User must be 32 characters or fewer",
+  // The guest agent refuses a longer name after the API has answered 202, so the
+  // account would never appear. The limit is the engine's own.
+  it("caps User at 16 for MySQL and MariaDB", () => {
+    for (const datastore of ["MySQL", "MariaDB"]) {
+      expect(validateDatabaseCreate(form({ datastore, user: "u".repeat(17) }), true).fields.user).toBe(
+        "User must be 16 characters or fewer",
+      );
+      expect(validateDatabaseCreate(form({ datastore, user: "u".repeat(16) }), true).fields.user).toBeUndefined();
+    }
+  });
+  it("caps User at 63 for PostgreSQL", () => {
+    const pg = { datastore: "PostgreSQL", host: "" };
+    expect(validateDatabaseCreate(form({ ...pg, user: "u".repeat(17) }), true).fields.user).toBeUndefined();
+    expect(validateDatabaseCreate(form({ ...pg, user: "u".repeat(63) }), true).fields.user).toBeUndefined();
+    expect(validateDatabaseCreate(form({ ...pg, user: "u".repeat(64) }), true).fields.user).toBe(
+      "User must be 63 characters or fewer",
     );
   });
-  it("accepts exactly 32", () => {
-    expect(validateDatabaseCreate(form({ user: "u".repeat(32) }), true).fields.user).toBeUndefined();
+  it("keeps 32 for a datastore it does not recognise", () => {
+    expect(validateDatabaseCreate(form({ datastore: "Redis", user: "u".repeat(33) }), true).fields.user).toBe(
+      "User must be 32 characters or fewer",
+    );
+    expect(validateDatabaseCreate(form({ datastore: "Redis", user: "u".repeat(32) }), true).fields.user).toBeUndefined();
   });
 
   // 8 characters minimum, blank and whitespace-only refused, and NO composition
@@ -161,13 +178,26 @@ describe("credentials — the only credential path, so all of it is required", (
     expect(validateDatabaseCreate(form({ host: h }), true).fields.host).toBeUndefined();
   });
 
-  // Deliberately no schema-name rule: `vt-db;drop` is accepted by client AND
-  // Trove, and the schema really is created. A MySQL-identifier rule here would
-  // be stricter than the backend. Emptiness stays the only schema rule.
+  // No identifier rule: `vt-db;drop` is accepted by client AND Trove, and the
+  // schema really is created. A MySQL-identifier rule here would be stricter
+  // than the backend. Emptiness and the engine's length limit are the only
+  // schema rules.
   it("does NOT invent a schema-name rule the backend does not have", () => {
     const r = validateDatabaseCreate(form({ schema: "vt-db;drop" }), true);
     expect(r.fields.schema).toBeUndefined();
     expect(r.count).toBe(0);
+  });
+
+  it.each([
+    ["MariaDB", 64],
+    ["MySQL", 64],
+    ["PostgreSQL", 63],
+  ])("%s: refuses a schema name over %i characters and accepts one at the limit", (datastore, max) => {
+    const host = datastore === "PostgreSQL" ? "" : "%";
+    expect(validateDatabaseCreate(form({ datastore, host, schema: "s".repeat(max) }), true).fields.schema).toBeUndefined();
+    expect(validateDatabaseCreate(form({ datastore, host, schema: "s".repeat(max + 1) }), true).fields.schema).toBe(
+      `Database must be ${max} characters or fewer`,
+    );
   });
 
   it("does NOT require host for PostgreSQL — Trove rejects one", () => {
@@ -183,9 +213,9 @@ describe("allowed source ranges", () => {
     expect(r.sections.network).toContain("“nope” is not a valid CIDR");
   });
   it("rejects out-of-range octets that Trove's own pattern would accept", () => {
-    expect(isValidCidr("999.999.999.999/8")).toBe(false);
-    expect(isValidCidr("10.20.0.0/33")).toBe(false);
-    expect(isValidCidr("10.20.0.0/24")).toBe(true);
+    expect(isValidCidr("999.999.999.999/8", "4")).toBe(false);
+    expect(isValidCidr("10.20.0.0/33", "4")).toBe(false);
+    expect(isValidCidr("10.20.0.0/24", "4")).toBe(true);
   });
 });
 
@@ -202,5 +232,54 @@ describe("hostApplies", () => {
     expect(hostApplies("PostgreSQL")).toBe(false);
     expect(hostApplies("MariaDB")).toBe(true);
     expect(hostApplies("MySQL")).toBe(true);
+  });
+});
+
+describe("restore constraint", () => {
+  it("adds nothing for a restorable backup whose volume holds it", () => {
+    expect(validateDatabaseCreate(form(), true, { block: null, minVolumeGb: 2 }).count).toBe(0);
+  });
+
+  it("refuses submit with the block as the engine section's lead message, ahead of the name error", () => {
+    const result = validateDatabaseCreate(form({ name: "" }), true, {
+      block: "This backup no longer exists",
+      minVolumeGb: 1,
+    });
+    expect(result.sections.engine?.[0]).toBe("This backup no longer exists");
+    expect(result.sections.engine).toContain("Name is required");
+    expect(result.count).toBe(2);
+  });
+
+  it("raises the volume floor to the backup's size", () => {
+    const result = validateDatabaseCreate(form({ volume: "1" }), true, { block: null, minVolumeGb: 2 });
+    expect(result.fields.volume).toBe("Volume size must be between 2 and 100");
+    expect(validateDatabaseCreate(form({ volume: "2" }), true, { block: null, minVolumeGb: 2 }).count).toBe(0);
+  });
+
+  it("keeps a floor of 1 for a plain create", () => {
+    expect(validateDatabaseCreate(form({ volume: "0" }), true).fields.volume).toBe("Volume size must be between 1 and 100");
+  });
+});
+
+describe("the volume ceiling", () => {
+  it("is the shared Trove limit: the maximum passes and one more is refused", () => {
+    expect(validateDatabaseCreate(form({ volume: String(TROVE_MAX_VOLUME_GB) }), true).fields.volume).toBeUndefined();
+    expect(validateDatabaseCreate(form({ volume: String(TROVE_MAX_VOLUME_GB + 1) }), true).fields.volume).toBe(
+      `Volume size must be between 1 and ${TROVE_MAX_VOLUME_GB}`,
+    );
+  });
+});
+
+describe("name limit hints — what the guest agent enforces after the API accepts", () => {
+  it.each([["MySQL"], ["MariaDB"], ["mysql"]])("%s: 64-character schema, 16-character user", (ds) => {
+    expect(schemaNameHint(ds)).toBe("64 characters or fewer.");
+    expect(userNameHint(ds)).toBe("16 characters or fewer.");
+  });
+  it("PostgreSQL: 63-character schema and user name", () => {
+    expect(schemaNameHint("PostgreSQL")).toBe("63 characters or fewer.");
+    expect(userNameHint("PostgreSQL")).toBe("63 characters or fewer.");
+  });
+  it("another datastore: the 32-character user name cap", () => {
+    expect(userNameHint("Redis")).toBe("32 characters or fewer.");
   });
 });

@@ -25,7 +25,7 @@ import { LoadBalancersCreateClient } from "./_components/LoadBalancersCreateClie
 import { K8sCreateClient } from "./_components/K8sCreateClient";
 import { DatabasesCreateClient } from "./_components/DatabasesCreateClient";
 
-// The first three read useSearchParams(), so each sits in its own boundary.
+// The clients below that read useSearchParams() each sit in their own boundary.
 function SuspendedServersCreate() {
   return (
     <Suspense fallback={null}>
@@ -48,13 +48,21 @@ function SuspendedImagesCreate() {
   );
 }
 
+function SuspendedDatabasesCreate() {
+  return (
+    <Suspense fallback={null}>
+      <DatabasesCreateClient />
+    </Suspense>
+  );
+}
+
 const CREATE_CLIENTS: Record<string, ComponentType> = {
   servers: SuspendedServersCreate,
   volumes: SuspendedVolumesCreate,
   images: SuspendedImagesCreate,
   "load-balancers": LoadBalancersCreateClient,
   k8s: K8sCreateClient,
-  databases: DatabasesCreateClient,
+  databases: SuspendedDatabasesCreate,
 };
 
 export default function CreateResourcePage() {

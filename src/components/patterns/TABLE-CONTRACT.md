@@ -8,12 +8,13 @@ file for the full model.
 consumed by `SubResourceTable` and by the table-shaped `SectionState` skeleton.
 The list-page `data-table` does NOT consume this resolver: it sizes through
 native table auto-layout plus an optional per-column `width`. What it DOES
-share with `SubResourceTable`: the 64px resize floor, the drag engine
-(`useColumnResizeDrag` in `src/hooks`, including its 3px movement threshold),
-the `table-layout` storage *module*, and the truncation/fade rules. It keeps
-its own wire shape — a raw, unversioned `{ colKey: px }` map under a
-consumer-supplied key (`readRawWidths`/`writeRawWidths`), never the versioned
-`{ version, columns }` envelope `SubResourceTable` uses — and its own native
+share with `SubResourceTable`: the 64px resize floor, the one resize-and-persistence
+owner (`useColumnWidths` in `src/hooks`, which wraps the `useColumnResizeDrag`
+drag engine and its 3px movement threshold), the `table-layout` storage
+*module*, and the truncation/fade rules. It keeps its own wire shape — a raw,
+unversioned `{ colKey: px }` map under a consumer-supplied key
+(`rawColumnWidthStorage`), never the versioned `{ version, columns }` envelope
+`SubResourceTable` uses (`versionedColumnWidthStorage`) — and its own native
 auto-layout track model; its resized-cell fade and sticky focal density are
 designed against auto-layout.
 

@@ -20,16 +20,12 @@ import { Select } from "@/components/ui/select";
 import { FormDialog, type FormDialogField } from "@/components/patterns/FormDialog";
 import { VERBS } from "@/lib/notifications";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
-import { astralCharError, maxLengthError, requiredError } from "@/lib/validation/field-rules";
+import { requiredError } from "@/lib/validation/field-rules";
 import type { TroveInstance, CreateBackupInput } from "@/lib/openstack/trove";
 
 import { TROVE_INSTANCE_STATUS } from "./database-config";
+import { backupDescriptionError, backupNameError } from "./_lib/database-backup-rules";
 import { defaultBackupName } from "../[id]/_components/databases-detail-view";
-
-/** Trove's `non_empty_string`: 1–255 characters. */
-export const BACKUP_NAME_MAX = 255;
-export const BACKUP_DESCRIPTION_MAX = 255;
-const HAS_ALNUM = /[0-9a-zA-Z]/;
 
 /** Statuses that pass Trove's action gate. `RESTART_REQUIRED` is not a lock. */
 const BACKUP_READY = new Set(["ACTIVE", "HEALTHY", "RESTART_REQUIRED"]);
@@ -40,25 +36,6 @@ export function backupSourceBlock(instance: Pick<TroveInstance, "status">): stri
   if (instance.status === "BACKUP") return "a backup is already running";
   const label = TROVE_INSTANCE_STATUS[instance.status]?.label ?? instance.status;
   return `unavailable while ${label.toLowerCase()}`;
-}
-
-/** Trove's `non_empty_string` for a name or description: at most 255
- *  characters, at least one letter or digit. Empty is left to the required
- *  rule (name) or omitted from the body (description). */
-function troveStringError(value: string, max: number, label: string): string | undefined {
-  return (
-    maxLengthError(value, max, label) ??
-    astralCharError(value, label) ??
-    (value.trim() && !HAS_ALNUM.test(value) ? `${label} must contain a letter or a number` : undefined)
-  );
-}
-
-export function backupNameError(name: string): string | undefined {
-  return troveStringError(name, BACKUP_NAME_MAX, "Name");
-}
-
-export function backupDescriptionError(description: string): string | undefined {
-  return troveStringError(description, BACKUP_DESCRIPTION_MAX, "Description");
 }
 
 interface CreateDatabaseBackupDialogProps {

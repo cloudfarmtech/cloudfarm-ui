@@ -1132,6 +1132,13 @@ describe("ListenerDialog / PoolDialog are bound to lb-tls-rules", () => {
     expect(screen.getByText("Cipher list must be 2048 characters or fewer")).toBeInTheDocument();
   });
 
+  it("states the cipher list's shape and length in its hint", async () => {
+    await openTerminatingListener();
+    expect(screen.getByLabelText("Cipher list")).toHaveAccessibleDescription(
+      "Colon-separated cipher names, 2048 characters or fewer. Blank uses the deployment’s default suite.",
+    );
+  });
+
   async function openReEncryptingPool() {
     const user = userEvent.setup();
     render(<PoolDialog isOvn={false} editing={null} open onClose={() => {}} onSubmit={vi.fn()} />);
@@ -1162,6 +1169,13 @@ describe("ListenerDialog / PoolDialog are bound to lb-tls-rules", () => {
     }
     expect(screen.getByText("Select at least one ALPN protocol")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("pool: states the cipher list's shape and length in its hint", async () => {
+    await openReEncryptingPool();
+    expect(screen.getByLabelText("Cipher list")).toHaveAccessibleDescription(
+      "Colon-separated cipher names, 2048 characters or fewer. Blank uses the deployment’s default suite.",
+    );
   });
 
   it("pool: renders the cipher-length rule's own message", async () => {

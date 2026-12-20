@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { IconButton } from "./icon-button";
 
 const POINTER_DOWN = {
@@ -134,5 +135,79 @@ describe("IconButton", () => {
       );
       expect(getByRole("button").className).not.toContain("text-[var(--color-danger-icon)]");
     });
+  });
+});
+
+describe("IconButton — reason", () => {
+  const REASON = "A running backup can’t be deleted";
+  const glyph = <span aria-hidden="true">×</span>;
+
+  it("reason: aria-disabled, label is the name, reason the description", async () => {
+    const user = userEvent.setup();
+    render(
+      <IconButton label="Delete backup" reason={REASON} title="Native tip" disabled>
+        {glyph}
+      </IconButton>,
+    );
+    const btn = screen.getByRole("button");
+
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).not.toHaveAttribute("disabled");
+    expect(btn).not.toHaveAttribute("title");
+    expect(btn).toHaveAccessibleName("Delete backup");
+    expect(btn).toHaveAccessibleDescription(REASON);
+    await user.tab();
+    expect(btn).toHaveFocus();
+  });
+
+  it("reason swallows click, Enter and Space", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <IconButton label="Delete backup" reason={REASON} onClick={onClick}>
+        {glyph}
+      </IconButton>,
+    );
+
+    await user.click(screen.getByRole("button"));
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("a reasoned destructive action stays neutral", () => {
+    render(
+      <IconButton label="Delete backup" tone="danger" reason={REASON}>
+        {glyph}
+      </IconButton>,
+    );
+    const cls = screen.getByRole("button").className;
+
+    expect(cls).not.toContain("text-[var(--color-danger-icon)]");
+    expect(cls).toContain("aria-disabled:opacity-50");
+  });
+
+  it("shows the reason in a tooltip on focus", async () => {
+    const user = userEvent.setup();
+    render(
+      <IconButton label="Delete backup" reason={REASON}>
+        {glyph}
+      </IconButton>,
+    );
+
+    await user.tab();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(REASON);
+  });
+
+  it("an empty reason renders an enabled button", () => {
+    render(
+      <IconButton label="Delete backup" tone="danger" reason="">
+        {glyph}
+      </IconButton>,
+    );
+    const btn = screen.getByRole("button");
+
+    expect(btn).not.toHaveAttribute("aria-disabled");
+    expect(btn.className).toContain("text-[var(--color-danger-icon)]");
   });
 });

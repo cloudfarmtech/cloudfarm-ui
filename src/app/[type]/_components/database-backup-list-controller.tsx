@@ -2,8 +2,12 @@
 
 /**
  * useDatabaseBackupListController — row menu, selection bar and dialogs for
- * `/database-backups`: View, Create and Delete. There is no Edit (Trove has no
+ * `/database-backups`: View, Restore, Create and Delete. There is no Edit (Trove has no
  * update route for a backup).
+ *
+ * Restore is a row action only: it opens Create database pre-filled from the
+ * backup (`/databases/new?backup=<id>`), and a backup that cannot seed a new
+ * database stays in the menu, disabled with its reason.
  *
  * DELETE follows the API's two rules (see `deleteBackup` in `src/lib/openstack/trove.ts`):
  * - a running backup younger than three days, or one with a running
@@ -14,6 +18,7 @@
  */
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { ConfirmDialog, type ConfirmSkipped, type ConfirmTarget } from "@/components/patterns/ConfirmDialog";
 import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
@@ -22,31 +27,20 @@ import { Dropdown, type DropdownItemSpec } from "@/components/ui/dropdown";
 import { BK_PATH, BkGlyph } from "@/components/icons";
 import { VERBS } from "@/lib/notifications";
 import type { CreateBackupInput, TroveInstance } from "@/lib/openstack/trove";
-import { backupDeleteBlock, type DatabaseBackupRow } from "@/hooks/use-database-backups";
 
 import { BackupNameCell } from "./backup-cells";
 import { CreateDatabaseBackupDialog } from "./CreateDatabaseBackupDialog";
 import { ViewDatabaseBackupDialog } from "./ViewDatabaseBackupDialog";
+import {
+  ALREADY_DELETING_BLOCK,
+  backupDeleteBlock,
+  cascadeCount,
+  deleteConsequence,
+  type DatabaseBackupRow,
+} from "./_lib/database-backup-rules";
 import type { ListController, ListControllerDeps } from "./_lib/list-adapter";
 import type { ListColumnOf } from "./_lib/list-config";
 import styles from "../resource-list.module.css";
-
-const CONSEQUENCE =
-  "Deleting a backup doesn’t affect its source database or any database already restored from it. This action cannot be undone.";
-
-/** How many backups beyond `targets` the cascade removes. */
-export function cascadeCount(targets: ConfirmTarget[], byId: Record<string, DatabaseBackupRow>): number {
-  const selected = new Set(targets.map((t) => t.id));
-  const extra = new Set<string>();
-  for (const t of targets) for (const d of byId[t.id]?.descendantIds ?? []) if (!selected.has(d)) extra.add(d);
-  return extra.size;
-}
-
-export function deleteConsequence(extra: number): string {
-  if (extra === 0) return CONSEQUENCE;
-  const noun = extra === 1 ? "incremental backup" : "incremental backups";
-  return `Also deletes ${extra} ${noun} built on it. ${CONSEQUENCE}`;
-}
 
 interface DelState {
   targets: ConfirmTarget[];
@@ -80,6 +74,7 @@ export function useDatabaseBackupListController(
   extra: DatabaseBackupControllerExtra,
 ): DatabaseBackupListController {
   const { byId } = deps;
+  const router = useRouter();
   const [viewId, setViewId] = useState<string | null>(null);
   const [del, setDel] = useState<DelState | null>(null);
   const clearRef = useRef<() => void>(() => {});
@@ -88,12 +83,20 @@ export function useDatabaseBackupListController(
   const view = viewId ? (byId[viewId] ?? null) : null;
 
   const blockOf = (r: DatabaseBackupRow): string | null =>
-    extra.pendingDeletes.has(r.id) ? "already being deleted" : backupDeleteBlock(r);
+    extra.pendingDeletes.has(r.id) ? ALREADY_DELETING_BLOCK : backupDeleteBlock(r);
 
   function rowActions(r: DatabaseBackupRow): React.ReactNode {
     const block = blockOf(r);
+    const restoreBlock = extra.pendingDeletes.has(r.id) ? ALREADY_DELETING_BLOCK : r.restoreBlock;
     const items: DropdownItemSpec[] = [
       { label: "View details", icon: <BkGlyph d={BK_PATH.eye} size={16} sw={1.7} />, onClick: () => setViewId(r.id) },
+      {
+        label: "Restore",
+        icon: <BkGlyph d={BK_PATH.restore} size={16} sw={1.7} />,
+        disabled: !!restoreBlock,
+        hint: restoreBlock ?? undefined,
+        onClick: restoreBlock ? undefined : () => router.push(`/databases/new?backup=${encodeURIComponent(r.id)}`),
+      },
       { divider: true },
       {
         label: "Delete",

@@ -22,6 +22,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useScope } from "@/hooks/use-overview";
 import { flavorListQuery } from "@/hooks/use-flavors";
+import { useInlinedPortForwardingCapability } from "@/hooks/use-floating-ips";
+import { forwardsPorts } from "@/app/[type]/_components/_lib/fip-logic";
 import { listAllImages } from "@/lib/openstack/glance";
 import {
   listNetworks,
@@ -29,6 +31,7 @@ import {
   listSubnets,
   listFloatingIps,
   listSecurityGroups,
+  type FloatingIpPortForwarding,
 } from "@/lib/openstack/neutron";
 import { listAvailableVolumes } from "@/lib/openstack/cinder";
 import { fetchServerDirectory } from "@/lib/server-directory";
@@ -243,13 +246,29 @@ export function toVolumeOptions(
   }));
 }
 
-/** Unassociated floating IPs (port_id null/empty) — the associate candidates. */
+/**
+ * The associate candidates: floating IPs holding no port. A forwarding address
+ * holds no port either, yet Neutron refuses to associate it, so where
+ * `forwardingsKnown` (`expose-port-forwarding-in-fip` is enabled) the inlined
+ * `port_forwardings` leave it out and the survivors read "(available)". Where
+ * the cloud cannot report forwardings, a free-looking address may still forward
+ * ports, so every portless address is offered under its bare address.
+ */
 export function toAvailableFloatingIpOptions(
-  fips: ReadonlyArray<{ id: string; floating_ip_address: string; port_id?: string | null }>,
+  fips: ReadonlyArray<{
+    id: string;
+    floating_ip_address: string;
+    port_id?: string | null;
+    port_forwardings?: ReadonlyArray<Partial<FloatingIpPortForwarding>> | null;
+  }>,
+  forwardingsKnown: boolean,
 ): PickerOption[] {
   return fips
-    .filter((f) => !f.port_id)
-    .map((f) => ({ value: f.id, label: `${f.floating_ip_address} (available)` }));
+    .filter((f) => !f.port_id && !(forwardingsKnown && forwardsPorts(f.port_forwardings)))
+    .map((f) => ({
+      value: f.id,
+      label: forwardingsKnown ? `${f.floating_ip_address} (available)` : f.floating_ip_address,
+    }));
 }
 
 /** Security-group transfer rows: [name, "N rule(s)"] keyed by NAME (Nova by-name). */
@@ -443,9 +462,10 @@ export function usePickerAvailableVolumes(enabled: boolean): PickerResult {
   return toResult(options, query, on);
 }
 
-/** Unassociated floating IPs (port_id === null) — the associate candidates. */
+/** Unassociated, non-forwarding floating IPs — the associate candidates. */
 export function usePickerAvailableFloatingIps(enabled: boolean): PickerResult {
   const { projectId, region } = useScope();
+  const forwardingsKnown = useInlinedPortForwardingCapability();
   const on = enabled && projectId != null;
   const query = useQuery({
     queryKey: qk.serverPicker.sub("available-fips", projectId, region),
@@ -454,8 +474,8 @@ export function usePickerAvailableFloatingIps(enabled: boolean): PickerResult {
     queryFn: () => listFloatingIps(),
   });
   const options = useMemo<PickerOption[]>(
-    () => toAvailableFloatingIpOptions(query.data?.floatingips ?? []),
-    [query.data],
+    () => toAvailableFloatingIpOptions(query.data?.floatingips ?? [], forwardingsKnown),
+    [query.data, forwardingsKnown],
   );
   return toResult(options, query, on);
 }

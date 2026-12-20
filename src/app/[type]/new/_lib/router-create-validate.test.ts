@@ -8,7 +8,7 @@
  *  - `validateRouterCreate`      Name-required resolver for the create CTA
  *  - `validateExternalFixedIps`  comma-separated IPv4/IPv6 list (blank = auto)
  *  - `validateExtraRoute`        destination CIDR + reachable next hop
- *  - `ipv4InCidr` / `isValidAnyIp` + re-exported isValidCidr/Ip/Ipv4/Ipv6
+ *  - `ipv4InCidr` / `isValidAnyIp` + re-exported isValidIp/Ipv4/Ipv6
  */
 
 import { describe, it, expect } from "vitest";
@@ -19,13 +19,13 @@ import {
   validateExtraRoute,
   ipv4InCidr,
   isValidAnyIp,
-  isValidCidr,
   isValidIp,
   isValidIpv4,
   isValidIpv6,
   type RouterCreateForm,
   isDuplicateRoute,
 } from "./router-create-validate";
+import { isValidCidr } from "@/lib/validation/field-rules";
 
 const form = (over: Partial<RouterCreateForm> = {}): RouterCreateForm => ({
   name: "edge-router",

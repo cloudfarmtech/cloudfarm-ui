@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Button } from "./button";
 
 const POINTER_DOWN = {
@@ -92,5 +93,175 @@ describe("Button", () => {
     fireEvent.pointerDown(btn, POINTER_DOWN);
     await new Promise((r) => setTimeout(r, 50));
     expect(btn.getAttribute("style") ?? "").not.toContain("scale");
+  });
+});
+
+describe("Button — reason", () => {
+  const REASON = "Wait for the server to finish building";
+
+  it("is aria-disabled, not natively disabled, and a Tab stop", async () => {
+    const user = userEvent.setup();
+    render(<Button reason={REASON}>Save</Button>);
+    const btn = screen.getByRole("button", { name: "Save" });
+
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).not.toHaveAttribute("disabled");
+    await user.tab();
+    expect(btn).toHaveFocus();
+  });
+
+  it("describes the button by its reason and keeps its name", () => {
+    render(<Button reason={REASON}>Save</Button>);
+    const btn = screen.getByRole("button");
+
+    expect(btn).toHaveAccessibleName("Save");
+    expect(btn).toHaveAccessibleDescription(REASON);
+  });
+
+  it("shows the reason in a tooltip on focus", async () => {
+    const user = userEvent.setup();
+    render(<Button reason={REASON}>Save</Button>);
+
+    await user.tab();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(REASON);
+    expect(screen.getByRole("button")).toHaveAccessibleDescription(REASON);
+  });
+
+  it("swallows click, Enter and Space", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Button reason={REASON} onClick={onClick}>
+        Save
+      </Button>,
+    );
+
+    await user.click(screen.getByRole("button"));
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("forwards keys other than Enter and Space", async () => {
+    const user = userEvent.setup();
+    const onKeyDown = vi.fn();
+    render(
+      <Button reason={REASON} onKeyDown={onKeyDown}>
+        Save
+      </Button>,
+    );
+
+    await user.tab();
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(onKeyDown.mock.calls[0]![0].key).toBe("ArrowDown");
+  });
+
+  it("blocks submit, including implicit submission", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <input aria-label="Name" />
+        <Button type="submit" reason={REASON}>
+          Save
+        </Button>
+      </form>,
+    );
+
+    await user.click(screen.getByRole("button"));
+    await user.type(screen.getByLabelText("Name"), "x{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("honours aria-disabled without a reason", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Button aria-disabled onClick={onClick}>
+        Save
+      </Button>,
+    );
+    const btn = screen.getByRole("button");
+
+    await user.click(btn);
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(onClick).not.toHaveBeenCalled();
+    expect(btn).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("wins over disabled and title", () => {
+    render(
+      <Button reason={REASON} disabled title="Native tip">
+        Save
+      </Button>,
+    );
+    const btn = screen.getByRole("button");
+
+    expect(btn).not.toHaveAttribute("disabled");
+    expect(btn).not.toHaveAttribute("title");
+  });
+
+  it("merges a caller's aria-describedby", () => {
+    render(
+      <>
+        <p id="extra">Extra context</p>
+        <Button reason={REASON} aria-describedby="extra">
+          Save
+        </Button>
+      </>,
+    );
+
+    expect(screen.getByRole("button")).toHaveAccessibleDescription(`Extra context ${REASON}`);
+  });
+
+  it("an empty reason renders an enabled button with no aria-disabled", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Button reason="" onClick={onClick}>
+        Save
+      </Button>,
+    );
+    const btn = screen.getByRole("button");
+
+    expect(btn).not.toHaveAttribute("aria-disabled");
+    expect(btn).not.toHaveAttribute("aria-describedby");
+    await user.click(btn);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not animate on press", async () => {
+    render(<Button reason={REASON}>Save</Button>);
+    const btn = screen.getByRole("button");
+
+    fireEvent.pointerDown(btn, POINTER_DOWN);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(btn.getAttribute("style") ?? "").not.toContain("scale");
+  });
+
+  it("carries the aria-disabled treatment", () => {
+    render(
+      <Button variant="primary" reason={REASON}>
+        Save
+      </Button>,
+    );
+    const cls = screen.getByRole("button").className;
+
+    expect(cls).toContain("aria-disabled:opacity-50");
+    expect(cls).toContain("aria-disabled:cursor-not-allowed");
+    expect(cls).toContain("aria-disabled:hover:bg-primary");
+  });
+
+  it("forwards its ref to the button", () => {
+    const ref = vi.fn();
+    render(
+      <Button ref={ref} reason={REASON}>
+        Save
+      </Button>,
+    );
+    expect(ref).toHaveBeenCalledWith(expect.any(HTMLButtonElement));
   });
 });

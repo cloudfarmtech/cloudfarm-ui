@@ -530,8 +530,7 @@ function RoutersDetailScreen({
                 <DropdownMenuContent align="end">
                   {/* Menu items carry their reason as visible trailing text — a
                       lowercase fragment — as Delete below and Add static route
-                      do. A disabled menu item cannot host a tooltip reliably,
-                      and the text is part of the item's accessible name, so it
+                      do. The text is part of the item's accessible name, so it
                       reaches a keyboard without a hover. */}
                   <DropdownMenuItem
                     disabled={building}

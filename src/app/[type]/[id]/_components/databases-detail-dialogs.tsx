@@ -19,28 +19,28 @@ import {
   FormDialog,
   ChoiceList,
   NumberStepper,
+  PickerState,
   type FormDialogField,
 } from "@/components/patterns/FormDialog";
 import { TagField } from "@/components/ui/tag-field";
 import { VERBS } from "@/lib/notifications";
-import { maxLengthError, requiredError, troveHostError } from "@/lib/validation/field-rules";
+import { requiredError, TROVE_HOST_HINT, troveHostError } from "@/lib/validation/field-rules";
 import { useScope } from "@/hooks/use-overview";
 import { useDatabaseReplicaNetworks } from "@/hooks/use-create-database";
 import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
 import * as trove from "@/lib/openstack/trove";
+import { TROVE_MAX_VOLUME_GB } from "@/lib/openstack/trove-limits";
+import { backupNameError } from "@/app/[type]/_components/_lib/database-backup-rules";
 import { configurationFitsInstance, defaultBackupName, type DatabaseDetailView } from "./databases-detail-view";
+import { accessDiff, userUpdateBody } from "./database-user-edit";
+import {
+  hostApplies, schemaNameHint, schemaNameLengthError, userNameHint, userNameLengthError,
+} from "@/app/[type]/new/_lib/databases-create-form";
+import { qk } from "@/lib/query-keys";
 import dbStyles from "./databases-detail.module.css";
 import type {
-  ResizeValues, AccessValues, CreateReplicaValues, AddUserValues,
+  ResizeValues, AccessValues, CreateReplicaValues, AddUserValues, UserRef,
 } from "@/hooks/use-database-detail-actions";
-
-/**
- * The ceiling matching Trove's `max_accepted_volume_size` option. The server
- * refuses anything larger, so the stepper's ceiling is this and not a round
- * number of its own — a field that accepts 2000 GB against a 100 GB limit
- * only moves the refusal to the network.
- */
-const MAX_VOLUME_GB = 100;
 
 /** Fills the Add User password field on demand. The value is the operator's
  *  from the moment it appears — it is shown in the field, not generated behind
@@ -50,6 +50,32 @@ function generatePassword(): string {
   crypto.getRandomValues(bytes);
   return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "").slice(0, 20);
 }
+
+/** The password field's input with the generate affordance INSIDE it, the way
+ *  `CopyButton floating` sits on the surface it copies from: a control that acts
+ *  on this one value belongs on it, not beside it competing with the dialog's
+ *  own buttons. Lucide `dices` — "roll me a new one" — and it keeps a real
+ *  accessible name, since an icon alone is not a label. */
+function PasswordInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className={dbStyles.passwordRow}>
+      <Input id={id} mono value={value} onChange={(e) => onChange(e.target.value)} />
+      <IconButton
+        className={dbStyles.passwordGenerate}
+        size="sm"
+        variant="ghost"
+        label="Generate a password"
+        onClick={() => onChange(generatePassword())}
+      >
+        <Glyph name="dices" size={16} strokeWidth={1.7} />
+      </IconButton>
+    </div>
+  );
+}
+
+/** Shown, not masked: Trove has no read-back for a database user's password, so
+ *  the field is the one moment it exists anywhere the operator can see it. */
+const PASSWORD_HINT = "Copy it now — a database password cannot be read back afterwards.";
 
 /* ------------------------------- picker reads ------------------------------ */
 
@@ -165,14 +191,92 @@ function ResizeDialogBody({
             {
               id: "volume",
               label: "Volume size",
-              hint: `Currently ${currentSize} GB, ${view.volumeUsed ?? 0} GB used. Shrinking is not possible; ${MAX_VOLUME_GB} GB is the maximum.`,
+              hint: `Currently ${currentSize} GB, ${view.volumeUsed ?? 0} GB used. Shrinking is not possible; ${TROVE_MAX_VOLUME_GB} GB is the maximum.`,
               control: (
-                <NumberStepper id="volume" value={volumeSize} min={currentSize} max={MAX_VOLUME_GB} step={10} unit="GB" onChange={setVolumeSize} />
+                <NumberStepper id="volume" value={volumeSize} min={currentSize} max={TROVE_MAX_VOLUME_GB} step={10} unit="GB" onChange={setVolumeSize} />
               ),
             },
           ],
         },
       ]}
+    />
+  );
+}
+
+/* --------------------------------- upgrade ---------------------------------- */
+
+/**
+ * Upgrade — picks the target version and hands off to a confirm; it writes
+ * nothing itself. The versions are `upgradeTargets`, already narrowed to the
+ * newer active ones this database can take, so the list is the whole gate on
+ * direction. The datastore list is the screen's read, which is why the picker's
+ * state comes in as a prop.
+ */
+export function UpgradeDialog(props: {
+  view: DatabaseDetailView;
+  targets: trove.TroveDatastoreVersion[];
+  /** The database can no longer be upgraded (it went busy, or a replica
+   *  changed). Held live by the screen, so a dialog opened before that holds. */
+  blocked: boolean;
+  blockedReason?: string;
+  state: "ready" | "loading" | "error";
+  onRetry: () => void;
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (version: { id: string; name: string }) => void;
+}) {
+  const resetKey = useDialogResetKey(props.open);
+  return <UpgradeDialogBody key={resetKey} {...props} />;
+}
+
+function UpgradeDialogBody({
+  view, targets, blocked, blockedReason, state, onRetry, open, onClose, onSubmit,
+}: {
+  view: DatabaseDetailView;
+  targets: trove.TroveDatastoreVersion[];
+  blocked: boolean;
+  blockedReason?: string;
+  state: "ready" | "loading" | "error";
+  onRetry: () => void;
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (version: { id: string; name: string }) => void;
+}) {
+  const [versionId, setVersionId] = React.useState("");
+  const picked = targets.find((v) => v.id === versionId);
+  const pickerState = state === "ready" && targets.length === 0 ? "empty" : state;
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      verb={VERBS.upgrade}
+      resourceType="databases"
+      size="narrow"
+      submit={{ disabled: !picked || blocked, disabledReason: blocked ? blockedReason : undefined }}
+      onSubmit={() => { if (picked && !blocked) onSubmit({ id: picked.id, name: picked.name }); }}
+      groups={[{
+        fields: [{
+          id: "upgrade-version",
+          label: "Version",
+          required: true,
+          hint: `Currently ${view.datastoreType} ${view.datastoreVersion}. Only newer versions are offered${view.role === "primary" ? ", up to the version its replicas run" : ""}.`,
+          control: (
+            <ChoiceList
+              id="upgrade-version"
+              state={pickerState}
+              onRetry={onRetry}
+              emptyMessage={`No newer ${view.datastoreType} version is available.`}
+              value={versionId}
+              onChange={setVersionId}
+              options={targets.map((v) => ({
+                value: v.id,
+                title: v.name,
+                description: v.version && v.version !== v.name ? v.version : undefined,
+              }))}
+            />
+          ),
+        }],
+      }]}
     />
   );
 }
@@ -408,7 +512,7 @@ function BackupNowDialogBody({
   onSubmit: (name: string) => void;
 }) {
   const [name, setName] = React.useState(() => defaultBackupName(view.name));
-  const canSubmit = name.trim().length > 0;
+  const nameError = requiredError(name, "Name") ?? backupNameError(name);
   return (
     <FormDialog
       open={open}
@@ -416,9 +520,9 @@ function BackupNowDialogBody({
       verb={VERBS.backup}
       resourceType="databases"
       note="The backup runs against the live database; performance may dip while it copies."
-      submit={{ label: "Back up", disabled: !canSubmit, disabledReason: "A backup needs a name" }}
+      submit={{ label: "Back up", disabled: !!nameError, disabledReason: nameError }}
       onSubmit={() => onSubmit(name.trim())}
-      groups={[{ fields: [{ id: "bn", label: "Backup name", required: true, control: <Input id="bn" value={name} onChange={(e) => setName(e.target.value)} /> }] }]}
+      groups={[{ fields: [{ id: "bn", label: "Backup name", required: true, error: nameError, control: <Input id="bn" value={name} aria-invalid={nameError ? true : undefined} aria-describedby={nameError ? "bn-error" : undefined} onChange={(e) => setName(e.target.value)} /> }] }]}
     />
   );
 }
@@ -426,6 +530,7 @@ function BackupNowDialogBody({
 /* ---------------------------------- schemas ----------------------------------- */
 
 export function AddSchemaDialog(props: {
+  datastoreType: string;
   open: boolean;
   onClose: () => void;
   onSubmit: (name: string) => void;
@@ -435,14 +540,15 @@ export function AddSchemaDialog(props: {
 }
 
 function AddSchemaDialogBody({
-  open, onClose, onSubmit,
+  datastoreType, open, onClose, onSubmit,
 }: {
+  datastoreType: string;
   open: boolean;
   onClose: () => void;
   onSubmit: (name: string) => void;
 }) {
   const [name, setName] = React.useState("");
-  const canSubmit = name.trim().length > 0;
+  const nameError = requiredError(name, "Database") ?? schemaNameLengthError(name, datastoreType);
   return (
     <FormDialog
       open={open}
@@ -450,9 +556,9 @@ function AddSchemaDialogBody({
       verb={VERBS.add}
       resourceType="database"
       size="narrow"
-      submit={{ disabled: !canSubmit, disabledReason: "A database needs a name" }}
+      submit={{ disabled: !!nameError, disabledReason: name ? nameError : "A database needs a name" }}
       onSubmit={() => onSubmit(name.trim())}
-      groups={[{ fields: [{ id: "sn", label: "Name", required: true, control: <Input id="sn" value={name} onChange={(e) => setName(e.target.value)} /> }] }]}
+      groups={[{ fields: [{ id: "sn", label: "Name", required: true, hint: schemaNameHint(datastoreType), error: name ? nameError : undefined, control: <Input id="sn" value={name} onChange={(e) => setName(e.target.value)} /> }] }]}
     />
   );
 }
@@ -460,26 +566,21 @@ function AddSchemaDialogBody({
 /* ----------------------------------- users ------------------------------------ */
 
 /**
- * Add User — `POST /users`, and the ONLY place a user is configured.
- *
- * There is no edit-user surface: a Trove user is identified by the pair
- * (name, host), so "editing" one is closer to replacing it, and the screen
- * would have to explain an identity change nobody asked for. Changing a user
- * means deleting it and adding it back with the host and grants wanted.
- *
- * That makes this dialog carry everything a user needs at birth: the password,
- * because Trove requires one and nothing anywhere can read it back; and the
- * grants, because `POST /users` takes `databases` and there is no later
- * surface to set them.
+ * Add User — `POST /users`. A user arrives with everything it needs at birth:
+ * the password, because Trove requires one and nothing can read it back; and
+ * the grants, because `POST /users` takes `databases`. An existing user's
+ * name, host, password and grants change through `EditUserDialog` and
+ * `ManageAccessDialog`.
  *
  * The rules are the create form's rules, composed from the same shared set:
- * `Name` is required and capped at MySQL's 32-character `user` column, `Host`
+ * `Name` is required and capped at the engine's user name limit, `Host`
  * follows Trove's own pattern, `Password` is required with an 8-character
  * minimum and no composition rules. Deliberately NO identifier regex on the
  * name — the create form's own comment applies here word for word: a client
  * rule stricter than the backend is a defect, not a safeguard.
  */
 export function AddUserDialog(props: {
+  datastoreType: string;
   availableDatabases: string[];
   open: boolean;
   onClose: () => void;
@@ -490,8 +591,9 @@ export function AddUserDialog(props: {
 }
 
 function AddUserDialogBody({
-  availableDatabases, open, onClose, onSubmit,
+  datastoreType, availableDatabases, open, onClose, onSubmit,
 }: {
+  datastoreType: string;
   availableDatabases: string[];
   open: boolean;
   onClose: () => void;
@@ -502,7 +604,7 @@ function AddUserDialogBody({
   const [password, setPassword] = React.useState("");
   const [attached, setAttached] = React.useState<Record<string, boolean>>({});
 
-  const nameError = requiredError(name, "User") ?? maxLengthError(name, 32, "User");
+  const nameError = requiredError(name, "User") ?? userNameLengthError(name, datastoreType);
   // Blank host is legal and means `%` — the placeholder says so, and only a
   // typed value is checked against Trove's pattern.
   const hostError = host.trim() ? troveHostError(host, "Host") : undefined;
@@ -515,40 +617,18 @@ function AddUserDialogBody({
 
   const fields: FormDialogField[] = [
     {
-      id: "un", label: "Name", required: true, error: name ? nameError : undefined,
+      id: "un", label: "Name", required: true, hint: userNameHint(datastoreType), error: name ? nameError : undefined,
       control: <Input id="un" value={name} onChange={(e) => setName(e.target.value)} />,
     },
     {
-      id: "uh", label: "Allowed host", hint: "Use % for any host.", error: hostError,
+      id: "uh", label: "Allowed host", hint: TROVE_HOST_HINT, error: hostError,
       control: <Input id="uh" mono value={host} placeholder="%" onChange={(e) => setHost(e.target.value)} />,
     },
     {
       id: "up", label: "Password", required: true, span: 2,
-      // Shown, not masked. Trove has no read-back for a database user's
-      // password, so this field is the one moment it exists anywhere the
-      // operator can see it — masking would leave a credential the product set
-      // and nobody knows.
-      hint: "Copy it now — a database password cannot be read back afterwards.",
+      hint: PASSWORD_HINT,
       error: password ? passwordError : undefined,
-      // The generate affordance sits INSIDE the field, the way
-      // `CopyButton floating` sits on the surface it copies from: a control
-      // that acts on this one value belongs on it, not beside it competing with
-      // the dialog's own buttons. Lucide `dices` — "roll me a new one" — and it
-      // keeps a real accessible name, since an icon alone is not a label.
-      control: (
-        <div className={dbStyles.passwordRow}>
-          <Input id="up" mono value={password} onChange={(e) => setPassword(e.target.value)} />
-          <IconButton
-            className={dbStyles.passwordGenerate}
-            size="sm"
-            variant="ghost"
-            label="Generate a password"
-            onClick={() => setPassword(generatePassword())}
-          >
-            <Glyph name="dices" size={16} strokeWidth={1.7} />
-          </IconButton>
-        </div>
-      ),
+      control: <PasswordInput id="up" value={password} onChange={setPassword} />,
     },
   ];
 
@@ -583,6 +663,204 @@ function AddUserDialogBody({
           }],
         },
       ]}
+    />
+  );
+}
+
+/* ------------------------------- edit user ---------------------------------- */
+
+/**
+ * Edit User — `PUT /users/{name@host}`, sending only the keys that changed.
+ *
+ * The password is optional and blank means "keep it": nothing can read one back,
+ * so the field never prefills. PostgreSQL users have no host, so the field is
+ * absent there. The dialog stays open until Trove accepts the write
+ * (`keepOpenOnSubmit` + `pending`), so a rejection lands on the form the
+ * operator filled in.
+ */
+export function EditUserDialog(props: {
+  user: UserRef | null;
+  datastoreType: string;
+  open: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: (changes: NonNullable<ReturnType<typeof userUpdateBody>>) => void;
+}) {
+  const resetKey = useDialogResetKey(props.open);
+  return <EditUserDialogBody key={resetKey} {...props} />;
+}
+
+function EditUserDialogBody({
+  user, datastoreType, open, pending, onClose, onSubmit,
+}: {
+  user: UserRef | null;
+  datastoreType: string;
+  open: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: (changes: NonNullable<ReturnType<typeof userUpdateBody>>) => void;
+}) {
+  // The row as it was when the dialog opened: the baseline every change is
+  // measured against, and the identity the write addresses.
+  const [original] = React.useState<UserRef>(() => user ?? { name: "", host: "" });
+  const [name, setName] = React.useState(original.name);
+  const [host, setHost] = React.useState(original.host);
+  const [password, setPassword] = React.useState("");
+  const hasHost = hostApplies(datastoreType);
+
+  const body = userUpdateBody(original, { name, host: hasHost ? host : original.host, password });
+  const renamed = body?.name !== undefined || body?.host !== undefined;
+
+  // The limit binds a name being typed, not one the instance already holds: an
+  // existing longer name stays editable until it is renamed.
+  const nameError =
+    requiredError(name, "User") ??
+    (name.trim() !== original.name ? userNameLengthError(name, datastoreType) : undefined);
+  const hostError = hasHost && host.trim() ? troveHostError(host, "Host") : undefined;
+  const passwordError = password && password.length < 8 ? "Password must be at least 8 characters" : undefined;
+  const firstError = nameError ?? hostError ?? passwordError;
+  const reason = firstError ?? (body ? undefined : "Change the name, host or password");
+
+  const fields: FormDialogField[] = [
+    {
+      id: "eun", label: "Name", required: true, hint: userNameHint(datastoreType), error: nameError,
+      control: <Input id="eun" value={name} onChange={(e) => setName(e.target.value)} />,
+    },
+    ...(hasHost
+      ? [{
+          id: "euh", label: "Allowed host", hint: TROVE_HOST_HINT, error: hostError,
+          control: <Input id="euh" mono value={host} placeholder="%" onChange={(e) => setHost(e.target.value)} />,
+        }]
+      : []),
+    {
+      id: "eup", label: "New password", hint: PASSWORD_HINT, error: passwordError,
+      control: <PasswordInput id="eup" value={password} onChange={setPassword} />,
+    },
+  ];
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      verb={VERBS.edit}
+      resourceType="user"
+      size="narrow"
+      submit={{ disabled: !body || !!firstError, disabledReason: reason }}
+      keepOpenOnSubmit
+      pending={pending}
+      note={renamed
+        ? `Applications connecting as ${original.name}@${original.host} must switch to the new name or host. Grants move with the user.`
+        : undefined}
+      noteTone="warning"
+      onSubmit={() => { if (body && !firstError) onSubmit(body); }}
+      groups={[{ fields }]}
+    />
+  );
+}
+
+/* ------------------------------ manage access ------------------------------- */
+
+/**
+ * Manage Access — a user's grants on this instance's databases, edited as a
+ * Granted/Available transfer list.
+ *
+ * "Granted" is seeded from a read of the user's current access, not from the
+ * Users table, whose row can be a poll behind. Nothing is writable until that
+ * read lands. The options are the union of the instance's databases and the
+ * current grants, so a grant on a database the list does not show cannot drop
+ * out unseen. The operator's selection is held only once they move something;
+ * until then the list follows the read, so after a partly applied save the
+ * refreshed read leaves the diff holding just what is still to do.
+ */
+export function ManageAccessDialog(props: {
+  instanceId: string;
+  user: UserRef | null;
+  availableDatabases: string[];
+  datastoreType: string;
+  open: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: (diff: { grant: string[]; revoke: string[] }) => void;
+}) {
+  const resetKey = useDialogResetKey(props.open);
+  return <ManageAccessDialogBody key={resetKey} {...props} />;
+}
+
+function ManageAccessDialogBody({
+  instanceId, user, availableDatabases, datastoreType, open, pending, onClose, onSubmit,
+}: {
+  instanceId: string;
+  user: UserRef | null;
+  availableDatabases: string[];
+  datastoreType: string;
+  open: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: (diff: { grant: string[]; revoke: string[] }) => void;
+}) {
+  const { projectId, region } = useScope();
+  const [target] = React.useState<UserRef | null>(user);
+  const access = useQuery({
+    queryKey: [...qk.databaseDetail.all, "user-access", projectId, region, instanceId, target?.name, target?.host],
+    enabled: open && !!target,
+    // Seeded fresh on every open: a cached read from an earlier visit would
+    // make the diff against grants that have since changed.
+    gcTime: 0,
+    queryFn: () => trove.listUserAccess(instanceId, target!.name, target!.host),
+  });
+  const state = usePickerState(access.data?.databases, access.isLoading, access.isError);
+
+  const current = React.useMemo(() => (access.data?.databases ?? []).map((d) => d.name), [access.data]);
+  const [selected, setSelected] = React.useState<Record<string, boolean> | null>(null);
+  const granted = selected ?? Object.fromEntries(current.map((d) => [d, true]));
+  const options = [...new Set([...availableDatabases, ...current])];
+  const diff = accessDiff(current, Object.keys(granted).filter((d) => granted[d]));
+  const unchanged = diff.grant.length === 0 && diff.revoke.length === 0;
+  // A revoke on PostgreSQL also takes `CONNECT` away from PUBLIC on that database.
+  const postgresRevoke = !hostApplies(datastoreType) && diff.revoke.length > 0;
+
+  const reason = state !== "ready"
+    ? "Wait for the current access to load"
+    : unchanged ? "Change which databases this user can access" : undefined;
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      verb={VERBS.update}
+      resourceType="database access"
+      size="wide"
+      submit={{ disabled: state !== "ready" || unchanged, disabledReason: reason }}
+      keepOpenOnSubmit
+      pending={pending}
+      note={postgresRevoke
+        ? "On PostgreSQL, removing a database also removes the default connect access other users have to it."
+        : undefined}
+      noteTone="warning"
+      onSubmit={() => { if (state === "ready" && !unchanged) onSubmit(diff); }}
+      groups={[{
+        fields: [{
+          id: "ma-access",
+          control: state === "ready" ? (
+            <TransferList
+              options={options.map((d) => [d, undefined])}
+              value={granted}
+              onChange={setSelected}
+              availableLabel="Available"
+              attachedLabel="Granted"
+              availableEmpty="No schemas on this instance yet."
+              attachedEmpty="No databases granted yet."
+            />
+          ) : (
+            <PickerState
+              state={state}
+              message={state === "error" ? "Couldn’t load this user’s database access." : "Loading this user’s database access…"}
+              onRetry={() => void access.refetch()}
+              retrying={access.isFetching}
+            />
+          ),
+        }],
+      }]}
     />
   );
 }
@@ -738,7 +1016,7 @@ function CreateReplicaDialogBody({
         {
           fields: [{
             id: "replica-cidrs", label: "Allowed source ranges",
-            hint: "An empty list means no restriction.",
+            hint: "IPv4 only, such as 10.0.0.0/8. An empty list means no restriction.",
             control: (
               // rules="plain" (the default), deliberately. A CIDR contains a
               // slash, so the tag ruleset would reject every value here.

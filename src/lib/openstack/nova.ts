@@ -460,7 +460,8 @@ export async function importKeypair(input: {
 /**
  * Delete a key pair by NAME (Nova's key-pair identity is the name, not an id).
  * Returns 202/204 with no body. The name MUST be URL-encoded — Nova names allow
- * spaces and `_ - . @`, which would otherwise break the path.
+ * spaces and, on key pairs created at a later microversion, `.` and `@`, which
+ * would otherwise break the path.
  */
 export async function deleteKeypair(name: string): Promise<void> {
   await novaFetch<void>(`/os-keypairs/${encodeURIComponent(name)}`, { method: "DELETE" });

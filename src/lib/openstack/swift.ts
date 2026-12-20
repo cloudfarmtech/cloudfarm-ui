@@ -57,9 +57,9 @@ import { BUCKET_NOT_EMPTY, parseS3Fault, s3CodeMessage } from "@/lib/openstack/s
 /**
  * One row of `GET <account>?format=json` — the account (bucket) listing.
  *
- * All four fields are present on every entry, which is why the list screen
- * needs NO per-bucket `HEAD`: object count and size are already here.
- * `last_modified` is the container's own mtime.
+ * `name` is always present, and `count`/`bytes` are already here, which is why
+ * the list screen needs NO per-bucket `HEAD`. `last_modified` is not shown by
+ * the list: see its own note.
  */
 export interface SwiftContainer {
   name: string;
@@ -74,11 +74,11 @@ export interface SwiftContainer {
   /** Bytes stored. Same optional/unknown contract as `count`. */
   bytes?: number;
   /**
-   * NOT a trustworthy creation time, despite agreeing with one on quiet
-   * buckets. On a bucket that has not been written to it matches the S3
-   * `CreationDate` to the millisecond, but it MOVES on a bucket that is being
-   * written to, and can then lead the real creation time by months. The honest
-   * source for a Created column is `S3Bucket.createdAt` in `s3/client.ts`.
+   * Tracks changes to the container's METADATA and ACL (a metadata `POST`, a
+   * change to `X-Container-Read`). It does not move when objects are written, and it
+   * is not a creation time: it equals the creation time only until the metadata or access
+   * is first changed. The creation time is the container `HEAD`'s `X-Timestamp`
+   * (`SwiftBucketMeta.createdAt`).
    *
    * ISO-8601 WITH a trailing `Z`, unlike Trove/Cinder/Nova's naive datetimes.
    * Optional because RGW is not guaranteed to compute it.
@@ -106,6 +106,12 @@ export interface SwiftBucketMeta {
   readAcl: string | null;
   /** `X-Container-Read` grants anonymous read (`.r:*`). */
   isPublic: boolean;
+  /**
+   * The bucket's creation time as ISO-8601 UTC, from `X-Timestamp` (Unix seconds with a
+   * fraction). `null` when the header is absent or not a number. Unlike the listing's
+   * `last_modified`, it never moves.
+   */
+  createdAt: string | null;
 }
 
 export interface CreateBucketInput {
@@ -267,7 +273,17 @@ export async function bucketMeta(name: string): Promise<SwiftBucketMeta> {
     bytesUsed: headerCount(res.headers.get("x-container-bytes-used")),
     readAcl,
     isPublic: isPublicAcl(readAcl),
+    createdAt: headerTimestamp(res.headers.get("x-timestamp")),
   };
+}
+
+/** An `X-Timestamp` header (Unix seconds, optionally fractional) as ISO-8601 UTC, or `null`
+ *  when it is absent, unparseable or outside the range of a date. */
+function headerTimestamp(raw: string | null): string | null {
+  const seconds = headerCount(raw);
+  if (seconds == null || seconds <= 0) return null;
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /**
@@ -449,6 +465,13 @@ export async function getObjectStoreEndpoint(region: string | null): Promise<str
 export const OBJECT_LISTING_LIMIT = 10000;
 /** `bulk_delete` refuses more than this many paths in one request. */
 export const BULK_DELETE_LIMIT = 1000;
+/**
+ * The longest object key, in bytes of UTF-8, counting the whole path. The
+ * gateway reports it as `max_object_name_size` and enforces it on both the S3
+ * and the Swift API (`MAX_OBJ_NAME_LEN` in the upstream Ceph source; the S3
+ * lane is not observed separately).
+ */
+export const OBJECT_KEY_MAX_BYTES = 1024;
 /** A single PUT cannot exceed this; anything larger needs a segmented upload. */
 export const MAX_SINGLE_PUT_BYTES = 5 * 1024 * 1024 * 1024;
 

@@ -39,6 +39,9 @@ export interface MockBucket {
   count?: number;
   bytes?: number;
   last_modified?: string;
+  /** The container HEAD's `X-Timestamp` (Unix seconds): the creation time, which the
+   *  listing's `last_modified` is not. Omitted → the header is absent. */
+  x_timestamp?: string;
 }
 
 /**
@@ -136,6 +139,7 @@ export function defaultBuckets(): MockBucket[] {
       count: 1240,
       bytes: 5_368_709_120,
       last_modified: "2025-01-15T09:30:00.000Z",
+      x_timestamp: "1736942400.25000",
     },
     {
       name: BUCKET.site,
@@ -592,6 +596,7 @@ export async function installBucketsMock(
         const headers: Record<string, string> = {};
         if (entry.count != null) headers["x-container-object-count"] = String(entry.count);
         if (entry.bytes != null) headers["x-container-bytes-used"] = String(entry.bytes);
+        if (entry.x_timestamp != null) headers["x-timestamp"] = entry.x_timestamp;
         return route.fulfill({ status: 204, headers, body: "" });
       }
 

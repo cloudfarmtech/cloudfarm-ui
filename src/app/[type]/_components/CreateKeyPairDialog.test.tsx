@@ -133,3 +133,26 @@ describe("CreateKeyPairDialog — the held Create says why", () => {
     expect(submit()).not.toHaveAttribute("title");
   });
 });
+
+describe("CreateKeyPairDialog — the name rule Nova enforces", () => {
+  const submit = () => screen.getByRole("button", { name: "Create" });
+
+  it("states the rule in the Name hint", () => {
+    render(<CreateKeyPairDialog open onClose={() => {}} />);
+    expect(screen.getByLabelText(/name/i)).toHaveAccessibleDescription(
+      "Letters, digits, spaces, hyphens and underscores. 255 characters or fewer.",
+    );
+  });
+
+  it.each(["a.b", "me@host"])("shows the error for %j and holds Create", (bad) => {
+    render(<CreateKeyPairDialog open onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: bad } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Use letters, digits, spaces, hyphens and underscores",
+    );
+    expect(screen.getByLabelText(/name/i)).toHaveAttribute("aria-invalid", "true");
+    expect(submit()).toBeDisabled();
+    fireEvent.click(submit());
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+});

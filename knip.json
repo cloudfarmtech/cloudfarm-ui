@@ -26,7 +26,7 @@
 
   // Five inventories whose completeness is the point, so "nothing imports this
   // one yet" is not a defect:
-  //  - `icons.tsx` is the single glyph vocabulary of the product;
+  //  - `icons/**` is the single glyph vocabulary of the product;
   //  - `ui/**` are shadcn primitives copied in whole, API included;
   //  - `notifications/**` declares itself the public surface of the operation
   //    system and is imported by ~160 files;
@@ -35,7 +35,7 @@
   //  - `states.tsx` / `detail-chrome.tsx` own the shared state tones, and the
   //    next surface that needs `ListBlocked` should find it, not reinvent it.
   "ignoreIssues": {
-    "src/components/icons.tsx": ["exports"],
+    "src/components/icons/**": ["exports"],
     "src/components/ui/**": ["exports", "types"],
     "src/lib/notifications/**": ["exports", "types"],
     "src/lib/openstack/**": ["exports"],

@@ -55,10 +55,10 @@ import {
 import { useKeypairList } from "@/hooks/use-keypairs";
 import { useVolumeTypesPicker, useStorageCapacity } from "@/hooks/use-volume-pickers";
 import { useClusterCreateLauncher } from "@/hooks/use-create-k8s";
+import { isValidCidr } from "@/lib/validation/field-rules";
 import {
   validateK8sCreate,
-  isValidCidr,
-  CLUSTER_NAME_RULE,
+  CLUSTER_NAME_HINT,
 } from "@/app/[type]/new/_lib/k8s-create-validate";
 import type { K8sCreateInput } from "@/app/[type]/new/_lib/k8s-create-body";
 
@@ -411,7 +411,7 @@ export function K8sCreateClient() {
             label="Cluster name"
             htmlFor={nameFieldId}
             required
-            hint={CLUSTER_NAME_RULE}
+            hint={CLUSTER_NAME_HINT}
             error={fieldErr("name")}
           >
             <Input
@@ -589,7 +589,7 @@ export function K8sCreateClient() {
   const cidrChips = cidrs.length ? (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
       {cidrs.map((c, i) => {
-        const bad = !isValidCidr(c);
+        const bad = !isValidCidr(c, "4");
         return (
           <Tag
             key={i}
@@ -620,7 +620,7 @@ export function K8sCreateClient() {
       <FormField
         legacyCreateSpacing
         label="Allowed API source ranges"
-        hint="The Kubernetes API is always reachable over a public address. Restrict who can reach it by listing source ranges here."
+        hint="The Kubernetes API is always reachable over a public address. Restrict who can reach it by listing source ranges here, in IPv4 CIDR form such as 10.0.0.0/8."
       >
         <div>
           {cidrChips}

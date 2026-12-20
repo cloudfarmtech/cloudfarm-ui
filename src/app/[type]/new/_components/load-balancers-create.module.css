@@ -6,7 +6,7 @@
  * the boxed info/skip notes, the tag chip, and the compact member grid.
  */
 
-/* Boxed info note — two tones (info-tint vs surface-muted). */
+/* Boxed note — three tones (info-tint, surface-muted, warning-tint). */
 .note {
   display: flex;
   align-items: flex-start;
@@ -22,6 +22,10 @@
   background: var(--color-surface-muted);
   border: 1px solid var(--border-subtle);
 }
+.noteWarning {
+  background: var(--color-warning-tint);
+  border: 1px solid var(--color-warning-border);
+}
 .noteIcon {
   display: inline-flex;
   flex-shrink: 0;
@@ -32,6 +36,9 @@
 }
 .noteIconMuted {
   color: var(--text-muted);
+}
+.noteIconWarning {
+  color: var(--color-warning-fg);
 }
 .noteBody {
   font-family: var(--font-body);

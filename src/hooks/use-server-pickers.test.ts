@@ -320,11 +320,14 @@ describe("toVolumeOptions", () => {
 describe("toAvailableFloatingIpOptions", () => {
   it("keeps ONLY unassociated FIPs (port_id null/empty) — the associate candidates", () => {
     expect(
-      toAvailableFloatingIpOptions([
-        { id: "f1", floating_ip_address: "203.0.113.10", port_id: null },
-        { id: "f2", floating_ip_address: "203.0.113.11", port_id: "port-x" },
-        { id: "f3", floating_ip_address: "203.0.113.12", port_id: "" },
-      ]),
+      toAvailableFloatingIpOptions(
+        [
+          { id: "f1", floating_ip_address: "203.0.113.10", port_id: null },
+          { id: "f2", floating_ip_address: "203.0.113.11", port_id: "port-x" },
+          { id: "f3", floating_ip_address: "203.0.113.12", port_id: "" },
+        ],
+        true,
+      ),
     ).toEqual([
       { value: "f1", label: "203.0.113.10 (available)" },
       { value: "f3", label: "203.0.113.12 (available)" },
@@ -333,10 +336,34 @@ describe("toAvailableFloatingIpOptions", () => {
 
   it("returns [] when every FIP is already associated", () => {
     expect(
-      toAvailableFloatingIpOptions([
-        { id: "f", floating_ip_address: "1.1.1.1", port_id: "p" },
-      ]),
+      toAvailableFloatingIpOptions([{ id: "f", floating_ip_address: "1.1.1.1", port_id: "p" }], true),
     ).toEqual([]);
+  });
+
+  const MIXED = [
+    { id: "a", floating_ip_address: "1.1.1.1", port_id: null, port_forwardings: [{}] },
+    { id: "b", floating_ip_address: "2.2.2.2", port_id: null, port_forwardings: [] },
+  ];
+
+  it("when forwardings are known, leaves a forwarding address out and labels the rest (available)", () => {
+    expect(toAvailableFloatingIpOptions(MIXED, true)).toEqual([
+      { value: "b", label: "2.2.2.2 (available)" },
+    ]);
+  });
+
+  it("when forwardings are not known, offers both addresses without claiming either is available", () => {
+    expect(toAvailableFloatingIpOptions(MIXED, false)).toEqual([
+      { value: "a", label: "1.1.1.1" },
+      { value: "b", label: "2.2.2.2" },
+    ]);
+  });
+
+  it("excludes an address that holds a port in both modes", () => {
+    const held = [
+      { id: "h", floating_ip_address: "3.3.3.3", port_id: "port-1", port_forwardings: [] },
+    ];
+    expect(toAvailableFloatingIpOptions(held, true)).toEqual([]);
+    expect(toAvailableFloatingIpOptions(held, false)).toEqual([]);
   });
 });
 

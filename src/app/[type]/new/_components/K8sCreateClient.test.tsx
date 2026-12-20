@@ -237,8 +237,15 @@ describe("K8sCreateClient", () => {
       .map((id) => document.getElementById(id)?.textContent?.trim())
       .join(" ");
     expect(described).toContain(
-      "Use lowercase letters, digits and hyphens; start with a letter (max 30)",
+      "Use lowercase letters, digits and hyphens; start with a letter. 30 characters or fewer.",
     );
+  });
+
+  it("states the accepted source range form under the API source ranges field", () => {
+    render(<K8sCreateClient />);
+    expect(
+      screen.getByText(/listing source ranges here, in IPv4 CIDR form such as 10\.0\.0\.0\/8\./),
+    ).toBeTruthy();
   });
 
   it.each([

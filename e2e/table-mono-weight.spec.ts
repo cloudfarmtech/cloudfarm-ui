@@ -30,8 +30,8 @@ import { seedSession, singleProjectSession } from "./fixtures/mock-overview";
 /**
  * Cross-screen proof of the mono-weight rule: a monospace value inside a data table cell
  * renders at `--fw-regular` (400) on both tiers — list (`DataTable`, a real <table>) and
- * detail (`SubResourceTable`, a CSS grid of divs) — links included. Mono outside a table
- * keeps its slot's weight.
+ * detail (`SubResourceTable` and `KeyValueSection`, CSS grids of divs) — links included.
+ * Mono outside a table keeps its slot's weight.
  *
  * Built to fail loudly, not to pass easily. Four guards:
  *
@@ -67,7 +67,10 @@ test.use({ viewport: { width: 1920, height: 1600 } });
 
 /** `DataTable` renders a real table. */
 const LIST_CELLS = "table td";
-/** `SubResourceTable` has no table ARIA roles — hook, not role. */
+/**
+ * `SubResourceTable` and `KeyValueSection` have no table ARIA roles — hook, not
+ * role. Both put `data-cell` on each cell; the Overview grid carries none.
+ */
 const DETAIL_CELLS = "[data-cell]";
 
 /**
@@ -215,6 +218,8 @@ const REQUIRED_CLASSES: Array<{ file: string; local: string }> = [
   // detail tier
   { file: "SubResourceTable", local: "cMono" },
   { file: "SubResourceTable", local: "monoLink" },
+  // Metadata, Properties, Labels and Encryption on the detail pages.
+  { file: "KeyValueSection", local: "mono" },
   { file: "resource-detail", local: "ruleCell" },
   { file: "resource-detail", local: "stackIp" },
   { file: "resource-detail", local: "subnetCidr" },

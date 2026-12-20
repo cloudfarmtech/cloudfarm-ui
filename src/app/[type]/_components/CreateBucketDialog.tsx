@@ -66,9 +66,9 @@ function CreateBucketDialogBody({
       }}
       verb={VERBS.create}
       resourceType="buckets"
-      // One short column of one field — `standard`, not the form role's `wide`
+      // One short column of one field — `narrow`, not the form role's `wide`
       // default, which leaves the field stranded in 660px of panel.
-      size="standard"
+      size="narrow"
       groups={[
         {
           fields: [

@@ -390,6 +390,26 @@ describe("CreateNetworkDialog — a gateway outside the CIDR is refused", () => 
   });
 });
 
+describe("CreateNetworkDialog — the gateway and DNS hints state the accepted address form", () => {
+  it("names the IP version in the DNS hint and asks for an IPv6 gateway on IPv6", () => {
+    render(<CreateNetworkDialog open onClose={() => {}} />);
+    expect(screen.getByLabelText(/^dns/i)).toHaveAccessibleDescription(
+      "Comma-separated IPv4 addresses. Without DNS, instances boot but can’t resolve names.",
+    );
+    expect(screen.getByLabelText(/^gateway/i)).toHaveAccessibleDescription(
+      "Blank for no gateway, otherwise an address inside the CIDR.",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "IPv6" }));
+    expect(screen.getByLabelText(/^dns/i)).toHaveAccessibleDescription(
+      "Comma-separated IPv6 addresses. Without DNS, instances boot but can’t resolve names.",
+    );
+    expect(screen.getByLabelText(/^gateway/i)).toHaveAccessibleDescription(
+      "Blank for no gateway, otherwise an IPv6 address.",
+    );
+  });
+});
+
 describe("CreateNetworkDialog — a bad DNS nameserver is refused here, not by Neutron", () => {
   it("names the offending entry, blocks the CTA and sends nothing", () => {
     render(<CreateNetworkDialog open onClose={() => {}} />);

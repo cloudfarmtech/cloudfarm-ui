@@ -152,6 +152,9 @@ export function footerSummary(count: number, hasMore: boolean, sort: BrowserSort
  * so inside a prefix the caller does not ask for it at all — stating a bucket's
  * total under a folder's name would read as the folder's.
  *
+ * `created` is the already-formatted creation time, appended as "Created …" and left out
+ * when unknown. It is a bucket fact like the counters, so it is shown at the root only.
+ *
  * `null` counters mean UNKNOWN, not zero. RGW fills them only when it has
  * computed stats, so a bucket holding many backups can legitimately report
  * nothing — and "0 objects" on that bucket invites a delete.
@@ -161,11 +164,13 @@ export function bucketMetaLine(
   bytes: number | null,
   formatCount: (v: number) => string,
   formatSize: (v: number) => string,
+  created: string | null = null,
 ): string | null {
   const parts: string[] = [];
   if (objectCount != null) {
     parts.push(`${formatCount(objectCount)} ${objectCount === 1 ? "object" : "objects"}`);
   }
   if (bytes != null) parts.push(`${formatSize(bytes)} in this bucket`);
+  if (created) parts.push(`Created ${created}`);
   return parts.length > 0 ? parts.join(" · ") : null;
 }

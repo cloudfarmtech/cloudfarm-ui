@@ -7,21 +7,19 @@
 // wrapper; the header + every row inherit it via `grid-template-columns: subgrid`, so each
 // track is sized once for the whole table and the rows stay aligned. A drag freezes the
 // rendered widths into one px template on `.scrollInner`; widths persist per column id
-// under `tableId` (double-click a resize handle to reset). loading + error are owned by
-// SectionState.
+// under `tableId` (double-click a resize handle to reset). Width state, hydration and
+// persistence are owned by `useColumnWidths`; this file keeps the measured drag base, the
+// templates and the handles. loading + error are owned by SectionState.
 import * as React from "react";
 
-import { useColumnResizeDrag } from "@/hooks/use-column-resize-drag";
-import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
+import { useColumnWidths } from "@/hooks/use-column-widths";
 
 import { cn } from "@/lib/utils";
 import {
   buildAutoTemplate,
   buildPxTemplate,
-  readWidths,
-  resetWidths,
   resolveColMeta,
-  writeWidths,
+  versionedColumnWidthStorage,
   TABLE_RESIZED_COLUMN_MIN_WIDTH,
   type ColAlign,
   type ColumnLike,
@@ -270,28 +268,12 @@ export function SubResourceTable<T>({
     : {};
 
   const headRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
-  const [widthById, setWidthById] = React.useState<Record<string, number> | null>(null);
-  const startDrag = useColumnResizeDrag();
-
-  // Stored widths live in localStorage, which the server cannot read. Seeding
-  // them during render would make the server and the hydrating client emit
-  // different grid templates. They are adopted in a layout effect instead —
-  // after hydration but before paint, so the stored template is still the first
-  // one the user sees. Read once per `tableId`: a later resize owns the state
-  // from then on.
-  const hydratedFor = React.useRef<string | null>(null);
-  useIsomorphicLayoutEffect(() => {
-    if (!tableId || hydratedFor.current === tableId) return;
-    hydratedFor.current = tableId;
-    const stored = readWidths(tableId, colIds);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time client-only mount hydration from localStorage
-    if (stored) setWidthById(stored);
-  }, [tableId, colIds]);
-
-  React.useEffect(() => {
-    if (!tableId || !widthById) return;
-    writeWidths(tableId, widthById);
-  }, [tableId, widthById]);
+  const { widths: widthById, startResize: startColumnResize, reset: resetColumnWidths } =
+    useColumnWidths({
+      persistKey: tableId,
+      storage: versionedColumnWidthStorage,
+      columnIds: colIds,
+    });
 
   // Only apply a stored/dragged template while it covers every current column
   // (a column-set swap — e.g. an admin-only column — safely falls back to the
@@ -303,11 +285,6 @@ export function SubResourceTable<T>({
       : buildAutoTemplate(resolverCols, acts),
   };
 
-  const resetWidthsFor = () => {
-    if (tableId) resetWidths(tableId);
-    setWidthById(null);
-  };
-
   const startResize = (ci: number) => (e: React.MouseEvent | React.TouchEvent) => {
     // First drag: freeze the rendered widths into a per-column-id px map.
     const base: Record<string, number> = {};
@@ -315,17 +292,7 @@ export function SubResourceTable<T>({
       const measured = headRefs.current[i]?.getBoundingClientRect().width;
       base[c.key] = applied?.[c.key] ?? Math.round(measured ?? TABLE_RESIZED_COLUMN_MIN_WIDTH);
     });
-    const key = columns[ci].key;
-    const startW = base[key];
-    startDrag(e, {
-      onDelta: (dx) => {
-        const w = Math.max(TABLE_RESIZED_COLUMN_MIN_WIDTH, Math.round(startW + dx));
-        setWidthById((prev) => {
-          if (prev && prev[key] === w && colIds.every((id) => prev[id] != null)) return prev;
-          return { ...base, [key]: w };
-        });
-      },
-    });
+    startColumnResize(e, columns[ci].key, base);
   };
 
   if (rows.length === 0) {
@@ -343,7 +310,7 @@ export function SubResourceTable<T>({
           stays the shortcut, not the only path. */}
       {applied ? (
         <div className={styles.resetRow}>
-          <button type="button" className={styles.resetBtn} onClick={resetWidthsFor}>
+          <button type="button" className={styles.resetBtn} onClick={resetColumnWidths}>
             Reset column widths
           </button>
         </div>
@@ -367,7 +334,7 @@ export function SubResourceTable<T>({
                   action track, when present, is a fixed 56/84px and does not
                   flex — so the line marks a boundary that cannot move. */}
               {columns.length > 1 ? (
-                <ResizeHandle onStart={startResize(ci)} onReset={resetWidthsFor} />
+                <ResizeHandle onStart={startResize(ci)} onReset={resetColumnWidths} />
               ) : null}
             </span>
           ))}

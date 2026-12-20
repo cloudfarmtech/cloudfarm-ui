@@ -3,9 +3,17 @@
 import * as React from "react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
 // Dropdown — click-to-open action menu: a custom `trigger` plus an `items`
-// array of { label, icon?, onClick?, danger?, disabled?, hint?, divider? }.
+// array of { label, icon?, onClick?, danger?, disabled?, hint?, reason?, divider? }.
 // `hint` renders as a muted trailing disabled-reason / state note.
+//
+// Disabled means accessibly disabled, for an item and for the trigger alike:
+// the control keeps its focus stop and `aria-disabled="true"`, its reason is a
+// tooltip and its description, and activating it does nothing. Neither gets
+// Radix's own `disabled`, which drops an item from the roving focus sequence
+// and the trigger from the Tab order.
 //
 // Built on Radix's DropdownMenu (the `radix-ui` package — see popover.tsx for
 // the project's Radix-usage convention). Radix's Popper-based `Content` owns
@@ -25,8 +33,13 @@ export interface DropdownItemSpec {
   onClick?: () => void;
   danger?: boolean;
   disabled?: boolean;
-  /** Muted trailing text — the reason an item is disabled, or a state note. */
+  /** Muted trailing text — the reason an item is disabled, or a state note.
+   *  Visible copy that is part of the item's accessible name. */
   hint?: React.ReactNode;
+  /** Why this item is disabled, shown in a tooltip hosted by the item and
+   *  announced through `aria-describedby`, while the accessible name stays the
+   *  bare label. Only a disabled item uses it. */
+  reason?: React.ReactNode;
   divider?: boolean;
 }
 
@@ -37,6 +50,12 @@ export interface DropdownProps {
   width?: number;
   fullWidth?: boolean;
   label?: string;
+  /** Blocks opening. The trigger, the default one or a caller's own, stays
+   *  focusable and carries `aria-disabled="true"`. */
+  disabled?: boolean;
+  /** Why the trigger is disabled, shown in a tooltip on the trigger and
+   *  announced through `aria-describedby`. Only a disabled trigger uses it. */
+  disabledReason?: string;
 }
 
 // Radix's public `DropdownMenuContentProps` omits `onOpenAutoFocus`: every
@@ -58,6 +77,9 @@ const DotsTrigger = React.forwardRef<
   { active: boolean; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>
 >(({ active, label, ...props }, ref) => {
   const [hover, setHover] = React.useState(false);
+  // `Dropdown` passes `aria-disabled` through Radix's Trigger slot; the button
+  // stays focusable, so the look reads that rather than a native `disabled`.
+  const disabled = props["aria-disabled"] === true || props["aria-disabled"] === "true";
   return (
     <button
       ref={ref}
@@ -73,10 +95,11 @@ const DotsTrigger = React.forwardRef<
         height: 30,
         border: "none",
         borderRadius: "var(--radius-sm)",
-        cursor: "pointer",
+        cursor: disabled ? "not-allowed" : "pointer",
         background:
-          active || hover ? "var(--color-surface-muted)" : "transparent",
-        color: active ? "var(--text-heading)" : "var(--text-muted)",
+          !disabled && (active || hover) ? "var(--color-surface-muted)" : "transparent",
+        color: !disabled && active ? "var(--text-heading)" : "var(--text-muted)",
+        opacity: disabled ? 0.5 : undefined,
         transition: "background var(--dur-fast) var(--ease-standard)",
       }}
       {...props}
@@ -101,23 +124,29 @@ function DropdownItem({
   onSelect: () => void;
 }) {
   const [hover, setHover] = React.useState(false);
-  const { label, icon, danger, disabled, hint } = item;
-  const color = disabled
-    ? "var(--color-disabled)"
-    : danger
-      ? "var(--color-danger)"
-      : "var(--text-body)";
+  const reasonId = React.useId();
+  const { label, icon, danger, disabled, hint, reason } = item;
+  // A disabled row is dimmed in its own resting ink, never the danger ink.
+  const color = !disabled && danger ? "var(--color-danger)" : "var(--text-body)";
   const bg =
     hover && !disabled
       ? danger
         ? "var(--color-danger-tint)"
         : "var(--color-surface-muted)"
       : "transparent";
-  return (
-    <DropdownMenuPrimitive.Item asChild disabled={disabled} onSelect={onSelect}>
+  const row = (
+    <DropdownMenuPrimitive.Item
+      asChild
+      // A disabled item stays a Radix item, so it keeps its place in the roving
+      // focus sequence. `preventDefault` keeps the menu open, and the item's
+      // own handler never runs.
+      onSelect={disabled ? (event) => event.preventDefault() : onSelect}
+    >
       <button
         type="button"
-        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        data-disabled={disabled ? "" : undefined}
+        aria-describedby={disabled && reason ? reasonId : undefined}
         // No `title={hint}`. The hint already renders as visible trailing text
         // inside this button (below), so it is part of the item's accessible
         // name and reaches a keyboard or screen-reader user without a hover. A
@@ -136,6 +165,7 @@ function DropdownItem({
           borderRadius: "var(--radius-sm)",
           background: bg,
           color,
+          opacity: disabled ? 0.5 : undefined,
           cursor: disabled ? "not-allowed" : "pointer",
           textAlign: "left",
           fontFamily: "var(--font-body)",
@@ -153,7 +183,9 @@ function DropdownItem({
             style={{
               flexShrink: 0,
               fontSize: "var(--fs-xs)",
-              color: "var(--color-disabled)",
+              // A disabled row's hint is its reason: it takes the row's own ink
+              // so the row's opacity dims it exactly as much as the label.
+              color: disabled ? "inherit" : "var(--color-disabled)",
               fontFamily: "var(--font-body)",
               whiteSpace: "nowrap",
             }}
@@ -161,8 +193,26 @@ function DropdownItem({
             {hint}
           </span>
         ) : null}
+        {/* `hidden` keeps the reason out of the item's accessible name, which
+            stays the bare label, while `aria-describedby` still reads it. */}
+        {disabled && reason ? (
+          <span id={reasonId} hidden>
+            {reason}
+          </span>
+        ) : null}
       </button>
     </DropdownMenuPrimitive.Item>
+  );
+  // The item hosts the tooltip itself, so hover and keyboard focus on the item
+  // show the reason. The menu sits at z-index 1000 and each portalled popper
+  // takes its content's z-index, so the tooltip is lifted above it.
+  return disabled && reason ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{row}</TooltipTrigger>
+      <TooltipContent style={{ zIndex: 1001 }}>{reason}</TooltipContent>
+    </Tooltip>
+  ) : (
+    row
   );
 }
 
@@ -173,8 +223,12 @@ export function Dropdown({
   width = 200,
   fullWidth,
   label = "Actions",
+  disabled,
+  disabledReason,
 }: DropdownProps) {
   const [open, setOpen] = React.useState(false);
+  const reasonId = React.useId();
+  const triggerReason = disabled && disabledReason ? disabledReason : undefined;
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   // Set on item selection AND on scroll/resize dismissal, read (and
@@ -255,17 +309,49 @@ export function Dropdown({
     onClick?.();
   };
 
+  const triggerNode = (
+    <DropdownMenuPrimitive.Trigger
+      ref={triggerRef}
+      asChild
+      aria-disabled={disabled || undefined}
+      // Set here, on the element the tooltip trigger slots into, so it wins
+      // over the tooltip's own `aria-describedby` while the tooltip is open.
+      aria-describedby={triggerReason ? reasonId : undefined}
+    >
+      {trigger ?? <DotsTrigger active={open} label={label} />}
+    </DropdownMenuPrimitive.Trigger>
+  );
+
   return (
-    <DropdownMenuPrimitive.Root open={open} onOpenChange={setOpen} modal={false}>
+    <DropdownMenuPrimitive.Root
+      open={open}
+      // A disabled trigger never opens: one guard covers pointer, Enter, Space
+      // and ArrowDown, which all reach Radix's open request.
+      onOpenChange={(next) => {
+        if (next && disabled) return;
+        setOpen(next);
+      }}
+      modal={false}
+    >
       <span
         style={{
           display: fullWidth ? "flex" : "inline-flex",
           width: fullWidth ? "100%" : undefined,
         }}
       >
-        <DropdownMenuPrimitive.Trigger ref={triggerRef} asChild>
-          {trigger ?? <DotsTrigger active={open} label={label} />}
-        </DropdownMenuPrimitive.Trigger>
+        {triggerReason ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{triggerNode}</TooltipTrigger>
+            <TooltipContent>{triggerReason}</TooltipContent>
+          </Tooltip>
+        ) : (
+          triggerNode
+        )}
+        {triggerReason ? (
+          <span id={reasonId} hidden>
+            {triggerReason}
+          </span>
+        ) : null}
       </span>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuContent
@@ -278,13 +364,15 @@ export function Dropdown({
           collisionPadding={8}
           loop
           onOpenAutoFocus={(e) => {
-            // Focus the first enabled item on open — Radix's default focuses
-            // the content container itself instead.
+            // Focus the first enabled item on open, or the first item when
+            // every one is disabled — Radix's default focuses the content
+            // container itself instead.
             e.preventDefault();
-            const first = contentRef.current?.querySelector<HTMLElement>(
-              '[role="menuitem"]:not([disabled])',
-            );
-            (first ?? contentRef.current)?.focus();
+            const content = contentRef.current;
+            const first =
+              content?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ??
+              content?.querySelector<HTMLElement>('[role="menuitem"]');
+            (first ?? content)?.focus();
           }}
           onCloseAutoFocus={(e) => {
             // Suppress on item selection (see `selectItem` above) and on

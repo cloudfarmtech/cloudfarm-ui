@@ -9,20 +9,36 @@
 import { maxLengthError, privateKeyPastedError } from "@/lib/validation/field-rules";
 
 /**
- * Allowed key-pair name charset: letters, digits, space, and `_ - . @`.
+ * Allowed key-pair name charset: letters, digits, space, `_` and `-`.
  *
  * KEPT as an allow-list, unlike every other name field in the product, because
- * this one is NOVA'S OWN rule rather than a stand-in for "no emoji" — Nova
- * validates a key-pair name against this charset and 400s the rest. It already
- * refuses astral characters, so `astralCharError` would be redundant here;
- * where the rule is really "no emoji", that shared rule is used instead so
- * Cyrillic and CJK names keep working.
+ * this one is NOVA'S OWN rule rather than a stand-in for "no emoji". The
+ * compute client pins microversion 2.79 (`NOVA_MV` in `src/lib/openstack/nova.ts`),
+ * where nova's key-pair name pattern is `^[_\- a-zA-Z0-9]+$`; `.` and `@` are
+ * only accepted from microversion 2.92 (upstream source `nova/api/openstack/
+ * compute/schemas/keypairs.py` and `nova/api/validation/parameter_types.py`;
+ * not observed). A name with either is refused here instead of failing on
+ * submit. The allow-list already refuses astral characters, so `astralCharError`
+ * would be redundant; where the rule is really "no emoji", that shared rule is
+ * used instead so Cyrillic and CJK names keep working.
  */
-export const NAME_RE = /^[A-Za-z0-9 _\-.@]+$/;
+export const NAME_RE = /^[A-Za-z0-9 _-]+$/;
+
+/** The one clause both dialogs show for a name outside `NAME_RE`. */
+export const KEYPAIR_NAME_CHARSET_ERROR = "Use letters, digits, spaces, hyphens and underscores";
 
 /** A key-pair name is a 255-character column in Nova, on BOTH create and import. */
 export const KEYPAIR_NAME_MAX = 255;
-/** Courtesy OpenSSH public-key shape (advisory only — Nova is the authority). */
+
+/** The Name field's hint on both dialogs: the same rule `keypairNameError` enforces. */
+export const KEYPAIR_NAME_HINT = `Letters, digits, spaces, hyphens and underscores. ${KEYPAIR_NAME_MAX} characters or fewer.`;
+
+/**
+ * Courtesy OpenSSH public-key shape (advisory only — Nova is the authority).
+ * For type `ssh` Nova accepts an OpenSSH public-key line (`type base64 [comment]`);
+ * for type `x509` it accepts a PEM certificate (upstream source: nova
+ * `crypto.py`; not observed). The Public key hint names those two forms.
+ */
 export const KEY_RE = /^(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-\S+)\s+[A-Za-z0-9+/=]+/;
 /** Courtesy PEM/X509 block shape (advisory only). */
 export const PEM_RE = /-----BEGIN [A-Z0-9 ]*-----/;
@@ -48,7 +64,7 @@ export interface NameValidity {
  * than one of them sending it and reporting Nova's 400.
  */
 export function keypairNameError(name: string): string | undefined {
-  if (!!name && !NAME_RE.test(name)) return "Use letters, digits, space, and _ - . @ only";
+  if (!!name && !NAME_RE.test(name)) return KEYPAIR_NAME_CHARSET_ERROR;
   return maxLengthError(name, KEYPAIR_NAME_MAX, "Name");
 }
 

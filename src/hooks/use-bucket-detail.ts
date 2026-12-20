@@ -38,6 +38,8 @@ export interface BucketDetail {
   objectCount: number | null;
   /** Whole-bucket bytes. `null` = unknown. */
   bytes: number | null;
+  /** The bucket's creation time (ISO-8601 UTC), from the HEAD's `X-Timestamp`. `null` = unknown. */
+  createdAt: string | null;
   /**
    * Owned by a platform service → browse only, every mutating affordance
    * ABSENT rather than disabled.
@@ -78,6 +80,7 @@ export function useBucketDetail(name: string): UseBucketDetailResult {
         name,
         objectCount: meta.objectCount,
         bytes: meta.bytesUsed,
+        createdAt: meta.createdAt,
         system: isSystemBucket(name),
       };
     },

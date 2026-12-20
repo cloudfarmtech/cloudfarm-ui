@@ -17,6 +17,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DatabasesCreateScreen } from "./DatabasesCreateClient";
+import type { RestoreSource } from "@/app/[type]/new/_lib/databases-restore";
 import type { DatabaseCreatePickers } from "@/hooks/use-create-database";
 import type { DatabaseCreateInput } from "@/app/[type]/new/_lib/databases-create-body";
 
@@ -262,7 +263,7 @@ describe("password", () => {
 /* --- the account the instance is reached through -------------------------- */
 
 describe("user", () => {
-  it("refuses 40 characters — the user column holds 32", async () => {
+  it("refuses 40 characters — the guest holds 16 on MariaDB", async () => {
     const { onSubmit, user } = setup();
     await fillValid(user);
     await user.clear(field("db-user"));
@@ -273,7 +274,7 @@ describe("user", () => {
     await user.click(cta());
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(wiredMessage("db-user")).toBe("User must be 32 characters or fewer");
+    expect(wiredMessage("db-user")).toBe("User must be 16 characters or fewer");
   });
 });
 
@@ -316,6 +317,29 @@ describe("database (schema) name", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit.mock.calls[0][0].schema).toBe("vt-db;drop");
     expect(wiredMessage("db-schema")).toBeUndefined();
+  });
+});
+
+/* --- the constraint each field states under it ---------------------------- */
+
+describe("constraint hints", () => {
+  it("states the volume range, and its ceiling is the one the validator refuses above", () => {
+    setup();
+    expect(field("db-volume")).toHaveAccessibleDescription("1–100 GB. Volume can be grown later.");
+  });
+
+  it("states the engine's name limits on the database, user and host fields", () => {
+    setup();
+    expect(field("db-schema")).toHaveAccessibleDescription("64 characters or fewer.");
+    expect(field("db-user")).toHaveAccessibleDescription("16 characters or fewer.");
+    expect(field("db-host")).toHaveAccessibleDescription(
+      "Use % for any host. Otherwise letters, digits and _ . ( ), with % only at the start or end.",
+    );
+  });
+
+  it("states the source range form", () => {
+    setup();
+    expect(screen.getByText("IPv4 only, in CIDR form such as 10.20.0.0/24.")).toBeTruthy();
   });
 });
 
@@ -406,5 +430,164 @@ describe("an empty form", () => {
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit.mock.calls[0][0].name).toBe("тест-ру");
+  });
+});
+
+/* --- restoring a backup ---------------------------------------------------- */
+
+describe("restore from a backup", () => {
+  const RESTORE_PICKERS: Partial<DatabaseCreatePickers> = {
+    datastores: [
+      {
+        name: "MariaDB",
+        versions: [
+          { name: "11.8", id: "v-118" },
+          { name: "11.4", id: "v-114" },
+        ],
+      },
+      { name: "PostgreSQL", versions: [{ name: "17", id: "v-17" }] },
+    ],
+  };
+
+  const ready = (over: Partial<Extract<RestoreSource, { state: "ready" }>> = {}): RestoreSource => ({
+    state: "ready",
+    id: "bk-1",
+    name: "appdb-nightly",
+    datastoreType: "MariaDB",
+    versionId: "v-114",
+    versionName: "11.4",
+    minVolumeGb: 2,
+    ...over,
+  });
+
+  function setupRestore(restore: RestoreSource, over: Partial<DatabaseCreatePickers> = {}) {
+    const onSubmit = vi.fn<(input: DatabaseCreateInput) => void>();
+    const user = userEvent.setup();
+    render(
+      <DatabasesCreateScreen
+        pickers={{ ...pickers, ...RESTORE_PICKERS, ...over }}
+        onSubmit={onSubmit}
+        restore={restore}
+      />,
+    );
+    return { onSubmit, user };
+  }
+
+  it("offers only the backup's own datastore, selected, and says why", () => {
+    setupRestore(ready());
+    const cards = screen.getAllByRole("radio");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveAccessibleName("MariaDB");
+    expect(cards[0]).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("A backup restores only into its own datastore")).toBeTruthy();
+  });
+
+  it("keeps the backup's version when its only card is clicked", async () => {
+    const { user } = setupRestore(ready());
+    await user.click(screen.getByRole("radio", { name: "MariaDB" }));
+    expect((field("db-version") as unknown as HTMLSelectElement).value).toBe("11.4");
+  });
+
+  it("preselects the backup's version, not the newest", () => {
+    setupRestore(ready());
+    expect((field("db-version") as unknown as HTMLSelectElement).value).toBe("11.4");
+  });
+
+  it("falls back to the version name, then the newest, when the backup's version id is not offered", () => {
+    setupRestore(ready({ versionId: "v-gone", versionName: "11.4" }));
+    expect((field("db-version") as unknown as HTMLSelectElement).value).toBe("11.4");
+  });
+
+  it("falls back to the newest version when neither the id nor the name is offered", () => {
+    setupRestore(ready({ versionId: undefined, versionName: "9.9" }));
+    expect((field("db-version") as unknown as HTMLSelectElement).value).toBe("11.8");
+  });
+
+  it("starts the volume at 20 for a backup that needs less", () => {
+    setupRestore(ready({ minVolumeGb: 2 }));
+    expect(field("db-volume")).toHaveValue("20");
+  });
+
+  it("starts the volume at 45 for a 44.3 GB backup, and says it must fit the backup", () => {
+    setupRestore(ready({ minVolumeGb: 45 }));
+    expect(field("db-volume")).toHaveValue("45");
+    expect(screen.getByText("At least 45 GB to fit the backup, up to 100 GB. Volume can be grown later.")).toBeTruthy();
+  });
+
+  it("refuses a volume below the backup's size and makes no submit", async () => {
+    const { onSubmit, user } = setupRestore(ready());
+    await fillValid(user);
+    await user.clear(field("db-volume"));
+    await user.type(field("db-volume"), "1");
+    await user.click(cta());
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(wiredMessage("db-volume")).toBe("Volume size must be between 2 and 100");
+  });
+
+  it("names the backup in the banner and the summary, leaves the name empty, and submits its id", async () => {
+    const { onSubmit, user } = setupRestore(ready());
+    expect(screen.getByText("Restores backup appdb-nightly into this new database.")).toBeTruthy();
+    expect(screen.getByText("Backup")).toBeTruthy();
+    expect(screen.getAllByText("appdb-nightly").length).toBeGreaterThanOrEqual(1);
+    expect(field("db-name")).toHaveValue("");
+
+    await fillValid(user);
+    await user.click(cta());
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      datastoreType: "MariaDB",
+      datastoreVersion: "11.4",
+      volumeSizeGb: 20,
+      restoreBackupId: "bk-1",
+    });
+  });
+
+  it("sends no restoreBackupId on a plain create", async () => {
+    const { onSubmit, user } = setup();
+    await fillValid(user);
+    await user.click(cta());
+    expect(onSubmit.mock.calls[0][0].restoreBackupId).toBeUndefined();
+  });
+
+  describe.each([
+    ["loading", { state: "loading" } as RestoreSource, "The backup is still loading"],
+    ["error", { state: "error", retry: () => {} } as RestoreSource, "Couldn’t load the backup"],
+    ["missing", { state: "missing" } as RestoreSource, "This backup no longer exists"],
+    [
+      "blocked",
+      { state: "blocked", name: "appdb-broken", reason: "the backup failed" } as RestoreSource,
+      "This backup can’t be restored: the backup failed",
+    ],
+    ["not offered", ready({ datastoreType: "Redis" }), "Redis isn’t offered for new databases"],
+  ])("%s", (_label, restore, copy) => {
+    it("says so in the banner, seeds nothing, and never submits", async () => {
+      const { onSubmit, user } = setupRestore(restore);
+      expect(screen.getAllByText(copy).length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryAllByRole("radio")).toHaveLength(0);
+      expect(field("db-volume")).toHaveValue("20");
+      expect((field("db-version") as unknown as HTMLSelectElement).value).toBe("");
+
+      await fillValid(user);
+      await user.click(cta());
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      // The same sentence leads the engine section's error.
+      expect(screen.getAllByText(copy).length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("offers Retry on a failed load and calls the source's retry", async () => {
+    const retry = vi.fn();
+    const { user } = setupRestore({ state: "error", retry });
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call a ready backup 'not offered' while the datastore picker is still loading", () => {
+    setupRestore(ready(), { datastores: [], isLoading: true });
+    expect(screen.queryByText(/isn’t offered for new databases/)).toBeNull();
+    expect(screen.getByText("The backup is still loading")).toBeTruthy();
   });
 });

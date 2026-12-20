@@ -77,17 +77,24 @@ describe("Dropdown — focus return on item selection", () => {
   it("does not move focus when a DISABLED item is clicked", async () => {
     // A disabled item is inert — it must not close the menu or steal focus
     // back to the trigger, or a blocked action would look like it did
-    // something.
+    // something. Escape afterwards still restores focus to the trigger, so the
+    // click left no selection state behind.
     const user = userEvent.setup();
     const onClick = vi.fn();
     render(<Dropdown items={[{ label: "Delete", disabled: true, onClick }]} />);
 
-    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    await user.click(trigger);
     const item = screen.getByRole("menuitem", { name: "Delete" });
     await user.click(item);
 
     expect(onClick).not.toHaveBeenCalled();
     expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(trigger);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("still returns focus to the trigger on Escape", async () => {
@@ -164,17 +171,16 @@ describe("Dropdown — Radix-specific focus/keyboard mechanics", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("ArrowDown/Home/End skip a disabled item", async () => {
-    // Radix's `RovingFocusGroup` filters disabled items out of the roving
-    // sequence on its own — this pins that it actually reaches our items via
-    // the native `disabled` attribute (not just `aria-disabled`), since that
-    // is what the roving group reads.
+  it("ArrowDown/Home/End reach a disabled item, which does not activate", async () => {
+    // A disabled item stays in Radix's roving sequence, so a keyboard user
+    // reaches it and hears it is unavailable; Enter and Space on it do nothing.
     const user = userEvent.setup();
+    const onDisabled = vi.fn();
     render(
       <Dropdown
         items={[
           { label: "First", onClick: () => {} },
-          { label: "Disabled", disabled: true, onClick: () => {} },
+          { label: "Disabled", disabled: true, onClick: onDisabled },
           { label: "Last", onClick: () => {} },
         ]}
       />,
@@ -182,8 +188,16 @@ describe("Dropdown — Radix-specific focus/keyboard mechanics", () => {
 
     await user.click(screen.getByRole("button", { name: "Actions" }));
     const first = await screen.findByRole("menuitem", { name: "First" });
+    const disabled = screen.getByRole("menuitem", { name: "Disabled" });
     const last = screen.getByRole("menuitem", { name: "Last" });
     expect(first).toHaveFocus();
+
+    await user.keyboard("{ArrowDown}");
+    expect(disabled).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(onDisabled).not.toHaveBeenCalled();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
 
     await user.keyboard("{ArrowDown}");
     expect(last).toHaveFocus();
@@ -193,5 +207,35 @@ describe("Dropdown — Radix-specific focus/keyboard mechanics", () => {
 
     await user.keyboard("{End}");
     expect(last).toHaveFocus();
+  });
+
+  it("opens on the first ENABLED item when a disabled one leads the list", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dropdown
+        items={[
+          { label: "Disabled", disabled: true, onClick: () => {} },
+          { label: "Enabled", onClick: () => {} },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Enabled" })).toHaveFocus();
+  });
+
+  it("opens on the first item when every item is disabled", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dropdown
+        items={[
+          { label: "Only", disabled: true, onClick: () => {} },
+          { label: "Other", disabled: true, onClick: () => {} },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Only" })).toHaveFocus();
   });
 });

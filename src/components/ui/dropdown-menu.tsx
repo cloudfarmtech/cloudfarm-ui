@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 // Lightweight popover menu (trigger button + anchored item list). Used for
 // toolbar facets and the row action (kebab) menu. Closes on outside pointer-down
@@ -103,6 +104,10 @@ export const DropdownMenuTrigger = React.forwardRef<
 });
 DropdownMenuTrigger.displayName = "DropdownMenuTrigger";
 
+/** Gap kept between a capped menu and the viewport edge — the same 8px
+ *  `collisionPadding` the Radix-backed `Dropdown` uses. */
+const VIEWPORT_MARGIN = 8;
+
 export function DropdownMenuContent({
   align = "start",
   className,
@@ -113,16 +118,46 @@ export function DropdownMenuContent({
   children: React.ReactNode;
 }) {
   const { open } = useDropdownMenu();
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = React.useState<number | undefined>();
+
+  // This menu is an in-flow absolute box, not a Radix popper, so there is no
+  // `--radix-dropdown-menu-content-available-height` to read: the room below the
+  // menu's top edge is measured instead and applied as `max-height`, the same
+  // cap `Dropdown` carries. The menu then scrolls inside itself — it is the
+  // scroll container, so arrow-key focus scrolls the focused row into view —
+  // rather than running past the window with the page behind it.
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const node = contentRef.current;
+      if (!node) return;
+      const room =
+        window.innerHeight - node.getBoundingClientRect().top - VIEWPORT_MARGIN;
+      setMaxHeight(Math.max(0, Math.floor(room)));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [open]);
+
   if (!open) return null;
   return (
     <div
+      ref={contentRef}
       role="menu"
+      style={maxHeight === undefined ? undefined : { maxHeight }}
       className={cn(
         // w-max sizes the box to its widest item (min 180px) so item content —
         // e.g. a label plus a trailing lock-reason — can never spill past the
         // rounded box; capped to the viewport so a long item wraps instead of
-        // overflowing the page.
-        "absolute top-[calc(100%+var(--space-1))] z-50 w-max min-w-[180px] max-w-[calc(100vw-var(--space-4))] rounded-[var(--radius-md)] border border-[var(--border-default)] bg-popover p-[var(--space-1)] shadow-[var(--shadow-lg)]",
+        // overflowing the page. `overflow-y-auto` carries the height cap: a
+        // menu taller than the room below it scrolls instead of overflowing.
+        "absolute top-[calc(100%+var(--space-1))] z-50 w-max min-w-[180px] max-w-[calc(100vw-var(--space-4))] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-default)] bg-popover p-[var(--space-1)] shadow-[var(--shadow-lg)]",
         align === "end" ? "right-0" : "left-0",
         className,
       )}
@@ -149,6 +184,7 @@ export function DropdownMenuItem({
   danger = false,
   icon,
   hint,
+  reason,
   className,
   children,
 }: {
@@ -159,22 +195,26 @@ export function DropdownMenuItem({
   danger?: boolean;
   icon?: React.ReactNode;
   /** Muted trailing text — the reason this row is disabled, or a state note.
-   *  The same slot as `dropdown.tsx`'s `DropdownItem`, and the placement the
-   *  product uses for a menu item: a disabled item can't reliably fire the
-   *  hover/focus a tooltip needs, and visible trailing text is part of the
-   *  row's accessible name, so it reaches a keyboard without one. */
+   *  The same slot as `dropdown.tsx`'s `DropdownItem`: visible copy that is part
+   *  of the row's accessible name, and so not also its description, for a reason
+   *  short enough to sit beside the label. A longer reason goes in `reason`. */
   hint?: React.ReactNode;
+  /** Why this row is disabled, shown in a tooltip hosted by the row itself and
+   *  announced through `aria-describedby`, while the accessible name stays the
+   *  bare label. The row is the single focus target, so hover and keyboard focus
+   *  both reveal it. Only a disabled row uses it. */
+  reason?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
   const { setOpen, triggerRef } = useDropdownMenu();
+  const reasonId = React.useId();
 
   // `text-current` is what carries the row colour into the glyph, and it is
   // scoped to danger rows so that ordinary rows — enabled or disabled — keep
-  // the muted glyph. It also gets the precedence right for
-  // free: a disabled danger row resolves to `--color-disabled`, so a Delete
-  // that cannot be clicked reads as unavailable first and destructive second,
-  // rather than as a red icon under a grey label.
+  // the muted glyph. A disabled row is dimmed by the row's own opacity in its
+  // resting ink, so a Delete that cannot be clicked reads as unavailable first
+  // and destructive second, rather than as a red icon under a grey label.
   const body = (
     <>
       {icon && (
@@ -194,7 +234,15 @@ export function DropdownMenuItem({
           extra nesting level. Deliberately NOT `whitespace-nowrap`, unlike the
           sibling primitive: a long hint wraps. */}
       {hint ? (
-        <span className="shrink-0 text-[length:var(--fs-xs)] text-[var(--color-disabled)]">
+        <span
+          className={cn(
+            "shrink-0 text-[length:var(--fs-xs)]",
+            // A disabled row's hint is its reason: it takes the row's own ink so
+            // the row's opacity dims it exactly as much as the label, instead of
+            // stacking on a pale ink.
+            disabled ? "text-current" : "text-[var(--color-disabled)]",
+          )}
+        >
           {hint}
         </span>
       ) : null}
@@ -202,18 +250,46 @@ export function DropdownMenuItem({
   );
 
   if (disabled) {
-    return (
+    const row = (
       <span
         role="menuitem"
         aria-disabled="true"
+        // Only the reason describes the row. A hint is already in the name.
+        aria-describedby={reason ? reasonId : undefined}
+        // The row is the one focus target: a disabled row stays in the Tab
+        // order so a keyboard user can reach it and hear why it is unavailable,
+        // and a click on its label focuses the row, not a nested control. Enter
+        // and Space are swallowed and a click does nothing, so it never
+        // activates and the menu stays open.
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") event.preventDefault();
+        }}
         className={cn(
           itemClasses,
-          "cursor-not-allowed text-[var(--color-disabled)] opacity-70 hover:bg-transparent",
+          "cursor-not-allowed opacity-50 hover:bg-transparent",
           className,
         )}
       >
         {body}
+        {/* `hidden` keeps the reason out of the row's accessible name, which
+            stays the bare label, while `aria-describedby` still reads it. */}
+        {reason ? (
+          <span id={reasonId} hidden>
+            {reason}
+          </span>
+        ) : null}
       </span>
+    );
+    // The row hosts the tooltip itself, so hover and keyboard focus on the row
+    // show the reason and there is no second Tab stop inside it.
+    return reason ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{row}</TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+    ) : (
+      row
     );
   }
 

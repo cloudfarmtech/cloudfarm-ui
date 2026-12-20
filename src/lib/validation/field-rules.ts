@@ -65,7 +65,7 @@ export function maxLengthError(value: string, max: number, label: string): strin
  *
  * So this rule accepts Cyrillic and CJK and rejects ONLY U+10000–U+10FFFF. Deliberately NOT a
  * printable-ASCII allow-list, and deliberately NOT the Key Pair charset rule (`Use letters, digits,
- * space, and _ - . @ only`): either would refuse names the backend accepts, which would be a new
+ * spaces, hyphens and underscores`): either would refuse names the backend accepts, which would be a new
  * defect. Everything below U+10000 encodes in at most 3 bytes and stays valid here — including a
  * BMP emoji such as ❤ (U+2764), with or without a variation selector.
  */
@@ -243,6 +243,16 @@ export function cidrError(value: string, ipVersion: IpVersion, label: string): s
     return isValidIpv6(addr) && prefix <= 128 ? undefined : bad;
   }
   return isValidIpv4(addr) && prefix <= 32 ? undefined : bad;
+}
+
+/**
+ * Boolean form of `cidrError` for callers that style or filter one value on its
+ * own. `cidrError` is blank-tolerant (emptiness is `requiredError`'s message),
+ * so blank is screened out here: an empty value is not a range, and dropping
+ * the guard would make a blank entry read as valid.
+ */
+export function isValidCidr(value: string, ipVersion: IpVersion): boolean {
+  return String(value).trim() !== "" && !cidrError(value, ipVersion, "CIDR");
 }
 
 /** IPv4 dotted-quad → unsigned 32-bit. Ported from `router-create-validate.ts`. */
@@ -514,6 +524,15 @@ export function troveHostError(value: string, label: string): string | undefined
     ? undefined
     : `${label} can use only letters, digits, and _ . ( ), with an optional leading or trailing %`;
 }
+
+/**
+ * The characters `TROVE_HOST_RE` admits, as the hint under a host field. Only a
+ * rule `troveHostError` enforces is stated: Trove's API puts no length limit on
+ * a host, and a MySQL guest may narrow it further to IP forms depending on its
+ * configuration, which no read call reveals.
+ */
+export const TROVE_HOST_HINT =
+  "Use % for any host. Otherwise letters, digits and _ . ( ), with % only at the start or end.";
 
 // ─── Octavia ──────────────────────────────────────────────────────────────────
 

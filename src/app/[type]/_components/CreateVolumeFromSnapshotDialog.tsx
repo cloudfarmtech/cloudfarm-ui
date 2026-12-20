@@ -67,7 +67,7 @@ function CreateVolumeFromSnapshotDialogBody({
       onSubmit={() => onCreate?.({ snapshotId: snapshot.id, name: name.trim(), size })}
       verb={VERBS.create}
       resourceType="volumes"
-      size="standard"
+      size="narrow"
       note="Provisions a new, independent volume from this snapshot. The snapshot is unchanged."
       groups={[
         {

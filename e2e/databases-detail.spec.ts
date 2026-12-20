@@ -19,9 +19,24 @@ import {
   REPLICA_1,
   REPLICA_1_ID,
   SOURCE_NETWORK_ID,
+  UPGRADE_VERSION_IDS,
+  type MockBackup,
 } from "./fixtures/mock-database-detail";
 
 test.describe.configure({ mode: "parallel" });
+
+/** Opens a user row's action menu. The menu closes on any ancestor scroll, and
+ *  the page can still be scrolling the row into view as it settles, so the
+ *  click is retried until the menu stays open. */
+async function openUserMenu(page: import("@playwright/test").Page, ref: string) {
+  await expect(page.getByTestId("section-loading")).toHaveCount(0);
+  const trigger = page.getByRole("button", { name: `Actions for ${ref}` });
+  await trigger.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    await trigger.click();
+    await expect(page.getByRole("menu")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
 
 /** Scopes to one `DetailField` row (label + value) — the header Badge, the
  *  Accordion trigger's meta text, and the OverviewGrid value all render the
@@ -103,8 +118,12 @@ test.describe("Databases detail — entry + happy path (mock)", () => {
     const instance = readyInstance({ status: "BUILD", operating_status: "" });
     await installDatabaseDetailMock(page, { instance });
     await page.goto(`/databases/${instance.id}`);
-    await expect(page.getByRole("button", { name: "Back up now" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Restart" })).toBeDisabled();
+    // Accessibly disabled: still focusable, the lock reason as the description.
+    for (const name of ["Back up now", "Restart"]) {
+      const button = page.getByRole("button", { name }).first();
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).toHaveAccessibleDescription(/A database operation is in progress/);
+    }
   });
 
   // Zero axe violations at any impact level, color-contrast excepted
@@ -124,6 +143,62 @@ test.describe("Databases detail — entry + happy path (mock)", () => {
 /* ========================================================================== *
  * OVERVIEW — the flavor, and what Locality means                             *
  * ========================================================================== */
+
+test.describe("Databases detail — backup Delete (mock)", () => {
+  test("a parent's confirm names its incremental, a running backup's Delete says why, and the confirm needs the name", async ({ page }) => {
+    const instance = readyInstance();
+    const backups: MockBackup[] = [
+      { id: "bk-full", name: "weekly-full", status: "COMPLETED", size: 3.1, created: "2026-08-04T00:00:00Z", instance_id: instance.id },
+      { id: "bk-inc", name: "weekly-inc-1", status: "COMPLETED", size: 0.4, created: "2026-08-05T00:00:00Z", instance_id: instance.id, parent_id: "bk-full" },
+      // Trove refuses the delete of a running backup younger than three days.
+      { id: "bk-run", name: "adhoc-now", status: "BUILDING", created: new Date().toISOString(), instance_id: instance.id },
+    ];
+    await installDatabaseDetailMock(page, { instance, backups });
+    await page.goto(`/databases/${instance.id}`);
+
+    const running = page.getByRole("button", { name: "Delete adhoc-now" });
+    await expect(running).toHaveAttribute("aria-disabled", "true");
+    await expect(running).toHaveAccessibleDescription("still running");
+
+    const parent = page.getByRole("button", { name: "Delete weekly-full" });
+    await expect(parent).not.toHaveAttribute("aria-disabled", "true");
+    await parent.click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Also deletes 1 incremental backup built on it.", { exact: false })).toBeVisible();
+    const confirm = dialog.getByRole("button", { name: /^Delete/ });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByLabel("Type weekly-full to confirm").fill("weekly-full");
+    await expect(confirm).toBeEnabled();
+
+    const sent = page.waitForRequest((r) => r.method() === "DELETE" && /\/backups\/bk-full$/.test(new URL(r.url()).pathname));
+    await confirm.click();
+    await sent;
+    await expect(dialog).toHaveCount(0);
+  });
+});
+
+test.describe("Databases detail — backups check Retry (mock)", () => {
+  test("a failed incremental check shows a notice with Retry; Retry clears it and unblocks Delete", async ({ page }) => {
+    const instance = readyInstance();
+    const backups: MockBackup[] = [
+      { id: "bk-plain", name: "nightly", status: "COMPLETED", size: 1.2, created: "2026-08-04T00:00:00Z", instance_id: instance.id },
+    ];
+    await installDatabaseDetailMock(page, { instance, backups, projectBackupsFailures: 2 });
+    await page.goto(`/databases/${instance.id}`);
+
+    const notice = page.getByText("Couldn’t check incremental backups, so Delete stays unavailable.");
+    await expect(notice).toBeVisible();
+    const del = page.getByRole("button", { name: "Delete nightly" });
+    await expect(del).toHaveAttribute("aria-disabled", "true");
+    await expect(del).toHaveAccessibleDescription("couldn’t check incremental backups");
+
+    await page.getByRole("button", { name: "Retry" }).click();
+
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Delete nightly" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
 
 test.describe("Databases detail — Overview flavor (mock)", () => {
   // A Trove flavor IS a Nova flavor — `trove/flavor/models.py` fetches it
@@ -328,6 +403,162 @@ test.describe("Databases detail — Create replica (mock)", () => {
     await page.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("menuitem", { name: /Promote to primary/ })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: /Create replica/ })).toHaveCount(0);
+  });
+});
+
+test.describe("Databases detail — user access (mock)", () => {
+  test("Manage access on reporting_ro@10.20.% grants app_prod and revokes app_reporting", async ({ page }) => {
+    const { instance, userWrites } = await installDatabaseDetailMock(page);
+    await page.goto(`/databases/${instance.id}`);
+    await expect(page.getByRole("heading", { name: instance.name })).toBeVisible();
+
+    await openUserMenu(page, "reporting_ro@10.20.%");
+    await page.getByRole("menuitem", { name: "Manage access" }).click();
+    const dialog = page.getByRole("dialog");
+    // Granted is seeded from the user's own access read: app_reporting only.
+    await expect(dialog.getByRole("button", { name: "app_reporting" })).toBeVisible();
+    const save = dialog.getByRole("button", { name: "Save" });
+    await expect(save).toBeDisabled();
+
+    await dialog.getByRole("button", { name: "app_prod" }).click();
+    await dialog.getByRole("button", { name: "app_reporting" }).click();
+    await save.click();
+
+    await expect.poll(() => userWrites.length).toBe(2);
+    expect(userWrites[0]).toMatchObject({
+      method: "PUT",
+      path: expect.stringMatching(/\/users\/reporting_ro%4010\.20\.%25\/databases$/),
+      body: { databases: [{ name: "app_prod" }] },
+    });
+    expect(userWrites[1]).toMatchObject({
+      method: "DELETE",
+      path: expect.stringMatching(/\/users\/reporting_ro%4010\.20\.%25\/databases\/app_reporting$/),
+    });
+    // Closed from the write's own success.
+    await expect(dialog).toBeHidden();
+  });
+
+  test("Edit user sends only the changed name", async ({ page }) => {
+    const { instance, userWrites } = await installDatabaseDetailMock(page);
+    await page.goto(`/databases/${instance.id}`);
+    await expect(page.getByRole("heading", { name: instance.name })).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit reporting_ro@10.20.%" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await dialog.getByLabel(/^Name/).fill("reporting_rw");
+    await dialog.getByRole("button", { name: "Save" }).click();
+
+    await expect.poll(() => userWrites.length).toBe(1);
+    expect(userWrites[0]).toMatchObject({
+      method: "PUT",
+      path: expect.stringMatching(/\/users\/reporting_ro%4010\.20\.%25$/),
+      body: { user: { name: "reporting_rw" } },
+    });
+    await expect(dialog).toBeHidden();
+  });
+});
+
+test.describe("Databases detail — datastore upgrade (mock)", () => {
+  test("Upgrade a standalone MariaDB 11.4 to 11.8", async ({ page }) => {
+    const { instance, upgradeWrites } = await installDatabaseDetailMock(page, {
+      instance: readyInstance({ replicas: undefined, configuration: undefined }),
+    });
+    await page.goto(`/databases/${instance.id}`);
+    await expect(page.getByRole("heading", { name: instance.name })).toBeVisible();
+
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: /^Upgrade/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("combobox", { name: /Version/ }).click();
+    // 10.6 is older and 11.4 is the current version; 11.9 is inactive.
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await page.getByRole("option", { name: /^11\.8/ }).click();
+    await dialog.getByRole("button", { name: "Upgrade" }).click();
+
+    const confirm = page.getByRole("dialog");
+    await expect(confirm.getByText(/cannot return to 11\.4/)).toBeVisible();
+    const submit = confirm.getByRole("button", { name: /^Upgrade/ });
+    await expect(submit).toBeDisabled();
+    await confirm.getByLabel(`Type ${instance.name} to confirm`).fill(instance.name);
+    await submit.click();
+
+    await expect.poll(() => upgradeWrites.length).toBe(1);
+    expect(upgradeWrites[0]).toEqual({ datastore_version: UPGRADE_VERSION_IDS.v118 });
+    await expect(confirm).toBeHidden();
+  });
+
+  test("Upgrade is disabled on a primary whose replicas run the same version", async ({ page }) => {
+    const { instance, upgradeWrites } = await installDatabaseDetailMock(page);
+    await page.goto(`/databases/${instance.id}`);
+    await expect(page.getByRole("heading", { name: instance.name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Replicas" })).toBeVisible();
+
+    await page.getByRole("button", { name: "More" }).click();
+    const item = page.getByRole("menuitem", { name: /^Upgrade/ });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await expect(item).toContainText("upgrade replicas first");
+    // Not natively disabled, so a click is accepted and must do nothing.
+    await item.click({ force: true });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(upgradeWrites).toEqual([]);
+  });
+});
+
+test.describe("Databases detail — row actions (mock)", () => {
+  test("Delete user sits last in the row menu and opens the typed-name confirm", async ({ page }) => {
+    const { instance } = await installDatabaseDetailMock(page);
+    await page.goto(`/databases/${instance.id}`);
+    await expect(page.getByRole("heading", { name: instance.name })).toBeVisible();
+
+    await openUserMenu(page, "reporting_ro@10.20.%");
+    const items = page.getByRole("menuitem");
+    await expect(items).toHaveCount(2);
+    await expect(items.last()).toHaveText("Delete");
+    await items.last().click();
+    await expect(page.getByRole("dialog").getByText(/This action cannot be undone\./)).toBeVisible();
+  });
+
+  test("an action cell's buttons sit inside its track, in the Users and Backups tables", async ({ page }) => {
+    const { instance } = await installDatabaseDetailMock(page);
+    await page.goto(`/databases/${instance.id}`);
+    await expect(page.getByRole("heading", { name: instance.name })).toBeVisible();
+    await page.locator('[class*="scrollInner"]').first().waitFor();
+    await expect(page.getByTestId("section-loading")).toHaveCount(0);
+
+    // One row's action cell per table, found from a button the row always has.
+    const anchors = [
+      page.getByRole("button", { name: "Edit reporting_ro@10.20.%" }),
+      page.getByRole("button", { name: /^Restore / }).first(),
+    ];
+    for (const anchor of anchors) {
+      await expect(anchor).toBeVisible();
+      const fit = await anchor.evaluate((el) => {
+        const cell = el.parentElement as HTMLElement;
+        const box = cell.getBoundingClientRect();
+        const neighbour = (cell.previousElementSibling as HTMLElement).getBoundingClientRect();
+        const buttons = [...cell.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+        const scroller = cell.closest('[class*="scroll"]') as HTMLElement;
+        return {
+          count: buttons.length,
+          // The buttons sit inside their own cell, and the cell starts at or
+          // after the end of the column before it: an overflowing cell would
+          // lie over that column's text.
+          buttonsLeftOfCell: box.left - Math.min(...buttons.map((b) => b.left)),
+          buttonsRightOfCell: Math.max(...buttons.map((b) => b.right)) - box.right,
+          overlapWithNeighbour: neighbour.right - box.left,
+          cellScroll: cell.scrollWidth - cell.clientWidth,
+          tableScroll: scroller.scrollWidth - scroller.clientWidth,
+        };
+      });
+      expect(fit.buttonsLeftOfCell).toBeLessThanOrEqual(0);
+      expect(fit.buttonsRightOfCell).toBeLessThanOrEqual(0);
+      expect(fit.overlapWithNeighbour).toBeLessThanOrEqual(0);
+      expect(fit.cellScroll).toBeLessThanOrEqual(0);
+      expect(fit.tableScroll).toBeLessThanOrEqual(0);
+      // Two controls in the cell: the 84px track the table contract sets.
+      expect(fit.count).toBe(2);
+    }
   });
 });
 

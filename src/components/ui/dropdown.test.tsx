@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Button } from "./button";
 import { Dropdown } from "./dropdown";
 
 // Positioning is Radix's job (Popper's `flip`/`shift`/`collisionPadding` under
@@ -116,6 +117,13 @@ describe("Dropdown — a disabled item's reason", () => {
     expect(item).toHaveAccessibleName(/^Delete\s*Not yours$/);
   });
 
+  it("paints the reason in the row's own ink, so the row opacity dims it like the label", async () => {
+    const user = userEvent.setup();
+    render(<Dropdown items={items} />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(screen.getByText(LOCKED).getAttribute("style")).toContain("color: inherit");
+  });
+
   it("does not also duplicate itself into a native title", async () => {
     // A `title` would be a second copy of text already on screen and already
     // announced — mouse-only, and redundant rather than load-bearing. The hint
@@ -126,5 +134,192 @@ describe("Dropdown — a disabled item's reason", () => {
     await user.click(screen.getByRole("button", { name: "Actions" }));
 
     expect(screen.getByRole("menuitem", { name: /Delete/ })).not.toHaveAttribute("title");
+  });
+});
+
+describe("Dropdown — a disabled item is accessibly disabled", () => {
+  async function openWith(item: Parameters<typeof Dropdown>[0]["items"][number]) {
+    const user = userEvent.setup();
+    render(<Dropdown items={[item, { label: "Refresh", onClick: () => {} }]} />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    return user;
+  }
+
+  it("is aria-disabled, not natively disabled, and takes focus", async () => {
+    await openWith({ label: "Delete", disabled: true, onClick: () => {} });
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).not.toHaveAttribute("disabled");
+    item.focus();
+    expect(item).toHaveFocus();
+  });
+
+  it("never activates: Enter, Space and click do nothing and the menu stays open", async () => {
+    const onClick = vi.fn();
+    const user = await openWith({ label: "Delete", disabled: true, onClick });
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+
+    item.focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    await user.click(item);
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(item).toHaveFocus();
+  });
+
+  it("keeps a hint in the name and out of the description", async () => {
+    await openWith({ label: "Delete", disabled: true, hint: "locked", onClick: () => {} });
+    const item = screen.getByRole("menuitem", { name: /Delete/ });
+
+    expect(item).toHaveAccessibleName(/^Delete\s*locked$/);
+    expect(item).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("announces a reason as its description while the name stays the label", async () => {
+    await openWith({
+      label: "Delete",
+      disabled: true,
+      reason: "Wait for the backup to finish",
+      onClick: () => {},
+    });
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+
+    expect(item).toHaveAccessibleName("Delete");
+    expect(item).toHaveAccessibleDescription("Wait for the backup to finish");
+  });
+
+  it("shows the reason in a tooltip when the item takes focus, still described by it", async () => {
+    await openWith({
+      label: "Delete",
+      disabled: true,
+      reason: "Wait for the backup to finish",
+      onClick: () => {},
+    });
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+
+    item.focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Wait for the backup to finish");
+    // The tooltip trigger's own describedby does not displace the reason.
+    expect(item).toHaveAccessibleDescription("Wait for the backup to finish");
+  });
+
+  it("lifts the reason tooltip above the menu it sits in", async () => {
+    // Both are portalled; Radix gives each popper wrapper its content's z-index,
+    // so a tooltip at the shared default would render behind this menu.
+    await openWith({ label: "Delete", disabled: true, reason: "Busy", onClick: () => {} });
+    screen.getByRole("menuitem", { name: "Delete" }).focus();
+    await screen.findByRole("tooltip");
+
+    const tooltip = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]');
+    const menuZ = Number(screen.getByRole("menu").style.zIndex);
+    expect(Number(tooltip?.style.zIndex)).toBeGreaterThan(menuZ);
+  });
+
+  it("adds no tooltip and no description to an enabled item", async () => {
+    await openWith({ label: "Delete", onClick: () => {} });
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+
+    expect(item).not.toHaveAttribute("aria-disabled");
+    expect(item).not.toHaveAttribute("aria-describedby");
+  });
+});
+
+describe("Dropdown — disabled", () => {
+  const items = [{ label: "Item 1", onClick: () => {} }];
+
+  it("opens the menu on pointerDown + click when enabled", () => {
+    render(<Dropdown items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("keeps the default trigger focusable and aria-disabled, and closed on pointer, Enter, Space and ArrowDown", async () => {
+    const user = userEvent.setup();
+    render(<Dropdown disabled items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+
+    expect(trigger).toHaveAttribute("aria-disabled", "true");
+    expect(trigger).not.toHaveAttribute("disabled");
+    await user.tab();
+    expect(trigger).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    await user.keyboard("{ArrowDown}");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    await user.click(trigger);
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("renders the disabled default trigger with the disabled ink, no hover fill and a not-allowed cursor", () => {
+    render(<Dropdown disabled items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    expect(trigger.style.opacity).toBe("0.5");
+    expect(trigger.style.color).toBe("var(--text-muted)");
+    expect(trigger.style.cursor).toBe("not-allowed");
+    fireEvent.mouseEnter(trigger);
+    expect(trigger.style.background).toBe("transparent");
+  });
+
+  it("keeps a caller's own trigger focusable and closed too", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dropdown disabled items={items} trigger={<button type="button">Custom</button>} />,
+    );
+    const trigger = screen.getByRole("button", { name: "Custom" });
+
+    expect(trigger).toHaveAttribute("aria-disabled", "true");
+    expect(trigger).not.toHaveAttribute("disabled");
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    await user.click(trigger);
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("a Button as a disabled custom trigger carries aria-disabled and the disabled treatment", async () => {
+    const user = userEvent.setup();
+    render(<Dropdown disabled items={items} trigger={<Button variant="outline">Actions</Button>} />);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+
+    expect(trigger).toHaveAttribute("aria-disabled", "true");
+    expect(trigger).not.toHaveAttribute("disabled");
+    expect(trigger.className).toContain("aria-disabled:opacity-50");
+    expect(trigger.className).toContain("aria-disabled:cursor-not-allowed");
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.click(trigger);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("describes a disabled trigger by its reason and shows it in a tooltip on focus", async () => {
+    const user = userEvent.setup();
+    render(<Dropdown disabled disabledReason="Read-only in this project" items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+
+    expect(trigger).toHaveAccessibleDescription("Read-only in this project");
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Read-only in this project");
+    expect(trigger).toHaveAccessibleDescription("Read-only in this project");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("ignores a reason while the trigger is enabled", () => {
+    render(<Dropdown disabledReason="Read-only in this project" items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+
+    expect(trigger).not.toHaveAttribute("aria-disabled");
+    expect(trigger).not.toHaveAttribute("aria-describedby");
   });
 });

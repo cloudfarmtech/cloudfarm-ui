@@ -25,11 +25,11 @@ exports[`ConfirmDialog — invariant characterization > renders a bulk confirm u
     style="pointer-events: auto; opacity: 0;"
   />
   <div
-    aria-labelledby="radix-_r_8_"
+    aria-labelledby="radix-_r_a_"
     class="fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-var(--dialog-gutter)*2)] gap-[var(--space-4)] overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-popover p-[var(--space-6)] shadow-[var(--shadow-modal)] outline-none max-w-[27.5rem] _panel_cfdbe7 _compact_cfdbe7"
     data-slot="dialog-content"
     data-state="open"
-    id="radix-_r_7_"
+    id="radix-_r_9_"
     role="dialog"
     style="opacity: 0; transform: translateX(-50%) translateY(-50%) scale(0.94); pointer-events: auto;"
     tabindex="-1"
@@ -50,7 +50,7 @@ exports[`ConfirmDialog — invariant characterization > renders a bulk confirm u
               aria-label="Delete Volumes"
               class="pr-[var(--space-8)] [overflow-wrap:anywhere] font-[family-name:var(--font-heading)] text-[length:var(--fs-h3)] font-bold text-[var(--text-heading)] _title_cfdbe7 _titleClipped_cfdbe7"
               data-slot="dialog-title"
-              id="radix-_r_8_"
+              id="radix-_r_a_"
               title="Delete Volumes"
             >
               <span
@@ -157,7 +157,7 @@ exports[`ConfirmDialog — invariant characterization > renders a bulk confirm u
           class="_actions_cfdbe7"
         >
           <button
-            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
             data-dialog-dismiss=""
             tabindex="0"
             type="button"
@@ -165,7 +165,7 @@ exports[`ConfirmDialog — invariant characterization > renders a bulk confirm u
             Cancel
           </button>
           <button
-            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] aria-disabled:hover:bg-[var(--color-danger)] aria-disabled:active:bg-[var(--color-danger)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
             tabindex="0"
             type="button"
           >
@@ -225,11 +225,11 @@ exports[`ConfirmDialog — invariant characterization > renders the gate unchang
     style="pointer-events: auto; opacity: 0;"
   />
   <div
-    aria-labelledby="radix-_r_e_"
+    aria-labelledby="radix-_r_i_"
     class="fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-var(--dialog-gutter)*2)] gap-[var(--space-4)] overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-popover p-[var(--space-6)] shadow-[var(--shadow-modal)] outline-none max-w-[27.5rem] _panel_cfdbe7 _compact_cfdbe7"
     data-slot="dialog-content"
     data-state="open"
-    id="radix-_r_d_"
+    id="radix-_r_h_"
     role="dialog"
     style="opacity: 0; transform: translateX(-50%) translateY(-50%) scale(0.94); pointer-events: auto;"
     tabindex="-1"
@@ -250,7 +250,7 @@ exports[`ConfirmDialog — invariant characterization > renders the gate unchang
               aria-label="Delete Volume"
               class="pr-[var(--space-8)] [overflow-wrap:anywhere] font-[family-name:var(--font-heading)] text-[length:var(--fs-h3)] font-bold text-[var(--text-heading)] _title_cfdbe7 _titleClipped_cfdbe7"
               data-slot="dialog-title"
-              id="radix-_r_e_"
+              id="radix-_r_i_"
               title="Delete Volume"
             >
               <span
@@ -376,7 +376,7 @@ exports[`ConfirmDialog — invariant characterization > renders the gate unchang
           class="_actions_cfdbe7"
         >
           <button
-            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
             data-dialog-dismiss=""
             tabindex="0"
             type="button"
@@ -384,7 +384,7 @@ exports[`ConfirmDialog — invariant characterization > renders the gate unchang
             Cancel
           </button>
           <button
-            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] aria-disabled:hover:bg-[var(--color-danger)] aria-disabled:active:bg-[var(--color-danger)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
             disabled=""
             type="button"
           >
@@ -571,7 +571,7 @@ exports[`ConfirmDialog — invariant characterization > renders the single-targe
           class="_actions_cfdbe7"
         >
           <button
-            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 border border-input bg-transparent text-foreground hover:bg-muted active:bg-muted aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
             data-dialog-dismiss=""
             tabindex="0"
             type="button"
@@ -579,7 +579,7 @@ exports[`ConfirmDialog — invariant characterization > renders the single-targe
             Cancel
           </button>
           <button
-            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
+            class="inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-md)] font-[family-name:var(--font-heading)] font-[number:var(--fw-regular)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 border border-transparent bg-[var(--color-danger)] text-[var(--color-on-primary)] hover:bg-[var(--color-danger-strong)] active:bg-[var(--color-danger-strong)] aria-disabled:hover:bg-[var(--color-danger)] aria-disabled:active:bg-[var(--color-danger)] min-h-[28px] gap-[5px] px-2.5 py-[5px] text-[13px] leading-none"
             tabindex="0"
             type="button"
           >

@@ -526,7 +526,7 @@ test.describe("Ports detail — instance-attached port: Detach, not Delete (mock
     await openMore(page);
     const editItem = page.getByRole("menuitem", { name: "Edit" });
     await expect(editItem).toHaveAttribute("aria-disabled", "true");
-    await editItem.locator("[data-slot='tooltip-trigger']").hover();
+    await editItem.hover();
     await expect(page.getByRole("tooltip")).toHaveText("managed by its instance");
     // An instance-attached port has NO Delete control (Detach replaces it).
     await expect(page.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
@@ -577,7 +577,7 @@ test.describe("Ports detail — router-owned port: Delete gated in More + Go to 
     await openMore(page);
     const del = page.getByRole("menuitem", { name: "Delete" });
     await expect(del).toHaveAttribute("aria-disabled", "true");
-    await del.locator("[data-slot='tooltip-trigger']").hover();
+    await del.hover();
     await expect(page.getByRole("tooltip")).toHaveText("managed by its router");
     // No padlock glyph — a plain-disabled item with the trash glyph only.
     await expect(del.locator("svg")).toHaveCount(1);
@@ -593,7 +593,7 @@ test.describe("Ports detail — DHCP system port: fully read-only (mock)", () =>
     await openMore(page);
     const editItem = page.getByRole("menuitem", { name: "Edit" });
     await expect(editItem).toHaveAttribute("aria-disabled", "true");
-    await editItem.locator("[data-slot='tooltip-trigger']").hover();
+    await editItem.hover();
     await expect(page.getByRole("tooltip")).toHaveText("system-managed port");
     await expect(page.getByRole("menuitem", { name: "Delete" })).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");

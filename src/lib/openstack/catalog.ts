@@ -1,7 +1,7 @@
 /**
  * catalog.ts — OpenStack service-catalog resolver.
  *
- * Reads the service catalog persisted by auth.ts (from GET /api/v1/profile)
+ * Reads the service catalog persisted by auth.ts (from GET /api/auth/profile)
  * and resolves versioned base URLs for individual OpenStack services.
  *
  * Usage:
@@ -113,7 +113,7 @@ export function serviceBase(svc: ServiceName): string {
   if (!cat?.[svc]) {
     throw new Error(
       `No ${svc} endpoint in catalog — ensure the user is authenticated and ` +
-        `the service catalog has been loaded via GET /api/v1/profile.`,
+        `the service catalog has been loaded via GET /api/auth/profile.`,
     );
   }
   return `${cat[svc]}/${VERSION[svc]}`;

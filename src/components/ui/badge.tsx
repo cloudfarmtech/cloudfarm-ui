@@ -36,7 +36,7 @@ export interface BadgeProps
   /**
    * Leading glyph. Use it whenever the badge's meaning must not rest on colour
    * alone. Pass a ready node rendered at the call site, since this repo's
-   * glyphs come only from `src/components/icons.tsx`.
+   * glyphs come only from `src/components/icons`.
    */
   icon?: React.ReactNode;
   /** Override the glyph colour. Defaults to the badge's own foreground. */

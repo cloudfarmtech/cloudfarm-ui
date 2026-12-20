@@ -22,7 +22,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -560,5 +560,34 @@ describe("ImportCertificateDialog — a pasted revocation list", () => {
       ),
     );
     expect(mockCreateSecret).not.toHaveBeenCalled();
+  });
+});
+
+describe("ImportCertificateDialog — the Name length limit is enforced", () => {
+  it("refuses 256 characters, holds submit with the reason, and accepts 255", async () => {
+    renderDialog({ role: "ca" });
+    fireEvent.change(field("cf-cert-import-ca"), { target: { value: CA_PEM } });
+    await waitFor(() => expect(document.body.textContent).toContain("lb-tls.fixture.ca"), {
+      timeout: 4000,
+    });
+
+    fireEvent.change(field("cf-cert-import-name"), { target: { value: "a".repeat(256) } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Name must be 255 characters or fewer");
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.click(submitButton());
+    expect(mockCreateSecret).not.toHaveBeenCalled();
+
+    fireEvent.change(field("cf-cert-import-name"), { target: { value: "a".repeat(255) } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(submitButton().disabled).toBe(false);
+  });
+});
+
+describe("ImportCertificateDialog — the Name hint states Barbican's length limit", () => {
+  it("names the 255-character limit and the fallback to the common name", () => {
+    renderDialog();
+    expect(document.getElementById("cf-cert-import-name")).toHaveAccessibleDescription(
+      "Optional, 255 characters or fewer. Stored under the common name if you leave this empty.",
+    );
   });
 });

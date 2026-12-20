@@ -149,7 +149,7 @@ describe("SnapshotsSection — Backing column", () => {
 
   it("reads 'Image' for a non-BFV snapshot and 'Volume snapshot' for a BFV one", () => {
     const { unmount } = render(
-      <SnapshotsSection view={snapView([])} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />,
+      <SnapshotsSection view={snapView([])} onConfirm={vi.fn()} onDialog={vi.fn()} />,
     );
     expect(screen.getByText("Image")).toBeInTheDocument();
     unmount();
@@ -159,7 +159,6 @@ describe("SnapshotsSection — Backing column", () => {
         view={snapView([{ id: "s1", size: 10 }])}
         onConfirm={vi.fn()}
         onDialog={vi.fn()}
-        actionsMode="live"
       />,
     );
     expect(screen.getByText("Volume snapshot")).toBeInTheDocument();
@@ -171,7 +170,6 @@ describe("SnapshotsSection — Backing column", () => {
         view={snapView([{ id: "s1", missing: true }])}
         onConfirm={vi.fn()}
         onDialog={vi.fn()}
-        actionsMode="live"
       />,
     );
     expect(
@@ -181,7 +179,7 @@ describe("SnapshotsSection — Backing column", () => {
 
   it("orders the columns Snapshot · Backing · Size · Created · Status", () => {
     render(
-      <SnapshotsSection view={snapView([])} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />,
+      <SnapshotsSection view={snapView([])} onConfirm={vi.fn()} onDialog={vi.fn()} />,
     );
     const headers = screen.getAllByText(/^(Snapshot|Backing|Size|Created|Status)$/);
     expect(headers.map((h) => h.textContent)).toEqual([
@@ -232,7 +230,7 @@ describe("SnapshotsSection — the name opens the View dialog", () => {
   it("opens the shared dialog on the snapshot it names", async () => {
     const user = userEvent.setup();
     render(
-      <SnapshotsSection view={viewWithDetail()} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />,
+      <SnapshotsSection view={viewWithDetail()} onConfirm={vi.fn()} onDialog={vi.fn()} />,
     );
 
     await user.click(screen.getByRole("button", { name: "snap-a" }));
@@ -252,7 +250,7 @@ describe("SnapshotsSection — the name opens the View dialog", () => {
         { name: "snap-a", backing: [], created: "15 Jan 2025", size: "10 GiB", status: "available" },
       ],
     } as unknown as ServerDetailView;
-    render(<SnapshotsSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />);
+    render(<SnapshotsSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} />);
 
     expect(screen.queryByRole("button", { name: "snap-a" })).toBeNull();
     expect(screen.getByText("snap-a")).toBeInTheDocument();
@@ -269,7 +267,7 @@ describe("SnapshotsSection — protected-row disabled title", () => {
         { name: "snap-a", protected: true, backing: [], created: "15 Jan 2025", size: "10 GiB", status: "available" },
       ],
     } as unknown as ServerDetailView;
-    render(<SnapshotsSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />);
+    render(<SnapshotsSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} />);
 
     // The reason rides an accessible tooltip, not a native title — the
     // ReasonTooltip wrapper span is the tab stop that surfaces it.
@@ -295,7 +293,7 @@ describe("SnapshotsSection — protected-row disabled title", () => {
 describe("NetworksSection — empty-state Add affordance", () => {
   it("shows an 'Attach interface' button when there are no interfaces yet", () => {
     const view = emptyRunningView() as ServerDetailView;
-    render(<NetworksSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />);
+    render(<NetworksSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} />);
 
     expect(screen.getByText("No network interfaces attached.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Attach interface" })).toBeInTheDocument();
@@ -306,7 +304,7 @@ describe("NetworksSection — empty-state Add affordance", () => {
     const user = userEvent.setup();
     const onDialog = vi.fn();
     const view = emptyRunningView() as ServerDetailView;
-    render(<NetworksSection view={view} onConfirm={vi.fn()} onDialog={onDialog} actionsMode="live" />);
+    render(<NetworksSection view={view} onConfirm={vi.fn()} onDialog={onDialog} />);
 
     await user.click(screen.getByRole("button", { name: "Attach interface" }));
     expect(onDialog).toHaveBeenCalledTimes(1);
@@ -317,7 +315,7 @@ describe("NetworksSection — empty-state Add affordance", () => {
 describe("VolumesSection — empty-state Add affordance", () => {
   it("shows an 'Attach volume' button when there are no volumes yet", () => {
     const view = emptyRunningView() as ServerDetailView;
-    render(<VolumesSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} onResize={vi.fn()} actionsMode="live" />);
+    render(<VolumesSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} onResize={vi.fn()} />);
 
     expect(screen.getByText("No volumes attached.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Attach volume" })).toBeInTheDocument();
@@ -327,7 +325,7 @@ describe("VolumesSection — empty-state Add affordance", () => {
 describe("SnapshotsSection — empty-state Add affordance", () => {
   it("shows a 'Create snapshot' button when there are no snapshots yet", () => {
     const view = emptyRunningView() as ServerDetailView;
-    render(<SnapshotsSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} actionsMode="live" />);
+    render(<SnapshotsSection view={view} onConfirm={vi.fn()} onDialog={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "Create snapshot" })).toBeInTheDocument();
   });
@@ -392,7 +390,6 @@ function detailTree(overrides: Partial<UseServerParamActionsResult> = {}) {
       <ServerDetailScreen
         view={view}
         pageState="ready"
-        actionsMode="live"
         onAction={vi.fn()}
         paramActions={noopParamActions(overrides)}
         metadataActions={noopMetadataActions()}

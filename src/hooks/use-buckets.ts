@@ -53,11 +53,6 @@ export interface BucketRow {
    * flag covers both columns because one request fills both.
    */
   statsPending: boolean;
-  /**
-   * The bucket's CREATION time, despite the wire field being called
-   * `last_modified` (see `swift.ts`). `""` when RGW did not supply it.
-   */
-  created: string;
   /** Owned by a platform service → browse and download only, no mutations. */
   system: boolean;
 }
@@ -71,7 +66,6 @@ export function toBucketRow(container: swift.SwiftContainer): BucketRow {
     // collapsed into a falsy check.
     objectCount: container.count ?? null,
     bytes: container.bytes ?? null,
-    created: container.last_modified ?? "",
     system: isSystemBucket(container.name),
     // The Swift account listing carries both counters in the SAME response, so
     // nothing is pending on this lane. The flag exists for the S3 lane, where

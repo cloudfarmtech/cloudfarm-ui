@@ -19,6 +19,8 @@
  *  - `GET /configurations` — filtered to the selected version by
  *    `datastore_version_id`.
  *  - Nova availability zones — AZ is an explicit required choice.
+ *  - The backup list, only when the page was opened with `?backup=<id>`
+ *    (`useRestoreSource`); it shares the backup page's query.
  *
  * Submit is a detached tracked operation, like every other create in the app:
  * fire, navigate, let the global toast carry the outcome. Trove's create is
@@ -52,6 +54,11 @@ import {
   buildDatabaseReplicaBody,
   type DatabaseReplicaCreateInput,
 } from "@/app/[type]/new/_lib/databases-replica-body";
+import type { RestoreSource } from "@/app/[type]/new/_lib/databases-restore";
+import {
+  backupRestoreBlock,
+  restoreMinVolumeGb,
+} from "@/app/[type]/_components/_lib/database-backup-rules";
 import {
   databaseNetworkOptions,
   networkPrecondition,
@@ -270,6 +277,56 @@ export function useDatabaseReplicaNetworks(enabled: boolean): DatabaseReplicaNet
         : "loading",
     retry: () => void query.refetch(),
   };
+}
+
+/* ------------------------------ restore source ----------------------------- */
+
+/**
+ * The backup `/databases/new?backup=<id>` was opened to restore, resolved
+ * from the project's backup list.
+ *
+ * It reads the very query `/database-backups` reads — the same key and the
+ * same `queryFn` — so arriving from that page costs no request, and no single
+ * `GET /backups/{id}` is added. It does not poll: the form needs a verdict on
+ * one backup, not a live list.
+ *
+ * `undefined` when there is no `backup` param (a plain create). Otherwise the
+ * answer is derived data first, then error, then loading, so a project scope
+ * that has not resolved yet (the query is disabled) reads as `loading`, never
+ * as a missing backup.
+ */
+export function useRestoreSource(backupId: string | null | undefined): RestoreSource | undefined {
+  const { projectId, region } = useScope();
+  const query = useQuery({
+    queryKey: qk.databaseBackups.list(projectId, region),
+    enabled: !!backupId && projectId != null,
+    queryFn: async () => (await trove.listBackups()).backups,
+  });
+  const { data, isError, refetch } = query;
+
+  return useMemo<RestoreSource | undefined>(() => {
+    if (!backupId) return undefined;
+    if (data) {
+      const backup = data.find((b) => b.id === backupId);
+      if (!backup) return { state: "missing" };
+      const ds = backup.datastore;
+      // `backupRestoreBlock` already refuses a backup with no datastore type;
+      // the `ds` check narrows the type and fails closed all the same.
+      const reason = backupRestoreBlock(backup) ?? (ds ? null : "its datastore is unknown");
+      if (reason || !ds) return { state: "blocked", name: backup.name, reason: reason ?? "its datastore is unknown" };
+      return {
+        state: "ready",
+        id: backup.id,
+        name: backup.name,
+        datastoreType: ds.type,
+        versionId: ds.version_id,
+        versionName: ds.version,
+        minVolumeGb: restoreMinVolumeGb(backup.size),
+      };
+    }
+    if (isError) return { state: "error", retry: () => void refetch() };
+    return { state: "loading" };
+  }, [backupId, data, isError, refetch]);
 }
 
 /* -------------------------------- the submit ------------------------------- */

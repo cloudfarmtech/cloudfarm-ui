@@ -21,7 +21,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as React from "react";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/hooks/use-overview", () => ({
@@ -37,6 +37,7 @@ vi.mock("@/lib/openstack/trove", async (importOriginal) => {
     listDatabases: vi.fn(async () => ({ databases: [{ name: "appdb" }] })),
     listUsers: vi.fn(async () => ({ users: [] })),
     listInstanceBackups: vi.fn(async () => ({ backups: [] })),
+    listBackups: vi.fn(async () => ({ backups: [] })),
   };
 });
 
@@ -87,6 +88,131 @@ describe("useDatabaseDetail — sub-reads around a transitional instance", () =>
     expect(vi.mocked(trove.listDatabases)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(trove.listUsers)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(trove.listInstanceBackups)).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks a backup whose delete was accepted and keeps both backup reads polling until its row is gone", async () => {
+    vi.mocked(trove.getInstance).mockResolvedValue({ instance: instance("ACTIVE") });
+    const nightly = { id: "b1", name: "nightly", status: "COMPLETED", created: "2026-08-04T02:00:00", instance_id: ID } as trove.TroveBackup;
+    vi.mocked(trove.listInstanceBackups).mockResolvedValue({ backups: [nightly] });
+    vi.mocked(trove.listBackups).mockResolvedValue({ backups: [nightly] });
+    const { client, Wrapper } = wrapper();
+
+    const { result, rerender } = renderHook(
+      ({ pending }: { pending: ReadonlySet<string> }) => useDatabaseDetail(ID, pending),
+      { wrapper: Wrapper, initialProps: { pending: new Set<string>() } },
+    );
+    await waitFor(() => expect(result.current.view?.backups[0]?.deleteBlock).toBeNull());
+    const intervalOf = (key: readonly unknown[]) => {
+      const query = client.getQueryCache().find({ queryKey: key })!;
+      const { refetchInterval } = query.options as { refetchInterval: (q: typeof query) => number | false };
+      return refetchInterval(query);
+    };
+    expect(intervalOf(qk.databaseDetail.backups("p1", "staging", ID))).toBe(false);
+
+    rerender({ pending: new Set(["b1"]) });
+    await waitFor(() => expect(result.current.view?.backups[0]).toMatchObject({
+      deleteBlock: "already being deleted",
+      restoreBlock: "already being deleted",
+    }));
+    expect(intervalOf(qk.databaseDetail.backups("p1", "staging", ID))).toBe(5000);
+    expect(intervalOf(qk.databaseBackups.list("p1", "staging"))).toBe(5000);
+  });
+
+  it("reads the delete cascade off the project-wide backup list, and blocks Delete until it lands", async () => {
+    vi.mocked(trove.getInstance).mockResolvedValue({ instance: instance("ACTIVE") });
+    const parent = { id: "p", name: "full", status: "COMPLETED", created: "2026-08-04T02:00:00", instance_id: ID } as trove.TroveBackup;
+    const child = { id: "c", name: "inc", status: "COMPLETED", created: "2026-08-05T02:00:00", instance_id: "other", parent_id: "p" } as trove.TroveBackup;
+    vi.mocked(trove.listInstanceBackups).mockResolvedValue({ backups: [parent] });
+    let release!: () => void;
+    vi.mocked(trove.listBackups).mockImplementation(
+      () => new Promise((resolve) => { release = () => resolve({ backups: [parent, child] }); }),
+    );
+
+    const { result } = renderHook(() => useDatabaseDetail(ID), { wrapper: wrapper().Wrapper });
+
+    await waitFor(() => expect(result.current.view?.backups).toHaveLength(1));
+    expect(result.current.view?.backups[0].deleteBlock).toBe("checking incremental backups…");
+
+    await waitFor(() => expect(release).toBeDefined());
+    release();
+    await waitFor(() => expect(result.current.view?.backups[0].cascadeCount).toBe(1));
+    expect(result.current.view?.backups[0].deleteBlock).toBeNull();
+  });
+
+  it("refetches the project list once when this instance holds a backup it lacks, then reads the rules off it", async () => {
+    vi.mocked(trove.getInstance).mockResolvedValue({ instance: instance("ACTIVE") });
+    const parent = { id: "p", name: "full", status: "COMPLETED", created: "2026-08-04T02:00:00", instance_id: ID } as trove.TroveBackup;
+    const child = { id: "c", name: "inc", status: "COMPLETED", created: "2026-08-05T02:00:00", instance_id: "other", parent_id: "p" } as trove.TroveBackup;
+    vi.mocked(trove.listInstanceBackups).mockResolvedValue({ backups: [parent] });
+    let release!: () => void;
+    vi.mocked(trove.listBackups)
+      .mockResolvedValueOnce({ backups: [] })
+      .mockImplementation(() => new Promise((resolve) => { release = () => resolve({ backups: [parent, child] }); }));
+
+    const { result, rerender } = renderHook(() => useDatabaseDetail(ID), { wrapper: wrapper().Wrapper });
+
+    // The refetch for the missing id is in flight: the row stays blocked.
+    await waitFor(() => expect(vi.mocked(trove.listBackups)).toHaveBeenCalledTimes(2));
+    expect(result.current.view?.backups[0].deleteBlock).toBe("checking incremental backups…");
+    release();
+    await waitFor(() => expect(result.current.view?.backups[0]?.cascadeCount).toBe(1));
+    expect(result.current.view?.backups[0].deleteBlock).toBeNull();
+    rerender();
+    rerender();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(vi.mocked(trove.listBackups)).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to this instance's own backups when the refetch still lacks the row, without refetching again", async () => {
+    vi.mocked(trove.getInstance).mockResolvedValue({ instance: instance("ACTIVE") });
+    const parent = { id: "p", name: "full", status: "COMPLETED", created: "2026-08-04T02:00:00", instance_id: ID } as trove.TroveBackup;
+    const child = { id: "c", name: "inc", status: "COMPLETED", created: "2026-08-05T02:00:00", instance_id: ID, parent_id: "p" } as trove.TroveBackup;
+    vi.mocked(trove.listInstanceBackups).mockResolvedValue({ backups: [parent, child] });
+    vi.mocked(trove.listBackups).mockResolvedValue({ backups: [] });
+
+    const { result, rerender } = renderHook(() => useDatabaseDetail(ID), { wrapper: wrapper().Wrapper });
+
+    await waitFor(() => expect(result.current.view?.backups.find((b) => b.id === "p")?.deleteBlock).toBeNull());
+    expect(result.current.view?.backups.find((b) => b.id === "p")?.cascadeCount).toBe(1);
+    rerender();
+    rerender();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(vi.mocked(trove.listBackups)).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the missing row blocked as a failed check when that refetch fails", async () => {
+    vi.mocked(trove.getInstance).mockResolvedValue({ instance: instance("ACTIVE") });
+    const parent = { id: "p", name: "full", status: "COMPLETED", created: "2026-08-04T02:00:00", instance_id: ID } as trove.TroveBackup;
+    vi.mocked(trove.listInstanceBackups).mockResolvedValue({ backups: [parent] });
+    vi.mocked(trove.listBackups)
+      .mockResolvedValueOnce({ backups: [] })
+      .mockRejectedValue(new Error("trove down"));
+
+    const { result } = renderHook(() => useDatabaseDetail(ID), { wrapper: wrapper().Wrapper });
+
+    await waitFor(() => expect(result.current.view?.backups[0]?.deleteBlock).toBe("couldn’t check incremental backups"));
+    expect(vi.mocked(trove.listBackups)).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries the project backups list on demand and unblocks the rows once it resolves", async () => {
+    vi.mocked(trove.getInstance).mockResolvedValue({ instance: instance("ACTIVE") });
+    const plain = { id: "p", name: "full", status: "COMPLETED", created: "2026-08-04T02:00:00", instance_id: ID } as trove.TroveBackup;
+    vi.mocked(trove.listInstanceBackups).mockResolvedValue({ backups: [plain] });
+    vi.mocked(trove.listBackups)
+      .mockRejectedValueOnce(new Error("trove down"))
+      .mockResolvedValue({ backups: [plain] });
+
+    const { result } = renderHook(() => useDatabaseDetail(ID), { wrapper: wrapper().Wrapper });
+
+    await waitFor(() => expect(result.current.view?.backupsCheckFailed).toBe(true));
+    expect(result.current.view?.backups[0].deleteBlock).toBe("couldn’t check incremental backups");
+    const instanceReads = vi.mocked(trove.listInstanceBackups).mock.calls.length;
+
+    act(() => result.current.backupsCheck.retry());
+
+    await waitFor(() => expect(result.current.view?.backups[0].deleteBlock).toBeNull());
+    expect(result.current.view?.backupsCheckFailed).toBe(false);
+    expect(vi.mocked(trove.listInstanceBackups)).toHaveBeenCalledTimes(instanceReads);
   });
 
   it("reports `pending` instead of firing a doomed read on a section that has never loaded", async () => {

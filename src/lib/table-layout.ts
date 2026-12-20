@@ -5,13 +5,14 @@
  * SCOPE: the floor + share resolver below drives every detail `SubResourceTable` and the
  * table-shaped `SectionState` skeleton. The list-page `data-table` does NOT consume it — it sizes
  * through native table auto-layout plus an optional per-column `width`. What the list table DOES
- * take from this module: `TABLE_RESIZED_COLUMN_MIN_WIDTH`, the shared drag engine
- * (`useColumnResizeDrag` in `src/hooks`, including its 3px threshold), and the storage helpers
- * below — but its own `readRawWidths` / `writeRawWidths` pair, a raw unversioned `{ colKey: px }`
- * map under a caller-supplied key, never the versioned `readWidths`/`writeWidths` envelope
- * `SubResourceTable` uses. The wire shape and the track model stay separate. Consistency within
- * the floor+share scope comes from a single algorithm + presets + bounds, never from fixed
- * per-type widths.
+ * take from this module: `TABLE_RESIZED_COLUMN_MIN_WIDTH` and the storage helpers below. Both
+ * tables drag and persist through one owner, `useColumnWidths` in `src/hooks` (which wraps the
+ * `useColumnResizeDrag` engine and its 3px threshold); each hands it a `ColumnWidthStorage`
+ * adapter from this module. The list table's adapter, `rawColumnWidthStorage`, is a raw
+ * unversioned `{ colKey: px }` map under a caller-supplied key; `SubResourceTable`'s,
+ * `versionedColumnWidthStorage`, is the versioned `readWidths`/`writeWidths` envelope. The wire
+ * shape and the track model stay separate. Consistency within the floor+share scope comes from a
+ * single algorithm + presets + bounds, never from fixed per-type widths.
  *
  * Sizing model — PROPORTIONAL SHARE:
  *  - Automatic: EVERY data track is `minmax(<floor>px, <share>fr)` — a semantic
@@ -298,20 +299,22 @@ function safeParse(raw: string | null): unknown {
 /**
  * Returns `{ [columnId]: px }` or null. Reads the current schema only — a payload
  * from a retired generation is ignored, so the table falls back to the automatic
- * share template. Any mismatch / parse error → null, never throws.
+ * share template. Any mismatch / parse error → null, never throws. An entry whose value is not a
+ * finite number is dropped, so a hand-edited store cannot put `NaNpx` into a grid template.
  */
-export function readWidths(tableId: string, colIds: string[]): Record<string, number> | null {
+export function readWidths(tableId: string, colIds: readonly string[]): Record<string, number> | null {
   if (typeof window === "undefined") return null;
   try {
     const stored = safeParse(localStorage.getItem(storageKey(tableId))) as
-      | { version?: number; columns?: Record<string, number> }
+      | { version?: number; columns?: Record<string, unknown> }
       | null;
     if (stored && stored.version === SCHEMA_VERSION && stored.columns) {
       const out: Record<string, number> = {};
       let has = false;
       for (const id of colIds) {
-        if (stored.columns[id] != null) {
-          out[id] = stored.columns[id];
+        const v = stored.columns[id];
+        if (typeof v === "number" && Number.isFinite(v)) {
+          out[id] = v;
           has = true;
         }
       }
@@ -379,3 +382,33 @@ export function writeRawWidths(key: string, widths: Record<string, number>): voi
     /* ignore */
   }
 }
+
+// ---- storage adapters ---------------------------------------------------------
+// `useColumnWidths` persists through one of these, so the two wire shapes above
+// stay separate while the hook is shared.
+
+export type ColumnWidths = Record<string, number>;
+
+export interface ColumnWidthStorage {
+  /** The stored widths for `columnIds`, or null when there are none. Never throws. */
+  read(key: string, columnIds: readonly string[]): ColumnWidths | null;
+  write(key: string, widths: ColumnWidths): void;
+  /** Removes the stored widths. Absent when the shape keeps nothing to clear. */
+  clear?(key: string): void;
+}
+
+/** The `{ version: 2, columns }` envelope under `subtable:{id}:v2`, read by column id. */
+export const versionedColumnWidthStorage: ColumnWidthStorage = {
+  read: readWidths,
+  write: writeWidths,
+  clear: resetWidths,
+};
+
+/** The bare `{ colKey: px }` map under the caller's own key. */
+export const rawColumnWidthStorage: ColumnWidthStorage = {
+  read: (key) => {
+    const stored = readRawWidths(key);
+    return Object.keys(stored).length ? stored : null;
+  },
+  write: writeRawWidths,
+};

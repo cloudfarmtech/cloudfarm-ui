@@ -53,7 +53,7 @@ import { trackBulkOperation, type BulkTerminal } from "@/lib/notifications";
 import styles from "../resource-list.module.css";
 
 /* ----------------------------- small glyphs ------------------------------- */
-// The wrapper is the shared PathGlyph (src/components/icons.tsx); only this file's
+// The wrapper is the shared PathGlyph (src/components/icons); only this file's
 // `d`-string constants are local.
 
 const PATH = {

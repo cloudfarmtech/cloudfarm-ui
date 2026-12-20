@@ -47,6 +47,7 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 import { seedSession, singleProjectSession } from "./fixtures/mock-overview";
+import { hoverLikeAPointer } from "./fixtures/pointer";
 import {
   installServerDetailMock,
   makeNovaServer,
@@ -90,16 +91,6 @@ const dlgBtn = (page: Page, name: string): Locator =>
 const primaryBtn = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
 
-/** Hover the way a pointer does: a run of moves, not one jump. Tooltips share
- *  one provider, and Radix keeps a trigger shut while the pointer is still "in
- *  transit" from the previous one until the next move says otherwise. A single
- *  teleporting move between adjacent triggers never sends that next move. */
-async function hoverLikeAPointer(page: Page, target: Locator) {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("hover target is not visible");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
-}
-
 async function openMore(page: Page) {
   await page.getByRole("button", { name: /More/ }).click();
 }
@@ -108,6 +99,29 @@ async function clickMenuItem(page: Page, name: string) {
   await openMore(page);
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
+
+test("More menu fits the viewport: its last row is reachable without scrolling the page", async ({
+  page,
+}) => {
+  await gotoDetail(page);
+  await openMore(page);
+  const menu = page.getByRole("menu");
+  const last = menu.getByRole("menuitem").last();
+  await expect(last).toBeVisible();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+
+  // The menu box itself ends inside the window; a taller menu scrolls inside
+  // itself, and the last row then lands inside the menu's own box.
+  const viewport = page.viewportSize()!;
+  const menuBox = (await menu.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+  // Focus is the keyboard path (Tab, arrows): the browser scrolls the focused
+  // row into view inside the menu, the nearest scroll container.
+  await last.focus();
+  const box = (await last.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(menuBox.y + menuBox.height);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+});
 
 /** Action keys recorded against POST /servers/{id}/action. */
 const actionKeys = (ctx: ServerDetailMockCtx) =>
@@ -640,16 +654,13 @@ test.describe("Instance detail — locked gating (mock)", () => {
     }
 
     // Stop / Create snapshot / Resize / Delete live in "More" — disabled, with
-    // the same lock reason exposed via the item's own ReasonTooltip (no native
-    // title). The row itself is full-width, but the ReasonTooltip trigger span
-    // shrink-wraps its label — hover that inner trigger directly (by its stamped
-    // data-slot, not `[tabindex]`, which stops being unique if disabled menu
-    // items become focusable), not the row's own (wider) bounding box.
+    // the same lock reason exposed through the row's own tooltip (no native
+    // title). The row is the tooltip trigger and the single focus target.
     await openMore(page);
     for (const name of ["Stop", "Create snapshot", "Resize", "Delete"]) {
       const item = page.getByRole("menuitem", { name, exact: true });
       await expect(item).toHaveAttribute("aria-disabled", "true");
-      await hoverLikeAPointer(page, item.locator("[data-slot='tooltip-trigger']"));
+      await hoverLikeAPointer(page, item);
       await expect(page.getByRole("tooltip")).toHaveText(LOCK_REASON);
     }
 

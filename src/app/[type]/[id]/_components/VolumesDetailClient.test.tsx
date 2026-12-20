@@ -494,7 +494,7 @@ describe("VolumesDetailClient — More → Clone volume", () => {
 
     await user.click(screen.getByRole("button", { name: /^more$/i }));
     const cloneItem = screen.getByRole("menuitem", { name: /clone volume/i });
-    expect(cloneItem).not.toHaveAttribute("disabled");
+    expect(cloneItem).not.toHaveAttribute("aria-disabled");
     await user.click(cloneItem);
 
     const expectedLabel = `${view.name} · ${view.size} GiB`;
@@ -524,7 +524,7 @@ async function editAffordanceState(status: string) {
 
   await user.click(screen.getByRole("button", { name: /^more$/i }));
   const moreEdit = screen.getByRole("menuitem", { name: /^edit$/i });
-  const moreAllowed = !moreEdit.hasAttribute("disabled");
+  const moreAllowed = moreEdit.getAttribute("aria-disabled") !== "true";
 
   return { inlineAllowed, moreAllowed };
 }
@@ -574,7 +574,7 @@ async function bootableAffordanceState(view: VolumeDetailView) {
 
   await user.click(screen.getByRole("button", { name: /^more$/i }));
   const moreItem = screen.getByRole("menuitem", { name: /change bootable/i });
-  const moreAllowed = !moreItem.hasAttribute("disabled");
+  const moreAllowed = moreItem.getAttribute("aria-disabled") !== "true";
 
   return { inlineEdit, inlineAllowed, moreAllowed };
 }
@@ -644,12 +644,11 @@ describe("VolumesDetailClient — primary Detach button guards the boot volume",
     const detachBtn = screen.getByRole("button", { name: /^detach$/i });
     expect(detachBtn).toHaveAttribute("aria-disabled", "true");
     expect(detachBtn).not.toHaveAttribute("title");
-    // The reason rides an accessible tooltip, not a native title — the
-    // ReasonTooltip wrapper span is the tab stop that surfaces it.
-    const trigger = detachBtn.closest("[tabindex]") as HTMLElement;
-    expect(trigger).not.toBeNull();
-    fireEvent.focus(trigger);
-    expect(await screen.findByText("The boot volume can’t be detached")).toBeInTheDocument();
+    // The reason rides the button's description and an accessible tooltip, not a
+    // native title; the button itself is the tab stop that surfaces it.
+    expect(detachBtn).toHaveAccessibleDescription("The boot volume can’t be detached");
+    fireEvent.focus(detachBtn);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("The boot volume can’t be detached");
   });
 
   it("a non-bootable attached volume: the primary Detach button stays enabled (the guard is scoped to bootable+attached only)", () => {

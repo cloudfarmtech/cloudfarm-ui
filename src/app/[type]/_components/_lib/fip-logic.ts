@@ -76,7 +76,7 @@ export interface FipForwardingSummary {
  * component of it is there, and count otherwise.
  */
 export function toFipForwardingSummary(
-  forwardings: ReadonlyArray<neutron.FloatingIpPortForwarding> | null | undefined,
+  forwardings: ReadonlyArray<Partial<neutron.FloatingIpPortForwarding>> | null | undefined,
 ): FipForwardingSummary {
   const list = forwardings ?? [];
   if (list.length !== 1) return { count: list.length, pair: null };
@@ -90,6 +90,18 @@ export function toFipForwardingSummary(
     return { count: 1, pair: null };
   }
   return { count: 1, pair: `${protocol.toUpperCase()} ${external} → ${address}:${internal}` };
+}
+
+/**
+ * Whether a floating IP forwards ports: its inlined `port_forwardings` array
+ * is not empty — the same summary the list cell reads. A forwarding address has no `port_id`, so this is the only signal
+ * that keeps it from reading as free. Only meaningful where
+ * `expose-port-forwarding-in-fip` is enabled; elsewhere the array is absent.
+ */
+export function forwardsPorts(
+  forwardings: ReadonlyArray<Partial<neutron.FloatingIpPortForwarding>> | null | undefined,
+): boolean {
+  return toFipForwardingSummary(forwardings).count > 0;
 }
 
 /**

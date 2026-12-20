@@ -110,6 +110,7 @@ import {
   CERTIFICATES_INSECURE_DIALOG_MESSAGE,
   CERTIFICATES_INSECURE_SUBMIT_REASON,
 } from "./certificate-config";
+import { SECRET_STRING_MAX, secretNameLengthError } from "./_lib/secret-create";
 import {
   daysUntilExpiry,
   expiresWithinDays,
@@ -381,7 +382,8 @@ function ImportCertificateDialogBody({
     });
   };
 
-  const canSubmit = secure && preview.status === "ready" && !isImporting;
+  const nameError = secretNameLengthError(name);
+  const canSubmit = secure && !nameError && preview.status === "ready" && !isImporting;
 
   const submit = async () => {
     if (!canSubmit || !source || preview.status !== "ready") return;
@@ -402,13 +404,15 @@ function ImportCertificateDialogBody({
 
   const submitDisabledReason = !secure
     ? CERTIFICATES_INSECURE_SUBMIT_REASON
-    : preview.status === "ready"
-      ? undefined
-      : preview.status === "error"
-        ? "Fix the certificate to continue"
-        : preview.status === "loading"
-          ? "Checking the certificate"
-          : "Add a certificate to check it";
+    : nameError
+      ? nameError
+      : preview.status === "ready"
+        ? undefined
+        : preview.status === "error"
+          ? "Fix the certificate to continue"
+          : preview.status === "loading"
+            ? "Checking the certificate"
+            : "Add a certificate to check it";
 
   const fieldErrors: FieldErrors = preview.status === "error" ? preview.errors : {};
   const resolving = preview.status === "loading";
@@ -694,7 +698,8 @@ function ImportCertificateDialogBody({
             {
               id: NAME_ID,
               label: "Name",
-              hint: "Optional. Stored under the common name if you leave this empty.",
+              hint: `Optional, ${SECRET_STRING_MAX} characters or fewer. Stored under the common name if you leave this empty.`,
+              error: nameError,
               control: (
                 <Input
                   id={NAME_ID}

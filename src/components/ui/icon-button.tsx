@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 
 import { cn } from "@/lib/utils";
 import { usePressTap } from "./button-press";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 // Square, icon-only control for toolbars, row actions and modal close. Subtle
 // muted default that resolves to ink on hover. Focus uses the focus tokens
@@ -18,16 +19,16 @@ import { usePressTap } from "./button-press";
 // something wears it, and the confirm step still carries the consequence. The
 // tone makes the affordance findable, not safe.
 const iconButtonVariants = cva(
-  "inline-flex items-center justify-center rounded-[var(--radius-md)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
+  "inline-flex items-center justify-center rounded-[var(--radius-md)] cursor-pointer outline-none transition-colors focus-visible:border-[var(--color-ring)] focus-visible:ring-[3px] focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
   {
     variants: {
       variant: {
         ghost:
-          "border border-transparent bg-transparent text-muted-foreground hover:enabled:bg-muted hover:enabled:text-foreground active:enabled:bg-muted active:enabled:text-foreground",
+          "border border-transparent bg-transparent text-muted-foreground hover:enabled:bg-muted hover:enabled:text-foreground active:enabled:bg-muted active:enabled:text-foreground aria-disabled:hover:enabled:bg-transparent aria-disabled:hover:enabled:text-muted-foreground aria-disabled:active:enabled:bg-transparent aria-disabled:active:enabled:text-muted-foreground",
         outline:
-          "border border-input bg-card text-foreground hover:enabled:bg-muted hover:enabled:text-foreground active:enabled:bg-muted active:enabled:text-foreground",
+          "border border-input bg-card text-foreground hover:enabled:bg-muted hover:enabled:text-foreground active:enabled:bg-muted active:enabled:text-foreground aria-disabled:hover:enabled:bg-card aria-disabled:active:enabled:bg-card",
         solid:
-          "border border-transparent bg-[var(--color-primary-hover)] text-[var(--color-on-primary)] hover:enabled:bg-primary active:enabled:bg-primary",
+          "border border-transparent bg-[var(--color-primary-hover)] text-[var(--color-on-primary)] hover:enabled:bg-primary active:enabled:bg-primary aria-disabled:hover:enabled:bg-[var(--color-primary-hover)] aria-disabled:active:enabled:bg-[var(--color-primary-hover)]",
       },
       size: {
         sm: "h-9 w-9",
@@ -62,26 +63,98 @@ export interface IconButtonProps
   /** Accessible name for the icon-only control. */
   label: string;
   children?: React.ReactNode;
+  /**
+   * Why the action is unavailable. A non-empty reason makes the control
+   * accessibly disabled: `aria-disabled` instead of a native `disabled`, so it
+   * stays a Tab stop, the reason described to assistive technology and shown in
+   * a tooltip on hover and focus, and every activation swallowed. It wins over
+   * `disabled` and `title`. An empty or missing reason renders a plain button.
+   */
+  reason?: string;
 }
 
 export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
-  ({ className, variant, size, tone, label, type = "button", children, disabled, ...props }, ref) => (
-    <motion.button
-      ref={ref}
-      {...props}
-      type={type}
-      aria-label={label}
-      disabled={disabled}
-      whileTap={usePressTap({ compact: true, disabled })}
-      // A DISABLED destructive action stays neutral: `disabled` already dims the
-      // glyph, and painting it red would advertise an action that cannot run.
-      // Enforced here rather than at each call site so no consumer can get the
-      // carve-out wrong.
-      className={cn(iconButtonVariants({ variant, size, tone: disabled ? "neutral" : tone }), className)}
-    >
-      {children}
-    </motion.button>
-  ),
+  (
+    {
+      className,
+      variant,
+      size,
+      tone,
+      label,
+      type = "button",
+      children,
+      disabled,
+      reason,
+      title,
+      onClick,
+      onKeyDown,
+      ...props
+    },
+    ref,
+  ) => {
+    const reasonId = React.useId();
+    const hasReason = !!reason;
+    // A plain `aria-disabled` without a reason is honoured the same way.
+    const blocked = hasReason || props["aria-disabled"] === true || props["aria-disabled"] === "true";
+    const describedBy = hasReason
+      ? [props["aria-describedby"], reasonId].filter(Boolean).join(" ")
+      : props["aria-describedby"];
+    const button = (
+      <motion.button
+        ref={ref}
+        {...props}
+        type={type}
+        title={hasReason ? undefined : title}
+        aria-label={label}
+        disabled={hasReason ? undefined : disabled}
+        aria-disabled={hasReason ? true : props["aria-disabled"]}
+        aria-describedby={describedBy}
+        onClick={
+          blocked
+            ? (event) => {
+                event.preventDefault();
+              }
+            : onClick
+        }
+        onKeyDown={
+          blocked
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") event.preventDefault();
+                else onKeyDown?.(event);
+              }
+            : onKeyDown
+        }
+        whileTap={usePressTap({ compact: true, disabled: disabled || blocked })}
+        // A DISABLED destructive action stays neutral: the dimmed glyph already
+        // says it cannot run, and painting it red would advertise an action that
+        // cannot. Enforced here rather than at each call site so no consumer can
+        // get the carve-out wrong.
+        className={cn(
+          iconButtonVariants({ variant, size, tone: disabled || blocked ? "neutral" : tone }),
+          className,
+        )}
+      >
+        {children}
+        {/* `hidden` keeps the reason out of the accessible name, which stays the
+            label, while `aria-describedby` still reads it. */}
+        {hasReason ? (
+          <span id={reasonId} hidden>
+            {reason}
+          </span>
+        ) : null}
+      </motion.button>
+    );
+    // The control's own `aria-describedby` wins over the tooltip's while it is
+    // open, so the description stays the reason alone.
+    return hasReason ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+    ) : (
+      button
+    );
+  },
 );
 IconButton.displayName = "IconButton";
 

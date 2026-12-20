@@ -83,7 +83,7 @@ import {
   defaultListenerPort,
 } from "@/app/[type]/new/_lib/lb-create-options";
 import { validateLbCreate, isValidIpAddress } from "@/app/[type]/new/_lib/lb-create-validate";
-import { listenerTerminatesTls, tlsOffloadAvailable } from "@/app/[type]/new/_lib/lb-tls-rules";
+import { CIPHER_LIST_HINT, listenerTerminatesTls, tlsOffloadAvailable } from "@/app/[type]/new/_lib/lb-tls-rules";
 import { providerLabel } from "@/app/[type]/[id]/_components/load-balancers-detail-cells";
 import type { LbCreateInput } from "@/app/[type]/new/_lib/lb-create-body";
 import {
@@ -1143,7 +1143,7 @@ export function LoadBalancersCreateClient() {
           legacyCreateSpacing
           label="Cipher list"
           htmlFor={tlsCiphersFieldId}
-          hint="Blank uses the deployment’s default suite."
+          hint={CIPHER_LIST_HINT}
           error={fieldErr("tlsCiphers")}
         >
           <Textarea
@@ -1325,7 +1325,7 @@ export function LoadBalancersCreateClient() {
               legacyCreateSpacing
               label="Cipher list"
               htmlFor={poolTlsCiphersFieldId}
-              hint="Blank uses the deployment’s default suite."
+              hint={CIPHER_LIST_HINT}
               error={fieldErr("poolTlsCiphers")}
             >
               <Textarea

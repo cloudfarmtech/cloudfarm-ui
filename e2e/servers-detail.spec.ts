@@ -839,13 +839,10 @@ test.describe("Instance detail — error during poll (mock)", () => {
 // (Delete frozen while transitioning).
 
 test.describe("Instance detail — accessibly-disabled controls (mock)", () => {
-  // Delete lives in the "More" dropdown. `ActButton` implements "accessibly-disabled"
-  // (aria-disabled + stays focusable + reason exposed via aria-describedby), but
-  // src/components/ui/dropdown-menu.tsx's DropdownMenuItem renders a disabled item as an
-  // inert `<span role="menuitem" aria-disabled="true">` with no `tabindex` and no
-  // `aria-describedby` — it is not focusable and exposes no reason to assistive tech.
-  // The test is skipped until the menu item exposes both.
-  test.skip("accessibly-disabled primary buttons are keyboard-focusable, announce their reason, and do not activate", async ({
+  // Delete lives in the "More" dropdown. A disabled `DropdownMenuItem` follows the same
+  // accessibly-disabled contract as `ActButton`: `aria-disabled="true"`, a Tab stop, and its
+  // reason wired through `aria-describedby`; Enter and Space do nothing.
+  test("accessibly-disabled primary buttons are keyboard-focusable, announce their reason, and do not activate", async ({
     page,
   }) => {
     // Transitioning freezes Delete (and the rest of the primary cluster).

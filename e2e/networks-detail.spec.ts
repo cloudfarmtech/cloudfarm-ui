@@ -80,6 +80,7 @@ test.use({ viewport: { width: 1440, height: 1400 } });
 const PROD = NET_IDS["prod-internal"];
 const STAGING = NET_IDS["staging-net"];
 const EDGE = NET_IDS["edge-uplink"];
+const LEGACY = NET_IDS["legacy-flat"];
 const NOT_FOUND_ID = "00000000-0000-0000-0000-000000000000";
 
 /* --------------------------------- helpers -------------------------------- */
@@ -777,7 +778,40 @@ test.describe("Networks detail — Edit-network admin-state Switch", () => {
   });
 });
 
-/* =============================== 9 · not found =========================== */
+/* ===================== 9 · accessibly-disabled actions ==================== */
+
+test.describe("Networks detail — accessibly-disabled actions", () => {
+  test("an ERROR network's Edit network is a Tab stop, announces its reason and does not activate", async ({
+    page,
+  }) => {
+    await gotoDetail(page, LEGACY);
+    const edit = page.getByRole("button", { name: "Edit network" });
+    const addSubnet = page.getByRole("button", { name: "Add subnet" });
+    await expect(edit).toBeVisible();
+
+    await expect(edit).toHaveAttribute("aria-disabled", "true");
+    await expect(edit).not.toHaveAttribute("disabled");
+
+    // The blocked action is a real Tab stop, in order with its neighbour.
+    await edit.focus();
+    await page.keyboard.press("Tab");
+    await expect(addSubnet).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(edit).toBeFocused();
+
+    await expect(edit).toHaveAccessibleDescription("Editing is unavailable while the network is in error");
+    await expect(page.getByRole("tooltip")).toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await expect(dialog(page)).toHaveCount(0);
+
+    // Delete stays allowed in ERROR.
+    await expect(page.getByRole("button", { name: "Delete", exact: true })).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+/* =============================== 10 · not found =========================== */
 
 test.describe("Networks detail — not found", () => {
   test("an unknown network id renders a page-level not-found, not a crash", async ({

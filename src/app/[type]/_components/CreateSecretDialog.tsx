@@ -88,6 +88,7 @@ import {
   generateSymmetricKey,
   modeApplies,
   modeOptionsFor,
+  PAYLOAD_MAX_BYTES,
   payloadShapeWarning,
   validateSecretCreate,
   type SecretCreateField,
@@ -323,8 +324,8 @@ function CreateSecretDialogBody({ open, onClose, onCreated }: CreateSecretDialog
               // the pasted case — restating it here for both would read as
               // two different rules about the same field.
               hint: canGenerate
-                ? "Paste your own, or generate one below. Stored encrypted either way."
-                : "Stored encrypted. This console never displays it again.",
+                ? `Up to ${PAYLOAD_MAX_BYTES.toLocaleString()} bytes. Paste your own, or generate one below. Stored encrypted either way.`
+                : `Up to ${PAYLOAD_MAX_BYTES.toLocaleString()} bytes. Stored encrypted. This console never displays it again.`,
               error: messages[PAYLOAD_ID],
               control: (
                 <div className="flex flex-col gap-2">

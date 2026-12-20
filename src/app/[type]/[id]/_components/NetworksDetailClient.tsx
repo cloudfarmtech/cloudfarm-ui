@@ -29,8 +29,6 @@ import { ConsoleShell } from "@/components/console/ConsoleShell";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
-import { ReasonTooltip } from "@/components/patterns/reason-tooltip";
 import { SubResourceTable, type SubColumn } from "@/components/patterns/SubResourceTable";
 import { SectionState } from "@/components/patterns/SectionState";
 
@@ -157,24 +155,21 @@ function NetworksDetailScreen({
   const actBtn = (label: string, icon: React.ReactNode, key: GateKey, onClick: () => void, danger?: boolean) => {
     const g = gate(key);
     const disabled = blocked || !g.ok;
-    const title = blocked ? undefined : g.ownershipLocked ? undefined : g.ok ? undefined : g.reason;
-    const btn = (
-      <ReasonTooltip reason={title}>
-        <Button
-          variant={danger ? "danger" : "outline"}
-          size="sm"
-          aria-disabled={disabled || undefined}
-          iconLeft={icon}
-          iconRight={disabled && blocked ? <Glyph name="clock" size={13} strokeWidth={1.7} /> : undefined}
-          className={disabled ? cn("cursor-not-allowed opacity-50", danger ? "hover:bg-[var(--color-danger)]" : "hover:bg-transparent") : undefined}
-          onClick={(e) => { if (disabled) { e.preventDefault(); return; } onClick(); }}
-        >
-          {label}
-        </Button>
-      </ReasonTooltip>
+    // An ownership-locked action is shown plain-disabled: no reason, no lock glyph.
+    const why = blocked || g.ownershipLocked || g.ok ? undefined : g.reason;
+    return (
+      <Button
+        variant={danger ? "danger" : "outline"}
+        size="sm"
+        aria-disabled={disabled || undefined}
+        reason={why}
+        iconLeft={icon}
+        iconRight={disabled && blocked ? <Glyph name="clock" size={13} strokeWidth={1.7} /> : undefined}
+        onClick={onClick}
+      >
+        {label}
+      </Button>
     );
-    // An ownership-locked action is shown plain-disabled — no lock glyph.
-    return btn;
   };
 
   /* ---- per-section read state ----

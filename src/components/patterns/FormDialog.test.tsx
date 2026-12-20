@@ -625,6 +625,21 @@ describe("FormDialog — the field controls it ships", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
+  it("PickerState keeps keyboard focus on Retry while retrying and swallows a press", () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(<PickerState state="error" onRetry={onRetry} />);
+    const retry = screen.getByRole("button", { name: "Retry" });
+    retry.focus();
+    rerender(<PickerState state="error" onRetry={onRetry} retrying />);
+    const retrying = screen.getByRole("button", { name: "Retry" });
+    expect(retrying).toBe(retry);
+    expect(retrying).toHaveFocus();
+    expect(retrying).toHaveAttribute("aria-disabled", "true");
+    expect(retrying).not.toBeDisabled();
+    fireEvent.click(retrying);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
   it("RepeatRows adds and removes rows", () => {
     const onAdd = vi.fn();
     const onRemove = vi.fn();

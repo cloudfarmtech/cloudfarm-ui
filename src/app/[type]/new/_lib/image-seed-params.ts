@@ -15,7 +15,8 @@
 
 import { isValidSourceUrl } from "./image-create-validate";
 
-/** Glance disk formats (immutable post-data; offered only at create). */
+/** Glance disk formats (immutable post-data; offered only at create). The
+ *  Disk format picker and the upload dropzone hint both list exactly these. */
 export const DISK_FORMATS: readonly string[] = [
   "qcow2", "raw", "vmdk", "vdi", "vhd", "vhdx", "iso", "ploop", "ami", "ari", "aki",
 ];

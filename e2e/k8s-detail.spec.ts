@@ -61,6 +61,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+import { hoverLikeAPointer } from "./fixtures/pointer";
 import {
   installK8sDetailMock,
   readyCluster,
@@ -303,12 +304,12 @@ test.describe("K8s detail — per-action gating (mock)", () => {
     await expect(page.getByRole("tooltip")).toHaveText("The cluster has no API endpoint yet.");
 
     // Worker resize is a menu item, so it holds with `aria-disabled` and its
-    // reason rides ReasonTooltip's wrapper span — the same shape as "Add node
+    // reason rides the row's own tooltip — the same shape as "Add node
     // group" beside it.
     await openMore(page);
     const resize = page.getByRole("menuitem", { name: "Resize workers" });
     await expect(resize).toHaveAttribute("aria-disabled", "true");
-    await resize.locator("[data-slot='tooltip-trigger']").hover();
+    await resize.hover();
     await expect(page.getByRole("tooltip")).toHaveText("Wait for the current update to finish before resizing the cluster");
 
     const delItem = page.getByRole("menuitem", { name: "Delete" });
@@ -324,7 +325,7 @@ test.describe("K8s detail — per-action gating (mock)", () => {
     await openMore(page);
     const resize = page.getByRole("menuitem", { name: "Resize workers" });
     await expect(resize).toHaveAttribute("aria-disabled", "true");
-    await resize.locator("[data-slot='tooltip-trigger']").hover();
+    await resize.hover();
     await expect(page.getByRole("tooltip")).toHaveText("Restore the cluster to Ready before resizing it");
 
     const delItem = page.getByRole("menuitem", { name: "Delete" });
@@ -343,7 +344,7 @@ test.describe("K8s detail — per-action gating (mock)", () => {
     await openMore(page);
     const delItem = page.getByRole("menuitem", { name: "Delete" });
     await expect(delItem).toHaveAttribute("aria-disabled", "true");
-    await delItem.locator("[data-slot='tooltip-trigger']").hover();
+    await delItem.hover();
     await expect(page.getByRole("tooltip")).toHaveText("Deletion is already in progress.");
   });
 
@@ -359,7 +360,7 @@ test.describe("K8s detail — per-action gating (mock)", () => {
     await openMore(page);
     const addNgItem = page.getByRole("menuitem", { name: "Add node group" });
     await expect(addNgItem).toHaveAttribute("aria-disabled", "true");
-    await addNgItem.locator("[data-slot='tooltip-trigger']").hover();
+    await addNgItem.hover();
     await expect(page.getByRole("tooltip")).toHaveText("Wait for the current cluster operation to finish");
     await page.keyboard.press("Escape");
 
@@ -367,7 +368,7 @@ test.describe("K8s detail — per-action gating (mock)", () => {
     const ng = section(page, "nodegroups");
     const resizeGpu = ng.getByRole("button", { name: "Resize node group gpu-pool" });
     await expect(resizeGpu).toBeDisabled();
-    await resizeGpu.hover();
+    await hoverLikeAPointer(page, resizeGpu);
     await expect(page.getByRole("tooltip")).toHaveText("Wait for the current cluster operation to finish");
   });
 });
@@ -739,11 +740,11 @@ test.describe("K8s detail — resize control plane (mock)", () => {
     // window a test can wait out, even though `ctx.cluster.status` above reads
     // `UPDATE_COMPLETE`.
     // Held with its reason — a disabled control fires no pointer events of its
-    // own, so the tooltip rides ReasonTooltip's wrapper span inside the item.
+    // own, so the tooltip rides the row itself.
     await openMore(page);
     const resize = page.getByRole("menuitem", { name: "Resize workers" });
     await expect(resize).toHaveAttribute("aria-disabled", "true");
-    await resize.locator("[data-slot='tooltip-trigger']").hover();
+    await resize.hover();
     await expect(page.getByRole("tooltip")).toHaveText(
       "Wait for the current update to finish before resizing the cluster",
     );
@@ -775,8 +776,8 @@ test.describe("K8s detail — upgrade cluster (mock)", () => {
     const upgrade = page.getByRole("menuitem", { name: /Upgrade cluster/ });
     await expect(upgrade).toBeVisible();
     await expect(upgrade).toHaveAttribute("aria-disabled", "true");
-    // Visible trailing text, not a tooltip: a disabled row cannot reliably fire
-    // hover, so the reason rides the row's own accessible name.
+    // Visible trailing text, not a tooltip: the action does not exist yet, so the
+    // reason sits beside the label and is part of the row's accessible name.
     await expect(upgrade).toContainText("not available yet");
     // The neighbour proves this is not the whole menu being gated.
     await expect(page.getByRole("menuitem", { name: "Resize control plane" })).not.toHaveAttribute(

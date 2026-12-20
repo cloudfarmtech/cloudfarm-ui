@@ -325,8 +325,12 @@ export function KeyValueSection({
     );
   };
 
+  // `data-cell` is the detail-tier cell hook SubResourceTable also carries:
+  // e2e/table-mono-weight.spec.ts finds a key/value cell by it, since a hashed
+  // CSS-module class does not survive a production build. One per cell, never
+  // nested — the spec walks each match's subtree. Presence only.
   const keyCell = (row: KeyValueRow) => (
-    <span title={row.key} className={cn(styles.cell, styles.mono, styles.clip, styles.key)}>
+    <span title={row.key} data-cell="" className={cn(styles.cell, styles.mono, styles.clip, styles.key)}>
       {row.key}
     </span>
   );
@@ -335,7 +339,7 @@ export function KeyValueSection({
     const missing = row.value === "" || row.value == null;
     const copyable = !missing && row.copy === true;
     return (
-      <span className={cn(styles.cell, styles.valueCell)}>
+      <span data-cell="" className={cn(styles.cell, styles.valueCell)}>
         <span
           title={missing ? undefined : row.value}
           className={cn(styles.mono, styles.clip, missing ? styles.missing : styles.value)}

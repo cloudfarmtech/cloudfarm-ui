@@ -30,7 +30,7 @@ vi.mock("@/lib/openstack/catalog", () => ({
 }));
 
 import { apiFetch } from "@/lib/api";
-import { deleteUser } from "./trove";
+import { deleteUser, updateUser, listUserAccess, grantUserAccess, revokeUserAccess } from "./trove";
 
 const mockApiFetch = vi.mocked(apiFetch);
 const BASE = "/api/openstack/RegionOne/trove/v1.0/proj-a-0001";
@@ -65,5 +65,50 @@ describe("deleteUser", () => {
   it("falls back to the bare name when no host is known", async () => {
     await deleteUser("db-1", "app_rw");
     expect(url()).toBe(`${BASE}/instances/db-1/users/app_rw`);
+  });
+});
+
+describe("updateUser", () => {
+  it("PUTs {user: changes} to the name@host segment", async () => {
+    await updateUser("db-1", { name: "app_rw", host: "%" }, { password: "hunter2000" });
+    expect(url()).toBe(`${BASE}/instances/db-1/users/app_rw%40%25`);
+    const init = mockApiFetch.mock.calls[0][1];
+    expect(init).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(String(init?.body))).toEqual({ user: { password: "hunter2000" } });
+  });
+
+  it("percent-encodes reporting_ro@10.20.% as reporting_ro%4010.20.%25", async () => {
+    await updateUser("db-1", { name: "reporting_ro", host: "10.20.%" }, { name: "reporting_rw" });
+    expect(url()).toBe(`${BASE}/instances/db-1/users/reporting_ro%4010.20.%25`);
+  });
+});
+
+describe("user access", () => {
+  it("listUserAccess GETs …/users/{name@host}/databases", async () => {
+    mockApiFetch.mockResolvedValueOnce({ databases: [{ name: "app_prod" }] });
+    const res = await listUserAccess("db-1", "reporting_ro", "10.20.%");
+    expect(url()).toBe(`${BASE}/instances/db-1/users/reporting_ro%4010.20.%25/databases`);
+    expect(mockApiFetch.mock.calls[0][1]?.method ?? "GET").toBe("GET");
+    expect(res).toEqual({ databases: [{ name: "app_prod" }] });
+  });
+
+  it("listUserAccess reads an empty body as no grants", async () => {
+    mockApiFetch.mockResolvedValueOnce({});
+    expect(await listUserAccess("db-1", "app_rw", "%")).toEqual({ databases: [] });
+  });
+
+  it("grantUserAccess PUTs every database in one {databases:[{name}]} body", async () => {
+    await grantUserAccess("db-1", "reporting_ro", "10.20.%", ["app_prod", "sessions"]);
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+    expect(url()).toBe(`${BASE}/instances/db-1/users/reporting_ro%4010.20.%25/databases`);
+    const init = mockApiFetch.mock.calls[0][1];
+    expect(init).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(String(init?.body))).toEqual({ databases: [{ name: "app_prod" }, { name: "sessions" }] });
+  });
+
+  it("revokeUserAccess DELETEs …/databases/{db} with the database name encoded", async () => {
+    await revokeUserAccess("db-1", "reporting_ro", "10.20.%", "my db/1");
+    expect(url()).toBe(`${BASE}/instances/db-1/users/reporting_ro%4010.20.%25/databases/my%20db%2F1`);
+    expect(mockApiFetch.mock.calls[0][1]).toMatchObject({ method: "DELETE" });
   });
 });

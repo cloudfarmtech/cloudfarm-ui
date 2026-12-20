@@ -302,9 +302,8 @@ export interface S3Bucket {
    * The bucket's creation time, and unlike the Swift lane's `last_modified`
    * this one is trustworthy.
    *
-   * The two agree to the millisecond on quiet buckets but diverge by months on
-   * a bucket written to recently, because Swift's value moves on write. This is
-   * why the column can honestly say "Created".
+   * The two agree to the millisecond until a bucket's metadata or access is
+   * changed, because Swift's value moves on those changes.
    */
   createdAt: string | null;
 }

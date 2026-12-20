@@ -800,11 +800,11 @@ export const LOCK_REASON = {
 
 /**
  * Short-form companion to `LOCK_REASON`, for the ONE placement where the full
- * tooltip sentence doesn't fit: a disabled row-action menu item. A disabled
- * Dropdown item can't reliably fire hover/focus, so the reason can't live in
- * a tooltip there — it's a leading lock glyph (the item's `icon`) + this
- * short trailing text (the item's `hint`) instead. Canonical, verbatim copy —
- * never hand-write a menu-item lock hint at the call site.
+ * tooltip sentence doesn't fit: a disabled row-action menu item. The lock
+ * reason stays visible there without a hover: a leading lock glyph (the item's
+ * `icon`) + this short trailing text (the item's `hint`), which is part of the
+ * item's accessible name. Canonical, verbatim copy — never hand-write a
+ * menu-item lock hint at the call site.
  */
 export const LOCK_REASON_SHORT = {
   "not-owned": "owned by another project",

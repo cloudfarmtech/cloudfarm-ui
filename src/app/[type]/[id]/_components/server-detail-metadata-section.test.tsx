@@ -36,7 +36,6 @@ describe("Servers detail — Metadata section", () => {
     render(
       <MetadataSection
         view={viewWith([{ key: "environment", value: "production" }])}
-        actionsMode="live"
         metadataActions={actions()}
         onRemove={vi.fn()}
       />,
@@ -51,7 +50,6 @@ describe("Servers detail — Metadata section", () => {
     render(
       <MetadataSection
         view={viewWith([{ key: "environment", value: "production" }])}
-        actionsMode="live"
         metadataActions={a}
         onRemove={vi.fn()}
       />,
@@ -67,7 +65,7 @@ describe("Servers detail — Metadata section", () => {
   it("adds a pair from the '+' row", async () => {
     const user = userEvent.setup();
     const a = actions();
-    render(<MetadataSection view={viewWith([])} actionsMode="live" metadataActions={a} onRemove={vi.fn()} />);
+    render(<MetadataSection view={viewWith([])} metadataActions={a} onRemove={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Add metadata" }));
     await user.type(screen.getByRole("textbox", { name: "New metadata key" }), "owner");
     await user.type(screen.getByRole("textbox", { name: "New metadata value" }), "platform-team");
@@ -82,7 +80,6 @@ describe("Servers detail — Metadata section", () => {
     render(
       <MetadataSection
         view={viewWith([{ key: "environment", value: "production" }])}
-        actionsMode="live"
         metadataActions={a}
         onRemove={vi.fn()}
       />,
@@ -102,7 +99,6 @@ describe("Servers detail — Metadata section", () => {
     render(
       <MetadataSection
         view={viewWith([{ key: "environment", value: "production" }])}
-        actionsMode="live"
         metadataActions={a}
         onRemove={onRemove}
       />,
@@ -110,19 +106,6 @@ describe("Servers detail — Metadata section", () => {
     await user.click(screen.getByRole("button", { name: "Remove metadata environment" }));
     expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ key: "environment" }));
     expect(a.removeMetadata).not.toHaveBeenCalled();
-  });
-
-  it("gates every action when the instance blocks them", () => {
-    render(
-      <MetadataSection
-        view={viewWith([{ key: "environment", value: "production" }])}
-        actionsMode="blocked"
-        metadataActions={actions()}
-        onRemove={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Edit metadata environment" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Add metadata" })).toBeDisabled();
   });
 });
 
@@ -167,7 +150,7 @@ const PAIRS = [
 describe("OverviewSection — Metadata has left the grid", () => {
   it("renders no Metadata field and no Metadata edit affordance", () => {
     render(
-      <OverviewSection view={fullViewWith(PAIRS)} blocked={false} onEdit={vi.fn()} admin={false} />,
+      <OverviewSection view={fullViewWith(PAIRS)} onEdit={vi.fn()} admin={false} />,
     );
 
     // Description keeps its inline edit. Enabled and with nothing to

@@ -63,7 +63,7 @@ function CreateSecurityGroupDialogBody({ open, onClose, onSubmit }: CreateSecuri
       onOpenChange={(o) => { if (!o) onClose(); }}
       verb={VERBS.create}
       resourceType="security-groups"
-      size="standard"
+      size="wide"
       groups={[
         {
           fields: [

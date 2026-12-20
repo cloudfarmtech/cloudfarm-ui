@@ -351,11 +351,10 @@ function K8sDetailScreen({
           <DropdownMenuItem
             disabled={!isComplete}
             icon={<Glyph name="resize" size={16} strokeWidth={1.7} />}
+            reason={isComplete ? undefined : resizeReason}
             onSelect={() => setDialog({ kind: "resizeworker" })}
           >
-            <ReasonTooltip reason={isComplete ? undefined : resizeReason}>
-              <span>Resize workers</span>
-            </ReasonTooltip>
+            Resize workers
           </DropdownMenuItem>
           {/* The SAME glyph as Resize workers: `resize` is lucide `scaling`, and one
               act gets one glyph system-wide — the two menu rows differ in the
@@ -365,52 +364,43 @@ function K8sDetailScreen({
           <DropdownMenuItem
             disabled={!isComplete}
             icon={<Glyph name="resize" size={16} strokeWidth={1.7} />}
+            reason={isComplete ? undefined : cpReason}
             onSelect={() => setDialog({ kind: "cpresize" })}
           >
-            <ReasonTooltip reason={isComplete ? undefined : cpReason}>
-              <span>Resize control plane</span>
-            </ReasonTooltip>
+            Resize control plane
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!isComplete}
             icon={<Glyph name="packagePlus" size={16} strokeWidth={1.7} />}
+            reason={isComplete ? undefined : ngReason}
             onSelect={() => setDialog({ kind: "addng" })}
           >
-            <ReasonTooltip reason={isComplete ? undefined : ngReason}>
-              <span>Add node group</span>
-            </ReasonTooltip>
+            Add node group
           </DropdownMenuItem>
-          {/* `hint`, not a ReasonTooltip like its state-gated neighbours: the
-              row is permanently inactive, and a disabled item cannot reliably
-              fire the hover a tooltip needs — visible trailing text is part of
-              the row's accessible name and so reaches a keyboard without one
-              (the purpose of DropdownMenuItem's `hint` slot). The row keeps its
-              own glyph; the block is explained in the text, never by swapping
-              the icon (docs/UI-CONVENTIONS.md, "Icons"). */}
+          {/* `hint`, not `reason`, while the action does not exist: the row is
+              permanently inactive and the short text sits beside the label, so
+              it is part of the row's accessible name. Once it exists the row
+              takes its state reason like its neighbours. The row keeps its own
+              glyph; the block is explained in the text, never by swapping the
+              icon (docs/UI-CONVENTIONS.md, "Icons"). */}
           <DropdownMenuItem
             disabled={!UPGRADE_IMPLEMENTED || !isComplete}
             icon={<Glyph name="upgrade" size={16} strokeWidth={1.7} />}
             hint={UPGRADE_IMPLEMENTED ? undefined : "not available yet"}
+            reason={UPGRADE_IMPLEMENTED && !isComplete ? upgradeReason : undefined}
             onSelect={UPGRADE_IMPLEMENTED ? () => setDialog({ kind: "upgrade" }) : undefined}
           >
-            {UPGRADE_IMPLEMENTED ? (
-              <ReasonTooltip reason={isComplete ? undefined : upgradeReason}>
-                <span>Upgrade cluster</span>
-              </ReasonTooltip>
-            ) : (
-              <span>Upgrade cluster</span>
-            )}
+            Upgrade cluster
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={!canDelete}
             danger
             icon={<Glyph name="trash" size={16} strokeWidth={1.7} />}
+            reason={canDelete ? undefined : "Deletion is already in progress."}
             onSelect={() => setDialog({ kind: "delete" })}
           >
-            <ReasonTooltip reason={canDelete ? undefined : "Deletion is already in progress."}>
-              <span>Delete</span>
-            </ReasonTooltip>
+            Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

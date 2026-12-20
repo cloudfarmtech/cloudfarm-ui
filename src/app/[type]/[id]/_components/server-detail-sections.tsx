@@ -66,7 +66,6 @@ import { DialogSpinner } from "@/components/patterns/DialogShell";
 import { DetailField } from "./detail-field";
 import type { UseServerMetadataActionsResult } from "@/hooks/use-server-metadata-actions";
 import type {
-  ActionsMode,
   ServerDetailView,
   ServerNicRow,
   ServerVolumeRow,
@@ -281,14 +280,12 @@ function FaultPanel({ fault }: { fault: NonNullable<ServerDetailView["fault"]> }
 
 export function OverviewSection({
   view,
-  blocked,
   onEdit,
   admin,
   onViewFlavor,
   onViewKeyPair,
 }: {
   view: ServerDetailView;
-  blocked: boolean;
   onEdit: (key: string) => void;
   /** Role-gated: the Project field is admin-only. */
   admin: boolean;
@@ -433,7 +430,6 @@ export function OverviewSection({
       <DetailField
         label="Description"
         editLabel="description"
-        blocked={blocked}
         onEdit={() => onEdit("description")}
       >
         <ValueText value={ov.description} />
@@ -454,16 +450,13 @@ export function OverviewSection({
  */
 export function MetadataSection({
   view,
-  actionsMode,
   metadataActions,
   onRemove,
 }: {
   view: ServerDetailView;
-  actionsMode: ActionsMode;
   metadataActions: UseServerMetadataActionsResult;
   onRemove: (row: ServerMetaPair) => void;
 }) {
-  const blocked = actionsMode === "blocked";
   return (
     <KeyValueSection
       rows={view.overview.metadata}
@@ -473,7 +466,6 @@ export function MetadataSection({
       canEdit
       canAdd
       canRemove
-      gate={blocked ? { ok: false } : { ok: true }}
       onSaveValue={metadataActions.editMetadata}
       onAddPair={metadataActions.addMetadata}
       onRemove={(row) => onRemove(row as ServerMetaPair)}
@@ -570,7 +562,6 @@ function NetworksSection({
   view,
   onConfirm,
   onDialog,
-  actionsMode,
 }: {
   view: ServerDetailView;
   onConfirm: (cfg: ConfirmConfig) => void;
@@ -579,12 +570,10 @@ function NetworksSection({
    *  Add). Labelled "Attach interface", matching the same-page More-menu action
    *  for the identical dialog (server-detail-actions.tsx). */
   onDialog: (cfg: DialogConfig) => void;
-  actionsMode: ActionsMode;
 }) {
   const gate = actionGate({ status: view.status, locked: view.locked });
-  const blocked = actionsMode === "blocked";
   const attachGate = gate.attachInterface;
-  const attachDisabled = blocked || !attachGate.enabled;
+  const attachDisabled = !attachGate.enabled;
   const columns: SubColumn<ServerNicRow>[] = [
     {
       key: "port",
@@ -701,7 +690,7 @@ function NetworksSection({
       rows={view.networks}
       empty="No network interfaces attached."
       emptyAction={
-        <ReasonTooltip reason={attachDisabled ? (blocked ? undefined : attachGate.reason) : undefined}>
+        <ReasonTooltip reason={attachDisabled ? attachGate.reason : undefined}>
           <Button
             variant="outline"
             size="sm"
@@ -753,9 +742,7 @@ function NetworksSection({
  */
 export function resizeVolumeGate(
   row: Pick<ServerVolumeRow, "sizeGb" | "status">,
-  blocked: boolean,
 ): { ok: true } | { ok: false; reason?: string } {
-  if (blocked) return { ok: false };
   if (row.sizeGb == null) return { ok: false, reason: "This volume’s size could not be read" };
   const status = row.status ?? "";
   if (status === "available" || status === "in-use") return { ok: true };
@@ -767,7 +754,6 @@ function VolumesSection({
   onConfirm,
   onDialog,
   onResize,
-  actionsMode,
 }: {
   view: ServerDetailView;
   onConfirm: (cfg: ConfirmConfig) => void;
@@ -776,12 +762,10 @@ function VolumesSection({
   onDialog: (cfg: DialogConfig) => void;
   /** Opens the shared volume Resize (Cinder `os-extend`) dialog for one row. */
   onResize: (row: ServerVolumeRow) => void;
-  actionsMode: ActionsMode;
 }) {
   const gate = actionGate({ status: view.status, locked: view.locked });
-  const blocked = actionsMode === "blocked";
   const attachGate = gate.attachVolume;
-  const attachDisabled = blocked || !attachGate.enabled;
+  const attachDisabled = !attachGate.enabled;
   const columns: SubColumn<ServerVolumeRow>[] = [
     {
       key: "name",
@@ -815,7 +799,7 @@ function VolumesSection({
       rows={view.volumes}
       empty="No volumes attached."
       emptyAction={
-        <ReasonTooltip reason={attachDisabled ? (blocked ? undefined : attachGate.reason) : undefined}>
+        <ReasonTooltip reason={attachDisabled ? attachGate.reason : undefined}>
           <Button
             variant="outline"
             size="sm"
@@ -838,7 +822,7 @@ function VolumesSection({
               Withdrawn only when we cannot honestly configure it: no size read (the
               volume GET failed), or a status extend does not accept. */}
           {(() => {
-            const gate = resizeVolumeGate(r, blocked);
+            const gate = resizeVolumeGate(r);
             return (
               <ReasonTooltip reason={gate.ok ? undefined : gate.reason}>
                 <IconButton
@@ -908,7 +892,6 @@ function SnapshotsSection({
   view,
   onConfirm,
   onDialog,
-  actionsMode,
 }: {
   view: ServerDetailView;
   onConfirm: (cfg: ConfirmConfig) => void;
@@ -917,13 +900,11 @@ function SnapshotsSection({
    *  same-page More-menu action for the identical dialog
    *  (server-detail-actions.tsx): one noun per sub-resource. */
   onDialog: (cfg: DialogConfig) => void;
-  actionsMode: ActionsMode;
 }) {
   const router = useRouter();
   const gate = actionGate({ status: view.status, locked: view.locked });
-  const blocked = actionsMode === "blocked";
   const snapshotGate = gate.snapshot;
-  const snapshotDisabled = blocked || !snapshotGate.enabled;
+  const snapshotDisabled = !snapshotGate.enabled;
   // The snapshot whose View dialog is open. An instance snapshot has no route
   // of its own — that dialog IS its detail surface — so the name opens the
   // SAME dialog the Instance Snapshots list opens.
@@ -975,7 +956,7 @@ function SnapshotsSection({
       rows={view.snapshots}
       empty="No snapshots yet. Create one from the action bar."
       emptyAction={
-        <ReasonTooltip reason={snapshotDisabled ? (blocked ? undefined : snapshotGate.reason) : undefined}>
+        <ReasonTooltip reason={snapshotDisabled ? snapshotGate.reason : undefined}>
           <Button
             variant="outline"
             size="sm"

@@ -50,6 +50,7 @@ import { useDialogResetKey } from "@/hooks/use-dialog-reset-key";
 import { VERBS } from "@/lib/notifications";
 import { integerError } from "@/lib/validation/field-rules";
 import {
+  CIPHER_LIST_HINT,
   listenerTerminatesTls,
   listenerTlsErrors,
   poolTlsErrors,
@@ -480,7 +481,7 @@ function ListenerDialogBody({
           id: "cf-lsn-ciphers",
           label: "Cipher list",
           span: 2,
-          hint: "Blank uses the deployment’s default suite.",
+          hint: CIPHER_LIST_HINT,
           error: tlsErrors.tlsCiphers,
           control: (
             <Textarea
@@ -861,7 +862,7 @@ function PoolDialogBody({
                 id: "cf-pool-ciphers",
                 label: "Cipher list",
                 span: 2,
-                hint: "Blank uses the deployment’s default suite.",
+                hint: CIPHER_LIST_HINT,
                 error: tlsErrors.poolTlsCiphers,
                 control: (
                   <Textarea

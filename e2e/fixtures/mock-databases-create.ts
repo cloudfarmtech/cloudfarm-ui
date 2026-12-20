@@ -13,6 +13,8 @@
  */
 import type { Page, Route } from "@playwright/test";
 
+import type { MockTroveBackup } from "./mock-database-backups";
+
 const REGION = "eu1";
 export const SESSION_PROJECT_ID = "proj-a-0001";
 
@@ -32,6 +34,9 @@ export interface DatabaseCreateMockInit {
   flavors?: { strId: string; name: string; ram: number; vcpus: number }[];
   /** Override the configuration group's name. */
   configurationName?: string;
+  /** The project's Trove backups, served at `GET …/backups` (the restore
+   *  entry points read them). Default: none. */
+  backups?: MockTroveBackup[];
   /** Delay the create response (in milliseconds) to test submitting state. */
   createDelayMs?: number;
   region?: string;
@@ -137,6 +142,7 @@ export async function installDatabaseCreateMock(
           },
         });
       }
+      if (method === "GET" && path.endsWith("/backups")) return json(route, { backups: init.backups ?? [] });
       if (path.endsWith("/instances/detail")) return json(route, { instances: [] });
       if (path.endsWith("/datastores"))
         return json(route, {

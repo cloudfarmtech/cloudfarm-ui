@@ -573,34 +573,30 @@ export function FloatingIpsDetailScreen({
             <DropdownMenuItem
               disabled={!editable.enabled}
               icon={<Glyph name="pencil" size={16} strokeWidth={1.7} />}
+              reason={editable.enabled ? undefined : editable.shortReason}
               onSelect={editable.enabled ? () => setDialog("edit") : undefined}
             >
-              <ReasonTooltip reason={editable.enabled ? undefined : editable.shortReason}>
-                <span className="flex-1">Edit</span>
-              </ReasonTooltip>
+              Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               disabled={!releaseGate.enabled}
               danger
               icon={<Glyph name="trash" size={16} strokeWidth={1.7} />}
+              // A disabled overflow row is too narrow for a full gate sentence,
+              // and an ownership block has its own canonical short form; a
+              // port-forwarding block keeps its own sentence, which is the
+              // only thing that explains the 409.
+              reason={
+                releaseGate.enabled
+                  ? undefined
+                  : editable.enabled
+                    ? releaseGate.reason
+                    : editable.shortReason
+              }
               onSelect={releaseGate.enabled ? () => setDialog("release") : undefined}
             >
-              {/* A disabled overflow row is too narrow for a full gate sentence,
-                  and an ownership block has its own canonical short form; a
-                  port-forwarding block keeps its own sentence, which is the
-                  only thing that explains the 409. */}
-              <ReasonTooltip
-                reason={
-                  releaseGate.enabled
-                    ? undefined
-                    : editable.enabled
-                      ? releaseGate.reason
-                      : editable.shortReason
-                }
-              >
-                <span className="flex-1">Release</span>
-              </ReasonTooltip>
+              Release
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

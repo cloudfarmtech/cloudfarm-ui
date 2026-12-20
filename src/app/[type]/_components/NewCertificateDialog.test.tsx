@@ -29,7 +29,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/hooks/use-certificate-csr", async (importOriginal) => {
@@ -472,5 +472,43 @@ describe("NewCertificateDialog — complete act", () => {
       expect(screen.getByText(/this is a signing request, not a certificate/i)).toBeInTheDocument(),
     );
     expect(mockBuildPkcs12).not.toHaveBeenCalled();
+  });
+});
+
+describe("NewCertificateDialog — the Name hint states Barbican's length limit", () => {
+  it("names the 255-character limit for a signing request and for a self-signed certificate", async () => {
+    mockUseCertificateCsr.mockReturnValue(baseHookReturn());
+    const user = userEvent.setup();
+    render(<NewCertificateDialog open mode="request" onClose={vi.fn()} />);
+
+    expect(screen.getByLabelText(/^name/i)).toHaveAccessibleDescription(
+      "Optional, 255 characters or fewer. How this appears in the certificates list while it waits for a signature.",
+    );
+
+    await chooseSelfSigned(user);
+    expect(screen.getByLabelText(/^name/i)).toHaveAccessibleDescription(
+      "Optional, 255 characters or fewer. How this appears in the certificates list.",
+    );
+  });
+});
+
+describe("NewCertificateDialog — the Name length limit is enforced", () => {
+  it("refuses 256 characters, holds submit with the reason, and accepts 255", async () => {
+    const generateSigningRequest = vi.fn();
+    mockUseCertificateCsr.mockReturnValue(baseHookReturn({ generateSigningRequest }));
+    render(<NewCertificateDialog open mode="request" onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/common name/i), { target: { value: "shop.example.com" } });
+
+    fireEvent.change(screen.getByLabelText(/^name$/i), { target: { value: "a".repeat(256) } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Name must be 255 characters or fewer");
+    const btn = screen.getByRole("button", { name: /generate/i });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("title", "Name must be 255 characters or fewer");
+    fireEvent.click(btn);
+    expect(generateSigningRequest).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/^name$/i), { target: { value: "a".repeat(255) } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /generate/i })).toBeEnabled();
   });
 });

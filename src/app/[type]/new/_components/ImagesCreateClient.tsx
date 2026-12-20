@@ -295,7 +295,7 @@ export function ImagesCreateClient() {
                       </span>
                       <span className={styles.dropzoneTitle}>Drop an image file here, or browse</span>
                       <span className={styles.dropzoneSub}>
-                        qcow2, raw, vmdk, iso… streamed straight to the image store.
+                        Disk formats: {DISK_FORMATS.join(", ")}. Streamed straight to the image store.
                       </span>
                       <input
                         id="ic-file"

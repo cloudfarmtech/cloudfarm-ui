@@ -25,7 +25,6 @@ function renderBar(status: ServerStatusKey, overrides: Partial<ServerDetailView>
   const view = render(
     <ActionBar
       view={{ ...emptyView("srv-1"), name: "web-01", status, ...overrides }}
-      actionsMode="live"
       session={{ projectId: "proj-1", isAdmin: true }}
       onAction={onAction}
       onConfirm={onConfirm}
