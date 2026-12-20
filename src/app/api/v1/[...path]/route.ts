@@ -1,5 +1,6 @@
 /**
- * Skyline's own API (auth, profile, extension reads).
+ * Skyline's own API: the extension, setting and contrib reads. Auth answers on
+ * `/api/auth/*`; this mount refuses it.
  *
  * Kept same-origin so the httpOnly login `session` cookie stays first-party —
  * which is why this proxy forwards cookies, unlike the object-storage one.
@@ -8,11 +9,11 @@
  * destination is baked into the release artifact at build time; the handler
  * resolves the host per request — see `src/lib/server/skyline-proxy.ts`.
  *
- * The auth-path reservation lives inside `createSkylineProxy`, keyed on the
+ * The skyline path allowlist lives inside `createSkylineProxy`, keyed on the
  * RESOLVED upstream URL: `/api/openstack/skyline/api/v1/profile` resolves to the
  * same upstream path as `/api/v1/profile`, so guarding this mount alone would
  * leave the other spelling handing `keystone_token` to page script. See
- * `isReservedSkylineAuthPath` — anchoring on the resolved skyline tree is also
+ * `isAllowedSkylinePath` — anchoring on the resolved skyline tree is also
  * what tells it apart from an OpenStack service path that legitimately begins
  * with `profile` or `login`.
  */

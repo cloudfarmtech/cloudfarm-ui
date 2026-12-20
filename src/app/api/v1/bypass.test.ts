@@ -122,11 +122,10 @@ describe("normalisation — a string prefix would miss every one of these", () =
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not over-match a longer name: `profiles` is not `profile`", async () => {
-    ok();
-    const res = await v1(request("/api/v1/profiles"));
-    expect(res.status).toBe(200);
-    expect(calledUrl()).toBe("http://skyline.test/api/openstack/skyline/api/v1/profiles");
+  it("does not over-match a longer name: `extensions` is not `extension`", async () => {
+    const res = await v1(request("/api/v1/extensions"));
+    expect(res.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("absorbs a target configured WITH a trailing slash", async () => {

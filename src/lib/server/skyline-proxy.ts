@@ -72,32 +72,22 @@ export function skylineApiUrl(path: string): string {
 }
 
 /**
- * The first segments UNDER the skyline API tree that only `/api/auth/*` may
- * answer. Those four routes strip `keystone_token` out of skyline's JSON and
- * move it into the HttpOnly cookie; a generic mount forwards skyline's response
- * verbatim, so one `GET` of the same upstream path hands the raw token to any
- * script that asks, and the cookie is worth nothing.
+ * The only first segments UNDER the skyline API tree this proxy forwards: the
+ * console's whole skyline surface is `extension/*`, `setting`/`settings` and
+ * `contrib/*`. Everything else under the tree answers 404.
  *
- * `switch_project` is always followed by an id segment, so only the FIRST
- * segment under the tree is compared, never the joined path.
- */
-/*
- * Derived from skyline's own `openapi.json` (reachable through this proxy at
- * `/api/openstack/skyline/api/v1/openapi.json`): `Profile` — the only schema in
- * the document carrying `keystone_token` — is returned by exactly three paths:
- * `/login`, `/profile`, `/switch_project/{project_id}`. All three are below,
- * plus `/logout`, which must go through the route that also clears the local
- * cookie.
+ * It is an allowlist because skyline is a service this repo cannot inspect: a
+ * denylist of its credential-bearing endpoints is complete only until skyline
+ * adds one. Under an allowlist a new endpoint, `keystone_token`-carrying or not,
+ * is refused until a feature needs it and the list says so. The four auth routes
+ * (`login`, `profile`, `switch_project`, `logout`) are served by `/api/auth/*`,
+ * which strips `keystone_token` into the HttpOnly cookie; a generic mount
+ * forwards skyline's response verbatim, so one `GET` of the same upstream path
+ * would hand the raw token to any script that asks.
  *
- * This is a denylist against a service this repo cannot inspect, so it cannot
- * stay complete by itself. Re-check it against `openapi.json` when skyline is
- * upgraded. The closed alternative is an allowlist: the UI's entire skyline
- * surface is `extension/*`, `setting`/`settings` and `contrib/*`, so an
- * allowlist on this tree would deny a new credential-bearing endpoint by default
- * and fail loudly the day a feature needs a new read. It is not taken because it
- * changes the failure mode of every skyline call.
+ * Only the FIRST segment under the tree is compared, never the joined path.
  */
-const RESERVED_SKYLINE_AUTH = new Set(["login", "profile", "switch_project", "logout"]);
+const ALLOWED_SKYLINE_ROOTS = new Set(["extension", "setting", "settings", "contrib"]);
 
 /**
  * A pathname as the upstream will route it: percent-decoded, dot-segments
@@ -131,8 +121,10 @@ function routableSegments(pathname: string): string[] {
 }
 
 /**
- * True when `resolved` addresses a reserved auth path inside the skyline API
- * tree rooted at `base`.
+ * False when `resolved` lies inside the skyline API tree rooted at `base` and its
+ * first segment under the tree is not in `ALLOWED_SKYLINE_ROOTS` (the tree root
+ * itself included); true for everything else, so a URL outside the tree is not
+ * this function's to refuse.
  *
  * Keyed on the RESOLVED UPSTREAM URL, never on the inbound mount, because two
  * different inbound mounts resolve to the same upstream tree:
@@ -148,23 +140,28 @@ function routableSegments(pathname: string): string[] {
  * path may legitimately begin with `profile` or `login`. Anchoring on the
  * resolved tree keeps those working —
  * `/api/openstack/nova/v2.1/profile` resolves outside the skyline tree and is
- * proxied — while covering every mount, including one added later.
+ * proxied — while covering every mount, including one added later. A different
+ * origin is outside the tree.
  *
  * Compared segment-for-segment after normalisation rather than with
  * `startsWith` on raw strings: a trailing slash, a doubled slash, a percent
  * escape or a case variant on either end would all defeat a string prefix.
- * Equality on the segment after the tree, not a prefix — `profiles` is not
- * `profile`.
+ * Equality on the segment after the tree, not a prefix — `extensions` is not
+ * `extension`.
+ *
+ * The tree must carry a path (the proxy prefix). A target that is a bare origin
+ * makes the whole host the tree, and every OpenStack call on it is refused.
  */
-export function isReservedSkylineAuthPath(resolved: URL, base: URL): boolean {
-  if (resolved.origin !== base.origin) return false;
+export function isAllowedSkylinePath(resolved: URL, base: URL): boolean {
+  if (resolved.origin !== base.origin) return true;
   const baseSegments = routableSegments(base.pathname);
   const segments = routableSegments(resolved.pathname);
-  if (segments.length <= baseSegments.length) return false;
+  if (segments.length < baseSegments.length) return true;
   for (let i = 0; i < baseSegments.length; i += 1) {
-    if (segments[i] !== baseSegments[i]) return false;
+    if (segments[i] !== baseSegments[i]) return true;
   }
-  return RESERVED_SKYLINE_AUTH.has(segments[baseSegments.length]);
+  if (segments.length === baseSegments.length) return false;
+  return ALLOWED_SKYLINE_ROOTS.has(segments[baseSegments.length]);
 }
 
 function fault(message: string, status: number): NextResponse {
@@ -236,9 +233,9 @@ export function createSkylineProxy(mount: string, target: () => string) {
     const base = origin.pathname.endsWith("/") ? origin.pathname.slice(0, -1) : origin.pathname;
     const url = `${origin.origin}${base}${suffix}${req.nextUrl.search}`;
 
-    // The reservation is applied HERE, on the resolved upstream URL, and so
+    // The allowlist is applied HERE, on the resolved upstream URL, and so
     // covers every mount that resolves into the skyline API tree — see
-    // `isReservedSkylineAuthPath`. Both spellings of that tree are guarded: the
+    // `isAllowedSkylinePath`. Both spellings of that tree are guarded: the
     // configured target, and the default one a `/api/openstack/...` request
     // resolves to, which an overridden `SKYLINE_PROXY_TARGET` does not move.
     let resolved: URL;
@@ -252,7 +249,7 @@ export function createSkylineProxy(mount: string, target: () => string) {
       // would be answering blind.
       return fault("The skyline host is not configured correctly on this server.", 500);
     }
-    if (guardedTrees.some((tree) => isReservedSkylineAuthPath(resolved, tree))) {
+    if (!guardedTrees.every((tree) => isAllowedSkylinePath(resolved, tree))) {
       // 404, not 403: a 403 confirms the path exists and is merely guarded,
       // which hands a prober a target worth attacking. A 404 says nothing.
       return new Response(null, { status: 404 });

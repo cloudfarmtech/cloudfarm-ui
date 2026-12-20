@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BACKEND_UNREACHABLE,
   createSkylineProxy,
-  isReservedSkylineAuthPath,
+  isAllowedSkylinePath,
   logUnreachable,
   skylineApiTarget,
   skylineApiUrl,
@@ -191,7 +191,7 @@ describe("forwarding", () => {
     const proxy = createSkylineProxy("/api/v1", skylineApiTarget);
 
     // Driven through an ordinary skyline read rather than `/login`: that path is
-    // reserved on every mount (see `isReservedSkylineAuthPath`) and answered
+    // refused on every mount (see `isAllowedSkylinePath`) and answered
     // only by `/api/auth/login`. The Set-Cookie relaying under test is the
     // proxy's, and is the same whatever path produced the cookies.
     const res = await proxy(request("/api/v1/extension/servers", { method: "POST", body: "{}" }));
@@ -510,26 +510,136 @@ describe("compressed responses", () => {
 
 /**
  * The predicate on its own. The mounts exercise it end to end in
- * `src/app/api/v1/bypass.test.ts`; what is left to pin here is the part no
- * route-level test can reach — that the guard is anchored to ONE upstream tree
- * and does not spill onto a host that merely shares the path.
+ * `src/app/api/v1/bypass.test.ts`; what is pinned here is the allowlist itself
+ * and the part no route-level test can reach — that it is anchored to ONE
+ * upstream tree and does not spill onto a host that merely shares the path.
  */
-describe("isReservedSkylineAuthPath", () => {
+describe("isAllowedSkylinePath", () => {
   const tree = new URL("http://skyline.test/api/openstack/skyline/api/v1");
+  const allowed = (path: string) => isAllowedSkylinePath(new URL(`${tree}${path}`), tree);
+
+  it.each([
+    "/login",
+    "/profile",
+    "/switch_project/abc",
+    "/logout",
+    "/foo",
+    "/openapi.json",
+    "/extensions",
+    "/settingsx",
+    "/contribs",
+    "/extension/%2e%2e/profile",
+    "/PROFILE",
+    "/%70rofile",
+    "/switch_project%2Fabc",
+    "//profile",
+    "/profile/",
+  ])("refuses %s", (path) => {
+    expect(allowed(path)).toBe(false);
+  });
+
+  it.each(["", "/"])("refuses the tree root itself (%j)", (path) => {
+    expect(allowed(path)).toBe(false);
+  });
+
+  it.each([
+    "/extension/servers",
+    "/extension/servers?uuid=1",
+    "/setting/flavor_families",
+    "/settings/ec2",
+    "/contrib/regions",
+    "/EXTENSION/servers",
+    "/extension//servers/",
+    "/%65xtension/servers",
+    "/foo/%2e%2e/extension/servers",
+  ])("forwards %s", (path) => {
+    expect(allowed(path)).toBe(true);
+  });
+
+  it("is not defeated by a reserved word in the query string", () => {
+    expect(allowed("/profile?path=extension/servers")).toBe(false);
+    expect(allowed("/extension/servers?path=profile")).toBe(true);
+  });
+
+  it("leaves a path outside the tree to the OpenStack mount, whatever it begins with", () => {
+    const openstack = (path: string) => isAllowedSkylinePath(new URL(`http://skyline.test${path}`), tree);
+    expect(openstack("/api/openstack/nova/v2.1/profile")).toBe(true);
+    expect(openstack("/api/openstack/RegionOne/neutron/v2.0/ports")).toBe(true);
+    expect(openstack("/api/openstack/skyline/api/v2/profile")).toBe(true);
+    expect(openstack("/api/openstack/skyline")).toBe(true);
+  });
 
   it("does not guard the same path on a different origin", () => {
-    expect(isReservedSkylineAuthPath(new URL("http://elsewhere.test/api/openstack/skyline/api/v1/profile"), tree)).toBe(
-      false,
+    expect(isAllowedSkylinePath(new URL("http://elsewhere.test/api/openstack/skyline/api/v1/profile"), tree)).toBe(
+      true,
     );
   });
 
-  it("ignores the query string, which is not part of the routed path", () => {
-    expect(isReservedSkylineAuthPath(new URL(`${tree}/profile?x=1`), tree)).toBe(true);
-    expect(isReservedSkylineAuthPath(new URL(`${tree}/extension/servers?path=profile`), tree)).toBe(false);
+  it("honours a tree configured with a trailing slash", () => {
+    const slashed = new URL("http://skyline.test/api/openstack/skyline/api/v1/");
+    expect(isAllowedSkylinePath(new URL(`${tree}/profile`), slashed)).toBe(false);
+    expect(isAllowedSkylinePath(new URL(`${tree}/extension/servers`), slashed)).toBe(true);
+  });
+});
+
+describe("the skyline allowlist at the handler", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockImplementation(async () => new Response("{}", { status: 200 }));
+    process.env.SKYLINE_HOST = "http://skyline.test";
+    process.env.SKYLINE_PROXY_TARGET = "http://skyline.test/api/openstack/skyline/api/v1";
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
   });
 
-  it("does not match the tree root itself, which carries no reserved segment", () => {
-    expect(isReservedSkylineAuthPath(new URL(`${tree}/`), tree)).toBe(false);
+  const mounts: Array<[string, string, () => string]> = [
+    ["/api/v1", "/api/v1", skylineApiTarget],
+    [
+      "/api/openstack",
+      "/api/openstack/skyline/api/v1",
+      () => `${skylineHost()}/api/openstack`,
+    ],
+  ];
+
+  describe.each(mounts)("on the %s mount", (mount, prefix, target) => {
+    const proxy = createSkylineProxy(mount, target);
+
+    it.each(["login", "profile", "switch_project/abc", "logout", "foo", "openapi.json", "extensions"])(
+      "answers 404 with an empty body for %s and never calls fetch",
+      async (path) => {
+        const res = await proxy(request(`${prefix}/${path}`));
+        expect(res.status).toBe(404);
+        await expect(res.text()).resolves.toBe("");
+        expect(fetchMock).not.toHaveBeenCalled();
+      },
+    );
+
+    it("answers 404 for the tree root", async () => {
+      const res = await proxy(request(prefix));
+      expect(res.status).toBe(404);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each(["extension/servers", "setting/flavor_families", "settings/ec2", "contrib/regions"])(
+      "forwards %s",
+      async (path) => {
+        const res = await proxy(request(`${prefix}/${path}`));
+        expect(res.status).toBe(200);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe(`http://skyline.test/api/openstack/skyline/api/v1/${path}`);
+      },
+    );
+  });
+
+  it("forwards an OpenStack service path that merely ends in a skyline auth name", async () => {
+    const proxy = createSkylineProxy("/api/openstack", () => `${skylineHost()}/api/openstack`);
+    const res = await proxy(request("/api/openstack/nova/v2.1/profile"));
+    expect(res.status).toBe(200);
+    expect(fetchMock.mock.calls[0][0]).toBe("http://skyline.test/api/openstack/nova/v2.1/profile");
   });
 });
 
